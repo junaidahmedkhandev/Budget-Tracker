@@ -1,6 +1,6 @@
-# [App Name]: Product & Technical Spec
+# Kitaab (codename): Product & Technical Spec
 
-Status: draft for Phase 0 · Last updated: 2026-12-02 · Owner: [your name]
+Status: Phase 0 changes applied (ADRs 0001–0017) · Last updated: 2026-12-02
 
 ## 1. How to Use This Spec
 - This file is the source of truth for what we build. The owner approves every
@@ -14,7 +14,10 @@ Status: draft for Phase 0 · Last updated: 2026-12-02 · Owner: [your name]
   without breaking changes. Design for them up front; build them later.
 - Open choices are collected in §18 with recommended defaults. Accounts the
   owner must create are listed in §19.
-- `[Brackets]` are placeholders for the owner to fill in.
+- `[Brackets]` in §3 were placeholders for the owner, and Phase 0 filled them
+  (ADR-0016). Release tags such as [v1] are not placeholders.
+- Phase 0 changes are recorded as ADRs in `docs/decisions/` and referenced
+  where they apply.
 
 ## 2. Product
 
@@ -31,14 +34,16 @@ bank login, and keeps core features free.
 - **Side-business owners** keeping a separate business book.
 
 Typical device: a low- or mid-range Android phone (2–4 GB RAM) on prepaid data
-with patchy connectivity. iPhone is a smaller share but fully supported.
+with patchy connectivity. iPhone is a smaller share. iOS ships in v1.1, and v1
+code stays cross-platform so iOS needs no rework (ADR-0001).
 
 ### 2.3 Principles
 1. **Entry speed first**: adding a transaction takes ≤ 3 taps and ≤ 5 seconds.
 2. **Offline-first**: every core feature works with no internet, including in
    guest mode.
 3. **Private by default**: no bank logins, no ad tracking, on-device processing
-   first, AI and analytics only with consent.
+   first, AI and analytics only with consent. Crash reporting is on by default,
+   with PII scrubbed; it is disclosed and can be turned off (ADR-0003).
 4. **Fair free tier**: core tracking is never paywalled.
 5. **Local fit**: PKR, Urdu (RTL), Roman Urdu input, lakh/crore formatting,
    local wallets and utility bills.
@@ -117,9 +122,8 @@ How it's measured:
   is calculated.
 
 ### 2.7 Look & Feel
-- **Owner inputs**: [app name, logo if any, preferred colors, 2–3 apps whose
-  look you like]. Without them, Phase 0 proposes 2–3 visual directions to
-  choose from.
+- **Owner inputs**: none were given in Phase 0, so `docs/PLAN.md` §12 proposes
+  three visual directions to choose from.
 - **Direction**: calm, clean, and trustworthy. Each screen has one clear job
   and no clutter (one review summary calls the competitor's interface dated
   and cluttered).
@@ -129,7 +133,9 @@ How it's measured:
   color, so they work for color-blind users, and colors meet contrast targets
   in light and dark (§15).
 - **Bilingual type**: a Latin typeface and an Urdu typeface paired with
-  matching sizes and line heights, tested with long Urdu category names.
+  matching sizes and line heights, tested with long Urdu category names. Urdu
+  uses Noto Nastaliq Urdu. If it is too slow on the reference phone, dense
+  screens use a Naskh face (ADR-0015).
 - **One icon set** for categories and accounts, with consistent stroke and
   size.
 - **Dark mode is designed**, not just inverted.
@@ -141,20 +147,23 @@ How it's measured:
   The app icon, store screenshots, and feature graphic follow the same
   direction.
 
-## 3. Project Settings (owner fills in)
+## 3. Project Settings (filled in Phase 0, ADR-0016)
 | Setting | Value |
 |---|---|
-| App name | [fill in] |
-| Android applicationId / iOS bundle ID | [e.g. com.yourco.budget]. Can't change after the first store release |
-| Domain | [e.g. yourapp.pk]. Needed for email, app links, privacy policy |
-| Team | [solo developer]. Favor simple operations and managed services |
-| Hosting | [see §18 D12] |
+| App name | Not decided yet. Codename **Kitaab** is used in documents and is never user-facing |
+| Android applicationId / iOS bundle ID | Chosen with the domain, before Phase 2 (before any OAuth client or Play upload). The same ID on both platforms, with `.dev` / `.staging` suffixes for the other flavors. Can't change after the first store release |
+| Domain | Not bought yet; bought before Phase 2, with DNS on Cloudflare. Needed for email, app links, privacy policy |
+| Team | Solo developer. Favor simple operations and managed services |
+| Platforms | Android (Google Play) in v1; iOS in v1.1 (ADR-0001) |
+| Hosting | DigitalOcean Frankfurt (fra1): App Platform, Managed PostgreSQL 18, Spaces (§18 D12, ADR-0005) |
 | Default currency | PKR |
 | Languages | English and Urdu; more [later] |
 | Exchange rates [v1.1] | Frankfurter v2 (§18 D3) |
-| AI provider [v1.1] | [see §18 D10] |
-| Monetization | [free / freemium]; ads [yes / no] (F36) |
-| Brand inputs | [logo, colors, apps whose look you like]; see §2.7 |
+| AI provider [v1.1] | Claude API; final model choice at v1.1.6 (§18 D10) |
+| Monetization | Free in v1; freemium from v1.1. No ads (F36) |
+| Store accounts | Individual developer accounts (Google Play in v1; Apple in v1.1) |
+| Minimum user age | 16+, to be confirmed by a lawyer (§14) |
+| Brand inputs | None; see §2.7 |
 
 ## 4. Architecture Overview
 
@@ -179,10 +188,12 @@ and server-only features.
 | AI [v1.1] | Consent, UI, on-device speech-to-text and OCR | AI gateway and quotas |
 
 ### 4.2 Components
-Flutter app (Android, iOS) · ASP.NET Core API (modular monolith) with Hangfire
-jobs · PostgreSQL · S3-compatible object storage · Firebase Cloud Messaging [v1.1] ·
-transactional email provider · small static website (privacy policy, terms,
-support, invite and email-link pages, app-link association files).
+Flutter app (Android in v1; iOS in v1.1) · ASP.NET Core API (modular monolith)
+with Hangfire jobs · PostgreSQL · S3-compatible object storage · Firebase Cloud
+Messaging [v1.1] · transactional email provider · crash reporting (Sentry) ·
+opt-in product analytics (PostHog Cloud EU) · small static website (privacy
+policy, terms, support, invite and email-link pages, app-link association
+files).
 
 ### 4.3 Repository Layout
 ```
@@ -210,15 +221,17 @@ Permissions are requested in context, never at launch.
   composition rules, common and known-breached passwords blocked.
 - Email verification, forgot/reset password, change password, and change email
   (the new address is verified).
-- Google sign-in; Sign in with Apple on iOS (Android: §18 D18).
+- Google sign-in [v1]; Sign in with Apple on iOS [v1.1, with iOS] (Android:
+  §18 D18).
 - Any account can add a password in Settings → Account, so someone who signed
   up with Apple on an iPhone can still sign in on Android.
-- Emails to Apple "Hide My Email" addresses arrive only if our sending domain
-  is registered with Apple's private email relay (§19).
+- [v1.1, with iOS] Emails to Apple "Hide My Email" addresses arrive only if our
+  sending domain is registered with Apple's private email relay (§19).
 - Accounts are linked only when both sides have a verified email.
 - Tokens: JWT access token (~15 min) plus a rotating refresh token, stored
   hashed and bound to the device. Reusing an old refresh token revokes that
-  whole session.
+  whole session. Exception: within 60 seconds and from the same device, the
+  old token returns the same new token (ADR-0012).
 - Sessions screen lists devices with last activity; sign out one or all.
 - Existing and unknown emails get the same responses (no account enumeration).
   Rate limits and progressive delays apply to failed logins.
@@ -236,7 +249,8 @@ Permissions are requested in context, never at launch.
   keep their IDs.
 - **Sign in to an existing account that has data**: the user chooses to merge
   guest data into the account (seeded categories matched by system key, custom
-  ones by name), keep it as a separate book, or discard it.
+  ones by name), keep it as a separate book, or discard it. Merging recomputes
+  deterministic IDs and remaps references (ADR-0009).
 - Guests can't join shared books or use AI.
 
 **F4. App Lock [v1, free]**
@@ -501,6 +515,9 @@ exceptions include "SMS-based money management". Plan:
 
 If Google doesn't approve it, F24 is the only automatic path.
 
+Owner decision (Phase 0): pursue the exception after notification auto-entry
+(v1.1.4) is live (ADR-0016).
+
 **F26. AI Entry [v1.1]**
 Requires an account and AI consent.
 - **Voice**: on-device speech-to-text (English/Urdu), then AI parsing (e.g.
@@ -557,8 +574,8 @@ any device. Guests are reminded to back up regularly.
 - Per-type preferences and quiet hours.
 - The Android 13+ notification permission is requested in context. Scheduling
   is inexact; reminders don't need exact alarms.
-- iOS caps pending local notifications at 64, so the app schedules only the
-  next 30 days and reschedules when opened.
+- [v1.1, with iOS] iOS caps pending local notifications at 64, so the app
+  schedules only the next 30 days and reschedules when opened.
 
 ### 5.9 Settings, Language & Support
 **F33. Settings [v1]**
@@ -568,7 +585,7 @@ any device. Guests are reminded to back up regularly.
   - Currency display (Rs / PKR / ₨) and decimals on or off per currency (off
     for PKR by default); date format; default account.
   - App lock, privacy mode, notification preferences, analytics on/off
-    (§2.6), AI settings [v1.1].
+    (§2.6), crash reporting on/off (ADR-0003), AI settings [v1.1].
   - Sync: sync now, Wi-Fi-only attachments, and the sync issues inbox.
   - Legal and about.
 - **Book level**: currency, month start day, week start day.
@@ -595,13 +612,11 @@ any device. Guests are reminded to back up regularly.
   local backup; CSV/XLSX import [v1.1]; on-device notification and SMS parsing
   [v1.1].
 - **Premium candidates** [v1.1]: AI entry and chat beyond a free daily quota,
-  AI statement import, smart settle-up, extra receipt storage, ad removal (if
-  ads are used).
+  AI statement import, smart settle-up, extra receipt storage.
 - **Subscriptions** [v1.1]: Google Play Billing and StoreKit, verified on the
   server (§18 D9). Includes restore purchases, grace periods, and webhooks that
   update entitlements.
-- If ads are used: non-personalized only, never on entry, lock, or onboarding
-  screens, and removed by Premium.
+- **No ads** (owner decision, ADR-0016).
 
 **F37. Account Management & Privacy [v1]**
 - **Delete account** in the app:
@@ -610,7 +625,8 @@ any device. Guests are reminded to back up regularly.
     deleted.
   - The account is deactivated immediately; server data and files are purged
     within 30 days.
-  - Sign in with Apple tokens are revoked through Apple's REST API.
+  - [v1.1, with iOS] Sign in with Apple tokens are revoked through Apple's
+    REST API.
   - The user's other devices are signed out and remove the account's data the
     next time they reach the server.
 - **Sign out** syncs first, then removes that account's data from the device,
@@ -747,8 +763,13 @@ formats, sequence diagrams, and test scenarios.
 - Client-generated UUIDv7.
 - Deterministic UUIDv5 for recurring occurrences, seeded categories, tags and
   keyword rules (from their normalized text), and budget-alert log entries.
-- Account and category names aren't unique-constrained. Duplicates created
-  offline are allowed, and the user can merge them.
+  - Namespaces are scoped: the book ID for book data, the rule ID for
+    occurrences, the user ID for per-user singletons, and the budget ID for
+    alert-log entries.
+  - IDs are derived only at creation, and renames keep the ID. Merging guest
+    data recomputes IDs and remaps references (ADR-0009).
+- Account, category, and tag names aren't unique-constrained. Duplicates
+  created offline are allowed, and the user can merge them.
 
 **Ordering**
 - Every committed change, from any writer (sync push, server jobs, admin
@@ -787,6 +808,13 @@ formats, sequence diagrams, and test scenarios.
   field by field instead of failing.
 - Only changed fields are pushed, so an older app version never erases fields
   it doesn't know about.
+- Collections inside an aggregate (ADR-0010):
+  - Sets (such as a transaction's tags) merge as adds and removes.
+  - Keyed maps (such as budget amounts by date) merge per key.
+  - Split shares merge as one unit.
+- `baseVersion` only distinguishes "applied" from "merged". Conflicts come
+  from the per-field `base` values, and the merged aggregate must pass
+  validation (ADR-0010).
 
 **Triggers and transfer**
 - Devices pull on app open and foreground, after each push, and periodically
@@ -796,8 +824,10 @@ formats, sequence diagrams, and test scenarios.
 - Initial sync is paginated and gzip-compressed, with a progress UI.
 
 **Access, guests, and attachments**
-- **Access loss**: a `403` for a book makes the device delete that book's local
-  data. Unsynced changes in that book are discarded.
+- **Access loss**: only a `403` with code `book_access_revoked`, confirmed by
+  `GET /v1/books` no longer listing the book, makes the device delete that
+  book's local data. Unsynced changes in that book are discarded. No other
+  error deletes local data (ADR-0011).
 - **Guest upgrade**: the first push uploads all local books (F3).
 - **Attachments**: metadata syncs with the transaction. The file is uploaded
   separately through a presigned URL after the change is applied, and a job
@@ -832,7 +862,9 @@ previous versions, and the minimum app version comes from remote config (§16).
 **Dependencies**
 Permissive licenses only (MIT/BSD/Apache; LGPL is acceptable for Hangfire).
 Check every package in Phase 0, because several popular .NET packages changed
-licenses in 2025–2026.
+licenses in 2025–2026. Not allowed (ADR-0014):
+- QuestPDF, ImageSharp, and any other non-permissive PDF or image library.
+- Direct references to Polly; it may come in only through Microsoft packages.
 
 **Data**
 EF Core 10 + Npgsql. Migrations deploy as bundles. Optimistic concurrency via a
@@ -892,7 +924,9 @@ Latest stable Flutter/Dart; Riverpod (latest stable) with riverpod_generator;
 go_router; Dio; Drift (with FTS5); freezed + json_serializable;
 flutter_secure_storage; local_auth; flutter_local_notifications;
 firebase_messaging [v1.1]; fl_chart; table_calendar (or similar); gen-l10n (ARB).
-Exact versions and licenses are pinned in Phase 0.
+Exact versions and licenses are pinned in Phase 0 (`docs/PLAN.md` §4). The
+code-generation packages are pinned and upgraded as one compatible set
+(ADR-0014).
 
 **Structure**
 Feature-first folders (data / domain / presentation). A shared core holds
@@ -935,18 +969,20 @@ is used) Firebase project (`--dart-define-from-file`).
 
 **Android**
 - Target the API level Google Play currently requires; minSdk per §18 D15.
-- Every native library must support 16 KB page sizes.
+- Every native library must support 16 KB page sizes. CI checks the alignment
+  of every native library (ADR-0014).
 - Edge-to-edge and predictive back.
 - R8 with obfuscation and split debug info; publish as an App Bundle.
 
-**iOS**
+**iOS** [v1.1, with iOS]
 Minimum version per §18 D15; a privacy manifest (including third-party SDK
 manifests); Sign in with Apple; push entitlement. The app does no tracking, so
 there's no App Tracking Transparency prompt.
 
 **Crash reporting and analytics**
 Per §18 D7–D8, with PII scrubbed. Never send amounts, notes, payees, or
-notification/SMS text.
+notification/SMS text. Crash reporting is on by default and can be turned off;
+analytics is opt-in.
 
 **Tests**
 - Unit: domain logic, parsers, and the sync engine against a fake server.
@@ -1000,9 +1036,10 @@ accuracy target before launch. CI uses recorded responses.
 - **Device**:
   - Tokens in Keychain/Keystore; app lock per F4; local database per §18 D1.
   - Rooted or jailbroken devices get a warning only.
-- **Uploads**: file type checked by magic bytes; size limits; EXIF stripped;
-  private bucket; short-lived presigned URLs; `Content-Disposition:
-  attachment`.
+- **Uploads**: file type checked by magic bytes; size limits; EXIF stripped on
+  the device, and files that still carry EXIF are rejected by the server (no
+  image library, ADR-0014); private bucket; short-lived presigned URLs;
+  `Content-Disposition: attachment`.
 - **Abuse limits** on auth, invites, exports, and AI. An audit log records
   security events (sign-ins, password and email changes, member changes,
   deletions).
@@ -1031,12 +1068,15 @@ accuracy target before launch. CI uses recorded responses.
 **User rights**
 - GDPR-level rights for every user: access/export, correction, deletion,
   consent withdrawal.
-- Not directed at children; the minimum age is stated in the terms.
+- Not directed at children; the minimum age is 16+ (to be confirmed by a
+  lawyer) and is stated in the terms.
 
 **Retention**
 - Tombstones: 180 days.
 - Deleted accounts: purged within 30 days.
-- Logs and backups: 30 days, so deleted data ages out.
+- Logs and backups: 30 days, so deleted data ages out. The privacy policy
+  states that deleted data can remain in backups for up to 60 days after
+  deletion (ADR-0013).
 - Import files: deleted after processing.
 - AI inputs: not stored.
 - Analytics events: kept 12 months at most.
@@ -1046,8 +1086,8 @@ Claude drafts the privacy policy and terms. The owner gets a legal review
 before launch, covering current Pakistani law.
 
 ## 15. Non-Functional Requirements
-**Performance** (reference device: a low-end Android phone with about 3–4 GB of
-RAM)
+**Performance** (reference device: the owner's low-end Android phone with 2–4 GB
+of RAM; its model is recorded in `docs/PROGRESS.md`)
 - Cold start to an interactive home screen: ≤ 2.5 s on mid-range, ≤ 4 s on
   low-end.
 - Entry screen ≤ 300 ms; local save ≤ 100 ms.
@@ -1080,15 +1120,19 @@ No continuous background work; periodic sync at most once an hour.
 **Environments**
 Local (docker-compose: API, PostgreSQL, MinIO, Mailpit), staging, and
 production. Each has its own bucket, keys, subdomain, and (when Firebase is
-used) Firebase project.
+used) Firebase project. During development only staging runs in the cloud. It
+is created when first needed (Phase 4), and production is created in Phase 7.
+The owner sees and approves the monthly cost before anything is created
+(ADR-0005).
 
 **CI/CD (GitHub Actions)**
 - On every PR: format, lint, test, license check, vulnerability scan, and an
   OpenAPI breaking-change check.
 - Backend images deploy to staging automatically and to production with manual
   approval.
-- Signed mobile builds go to Play internal testing and TestFlight on tags
-  (§18 D16). iOS builds need macOS runners.
+- Signed Android builds go to Play internal testing on tags (§18 D16).
+  [v1.1, with iOS] iOS builds go to TestFlight through Codemagic, because iOS
+  builds need macOS.
 
 **Migrations**
 Expand/contract, compatible with the previous app and API version, run as a
@@ -1135,7 +1179,7 @@ SPF, DKIM, and DMARC on the domain; a transactional provider (§18 D13).
   permission declarations (F25).
 - Use staged rollouts and monitor Android vitals.
 
-**Apple App Store**
+**Apple App Store** [v1.1, with iOS]
 - In-app account deletion (guideline 5.1.1(v)) with Sign in with Apple token
   revocation.
 - Privacy labels, privacy manifest, and export-compliance answers.
@@ -1149,53 +1193,55 @@ Everything in §13–§16 verified, restore drill done, monitoring and alerts li
 support inbox ready.
 
 ## 18. Decisions for Phase 0
-Phase 0 confirms or changes each decision, with reasons, and records the result
-in `docs/PLAN.md`.
+Phase 0 confirmed or changed each decision on 2026-12-02. The results are
+below. The reasons are in `docs/PLAN.md` §2 and the linked ADRs.
 
-| # | Decision | Recommended default |
+| # | Decision | Decision (Phase 0) |
 |---|---|---|
-| D1 | Local DB encryption | SQLCipher via Drift if its native libraries are maintained, include FTS5, and support 16 KB pages; otherwise OS-level encryption plus app lock. Either way, handle key loss (§11). |
-| D2 | PDF export [v1.1] | On the device (Dart `pdf` package) if Urdu text shapes correctly; otherwise server-side generation with a properly licensed library. Prototype Urdu before building it. |
-| D3 | Exchange rates [v1.1] | Frankfurter v2: free, open source, self-hostable, with PKR from State Bank of Pakistan data. A second provider configurable as a fallback. |
-| D4 | Shared-book realtime [v1.1] | FCM silent tickles plus pull; no websockets. |
-| D5 | Recurrence format | A small custom rule model with shared test vectors (not full RRULE). |
-| D6 | Dart API client | DTOs generated from OpenAPI; a hand-written sync client. |
-| D7 | Crash reporting | Sentry or Crashlytics, with PII scrubbing. |
-| D8 | Product analytics | Opt-in (§2.6), privacy-friendly analytics that can measure retention with a random install ID, e.g. PostHog (EU-hosted or self-hosted). Not Google Analytics for Firebase, and never ad SDKs. Confirm the Flutter SDK and data terms. |
-| D9 | Subscriptions [v1.1] | RevenueCat, or direct Play Billing/StoreKit with our own validation. |
-| D10 | AI provider [v1.1] | e.g. Claude API (a Haiku model for parsing, a Sonnet model for chat), or an equivalent with no-training terms. |
-| D11 | Receipt OCR [v1.1] | On-device ML Kit text recognition first, AI as fallback. |
-| D12 | Hosting | Managed containers plus managed PostgreSQL in a region near Pakistan (e.g. UAE or India). Confirm any data-residency needs. |
-| D13 | Email provider | Any reputable transactional provider with good delivery to Gmail and Outlook in Pakistan. |
-| D14 | Certificate pinning | Not in v1 (outage risk); revisit during hardening. |
-| D15 | Minimum OS versions | The lowest that Flutter stable and every chosen plugin support. Check device share in Pakistan. |
-| D16 | Build and release tooling | GitHub Actions + Fastlane, or Codemagic for iOS builds without a Mac. |
-| D17 | Generated code | Commit build_runner outputs (reproducible builds) or regenerate in CI; pick one. |
-| D18 | Apple sign-in on Android | Skip in v1 (iOS only). |
-| D19 | Sharing granularity [v1.1] | Whole books, not individual accounts. |
-| D20 | Owner decisions | App name, IDs, domain, brand inputs (§2.7), monetization, ads, and whether to pursue the SMS exception (F25). |
+| D1 | Local DB encryption | SQLite3MultipleCiphers through the `sqlite3` build hook. The key is in Android Keystore, and the database is excluded from cloud backup. A Phase 1 spike confirms FTS5, 16 KB pages, and speed, with fallbacks. Key loss is handled (§11) (ADR-0002). |
+| D2 | PDF export [v1.1] | Try the Dart `pdf` package first, then on-device HTML-to-PDF (`printing`), then server-side only with an approved permissively licensed library. QuestPDF is excluded. Prototype Urdu first (ADR-0017, ADR-0014). |
+| D3 | Exchange rates [v1.1] | Frankfurter v2, with a second provider configurable as a fallback. PKR coverage is verified at v1.1.2 (ADR-0017). |
+| D4 | Shared-book realtime [v1.1] | FCM silent tickles plus pull; no websockets (ADR-0017). |
+| D5 | Recurrence format | A small custom rule model with shared test vectors (not full RRULE) (ADR-0017). |
+| D6 | Dart API client | DTOs generated from OpenAPI (`swagger_parser`, models only); hand-written API and sync clients (ADR-0017). |
+| D7 | Crash reporting | Sentry (EU region). On by default, PII scrubbed, disclosed, and can be turned off (ADR-0003). |
+| D8 | Product analytics | PostHog Cloud EU. Opt-in, anonymous events only, random install ID (ADR-0004). |
+| D9 | Subscriptions [v1.1] | RevenueCat, decided at v1.1.10 (ADR-0017). |
+| D10 | AI provider [v1.1] | Claude API (`claude-haiku-5-5` for parsing, `claude-sonnet-5-5` for chat). Final choice at v1.1.6 (ADR-0017). |
+| D11 | Receipt OCR [v1.1] | On-device ML Kit text recognition first (the Play Services model on Android), with AI as the fallback (ADR-0017). |
+| D12 | Hosting | DigitalOcean Frankfurt: App Platform, Managed PostgreSQL 18, and Spaces. Only staging runs during development; production is created in Phase 7; costs are approved before anything is created (ADR-0005). |
+| D13 | Email provider | Postmark over SMTP; paid only once staging needs real email (ADR-0006). |
+| D14 | Certificate pinning | Not in v1 (outage risk); revisit during hardening (ADR-0017). |
+| D15 | Minimum OS versions | Android minSdk 24 and target/compile SDK 36; iOS 15.0 when iOS ships (ADR-0017). |
+| D16 | Build and release tooling | v1: GitHub Actions only. v1.1: Codemagic for iOS builds (ADR-0007). |
+| D17 | Generated code | Committed. CI regenerates it and fails on any difference (ADR-0008). |
+| D18 | Apple sign-in on Android | Not offered. Sign in with Apple is iOS-only, from v1.1 (ADR-0017). |
+| D19 | Sharing granularity [v1.1] | Whole books, not individual accounts (ADR-0017). |
+| D20 | Owner decisions | Recorded in §3 and ADR-0016: the app name is still to be decided, no ads, the SMS exception after v1.1.4, individual store accounts. |
 
 ## 19. External Accounts & Setup Checklist (start early)
 - Domain and DNS.
 - A private GitHub repository with Actions enabled. Claude Code pushes phase
   branches there so CI runs.
-- Google Play Console (one-time fee and identity verification; organization
-  accounts need a D-U-N-S number).
-- Apple Developer Program (annual fee; enrollment can take days to weeks).
-- Firebase projects for dev, staging, and prod: in v1 only if Crashlytics is
-  chosen; required for push (FCM, with an APNs key) in v1.1.
-- Google OAuth clients (Android SHA fingerprints per flavor, iOS, web); a Sign
-  in with Apple service ID and key.
-- Apple's private email relay: register the sending email domain, so
+- Google Play Console as an individual account (one-time fee and identity
+  verification).
+- [v1.1] Apple Developer Program (annual fee; enrollment can take days to
+  weeks).
+- [v1.1] Firebase projects for dev, staging, and prod, for push (FCM, with an
+  APNs key). They aren't needed in v1, because Sentry was chosen (ADR-0003).
+- Google OAuth clients: web, plus Android SHA fingerprints per flavor (iOS in
+  v1.1). [v1.1] A Sign in with Apple service ID and key.
+- [v1.1] Apple's private email relay: register the sending email domain, so
   verification and reset emails reach "Hide My Email" users.
-- Hosting, managed PostgreSQL, object storage.
-- Email provider, with SPF, DKIM, and DMARC set up.
+- DigitalOcean (App Platform, Managed PostgreSQL, Spaces). Each environment is
+  created only after the owner approves its cost (ADR-0005).
+- Postmark, with SPF, DKIM, and DMARC set up. Paid only once staging needs
+  real email (ADR-0006).
 - [v1.1] AI provider key; RevenueCat (if chosen); the Play SMS permission
-  declaration (if pursuing F25).
-- A crash-reporting account (if Sentry) and an analytics account (if a hosted
-  tool is chosen, §18 D8).
-- Test devices: at least one low-end Android phone and one iPhone; a Mac or
-  cloud macOS for iOS builds.
+  declaration (pursued after v1.1.4, ADR-0016).
+- Sentry (EU region) and PostHog Cloud EU accounts (ADR-0003, ADR-0004).
+- Test devices: the owner's low-end Android phone (v1). [v1.1] An iPhone, and
+  cloud macOS (Codemagic) for iOS builds.
 - People: 12+ Play closed-test testers, a native Urdu reviewer, and a lawyer
   for the privacy policy and terms.
 
