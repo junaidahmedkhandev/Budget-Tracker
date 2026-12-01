@@ -1,0 +1,30 @@
+# Normalize line endings to LF in the repository and the working tree.
+* text=auto eol=lf
+
+# Windows scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.jar binary
+*.jks binary
+*.keystore binary
+*.zip binary
+
+# Generated code is committed and collapsed in GitHub diffs (ADR-0008).
+*.g.dart linguist-generated=true
+*.freezed.dart linguist-generated=true
+mobile/lib/core/api/generated/** linguist-generated=true
+contracts/openapi.json linguist-generated=true
+backend/src/Kitaab.Infrastructure/Persistence/Migrations/** linguist-generated=true

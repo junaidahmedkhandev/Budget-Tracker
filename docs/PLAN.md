@@ -1,0 +1,2176 @@
+# Kitaab: Phase 0 Plan
+
+Status: **proposed, awaiting owner review** · Date: 2026-12-02 · Branch: `phase-0-discovery`
+
+**Kitaab** is a codename used in these documents and in code identifiers (.NET namespaces, the Dart
+package name). It is never shown to users. The product name is decided later (SPEC §3, ADR-0016).
+
+## 1. How to use this plan
+
+- `docs/SPEC.md` says *what* we build; this plan says *how*. If they disagree, the spec wins unless an
+  ADR says otherwise.
+- **v1 ships on Android only** (ADR-0001). All app code stays cross-platform, so adding iOS in v1.1
+  needs no rework (§3.4 lists the rules).
+- "**Verify in Phase N**" marks a fact that couldn't be confirmed in Phase 0. §21 collects all of them.
+- Each phase starts by reading its section in §19, `docs/PROGRESS.md`, and the spec sections it cites.
+- The sync protocol lives in `contracts/sync-protocol.md`; §9 here only summarizes it.
+
+Contents: 2 Decisions · 3 Architecture · 4 Tech stack · 5 Folder structure · 6 Domain model and rules ·
+7 PostgreSQL schema · 8 Drift schema · 9 Sync summary · 10 API · 11 Screens and flows ·
+12 Visual direction · 13 Localization · 14 Analytics and metrics · 15 Security and privacy ·
+16 Environments, operations, costs · 17 Testing and shared test vectors · 18 Risk register ·
+19 Phases and acceptance criteria · 20 Owner setup timeline · 21 Open items
+
+## 2. Decisions
+
+### 2.1 SPEC §18 decisions (approved by the owner on 2026-12-02)
+
+| # | Decision | Result | Why | ADR |
+|---|---|---|---|---|
+| D1 | Local DB encryption | **Changed**: SQLite3MultipleCiphers through the `sqlite3` build hook (`source: sqlite3mc`). Random 256-bit key in Android Keystore. Database and key excluded from Android Auto Backup. A Phase 1 spike checks FTS5, 16 KB page alignment and startup cost; the fallbacks are listed in the ADR. | `sqlcipher_flutter_libs` stopped doing anything as of 0.7.0, and Drift now recommends SQLite3MultipleCiphers (drift 2.35.4, sqlite3 3.9.2). | 0002 |
+| D2 | PDF export [v1.1] | Confirmed, tried in this order: Dart `pdf` package → on-device HTML-to-PDF with the `printing` package → server-side with a permissively licensed library. QuestPDF is excluded. | Nastaliq shaping is the risk; the order keeps it on the device if possible. | 0017, 0014 |
+| D3 | Exchange rates [v1.1] | Confirmed: Frankfurter v2 with a configurable fallback. Verify PKR coverage at v1.1.2. | Free, open source, self-hostable. | 0017 |
+| D4 | Shared-book realtime [v1.1] | Confirmed: FCM silent "tickles" plus pull, no websockets. | No socket infrastructure to run alone. | 0017 |
+| D5 | Recurrence format | Confirmed: a small custom rule model (§6.6) with shared test vectors. | Our schedules are a small subset of RRULE, and a small model is easier to make identical in C# and Dart. | 0017 |
+| D6 | Dart API client | Confirmed: DTOs generated from `contracts/openapi.json` with `swagger_parser` 2.4.0 (models only); the sync client is hand-written. | Prevents DTOs drifting from the server without adding a Java toolchain. | 0017 |
+| D7 | Crash reporting | **Sentry** (EU region) for the app and the API. **On by default**, PII scrubbed, disclosed, can be turned off in Settings. | One tool for both stacks; release health gives crash-free sessions; keeps Firebase out of v1. | 0003 |
+| D8 | Product analytics | **PostHog Cloud EU**, opt-in, anonymous events only (§14). | Measures retention with a random install ID, has an EU region, MIT SDK. | 0004 |
+| D9 | Subscriptions [v1.1] | Confirmed: RevenueCat, decided at v1.1.10. | Avoids building receipt validation for two stores. | 0017 |
+| D10 | AI provider [v1.1] | Confirmed: Claude API. `claude-haiku-5-5` for parsing, `claude-sonnet-5-5` for chat. Final choice at v1.1.6. | No-training terms, structured outputs. | 0017 |
+| D11 | Receipt OCR [v1.1] | Confirmed: on-device ML Kit first (Play Services model on Android), AI as fallback. | Private by default; small download. | 0017 |
+| D12 | Hosting | **DigitalOcean Frankfurt (fra1)**: App Platform + Managed PostgreSQL 18 + Spaces. Only staging runs during development; production is created in Phase 7. Costs are shown before anything is created. | Fewest moving parts; S3-compatible as the spec requires; sync isn't latency-sensitive. | 0005 |
+| D13 | Email provider | **Postmark**, sent over SMTP with MailKit. Paid only once staging needs real email. Mailpit locally. | Good transactional delivery; SMTP keeps one adapter for local and cloud. | 0006 |
+| D14 | Certificate pinning | Confirmed: not in v1; revisit in Phase 7. | Outage risk outweighs the benefit for v1. | 0017 |
+| D15 | Minimum OS versions | **Android minSdk 24**, targetSdk and compileSdk **36**. iOS 15.0 when iOS ships (v1.1). | These are Flutter 3.50's own minimums; Play requires API 36 since 31 Aug 2026. | 0017 |
+| D16 | Build and release | v1: **GitHub Actions only**. v1.1: Codemagic for iOS builds. | No iOS in v1, so no macOS minutes. | 0007 |
+| D17 | Generated code | **Commit** generated files. CI re-runs code generation and fails on any difference. Generated files are marked `linguist-generated`. | A fresh clone or session builds immediately, and drift is still caught. | 0008 |
+| D18 | Apple sign-in on Android | Confirmed: not offered. In v1.1 it is iOS only, and "add a password" covers moving devices. | — | 0017 |
+| D19 | Sharing granularity [v1.1] | Confirmed: whole books. | — | 0017 |
+| D20 | Owner decisions | Codename for now; bundle ID chosen once the domain is chosen; domain bought before Phase 2 (Cloudflare DNS); solo developer; free v1, freemium v1.1; **no ads**; SMS exception pursued after v1.1.4; no brand inputs; individual store accounts; minimum age 16+ (to be confirmed by a lawyer). | Owner answers, 2026-12-02. | 0016 |
+
+### 2.2 Other approved decisions
+
+| ADR | Decision |
+|---|---|
+| 0001 | v1 is Android-only. iOS, Sign in with Apple, the Apple developer account, Apple's private email relay and Codemagic move to v1.1. All code stays cross-platform. |
+| 0009 | Deterministic-ID rules: book-scoped UUIDv5 namespaces, IDs derived only at creation, behavior on rename and recreate, ID remapping when merging guest data. |
+| 0010 | Collection merges: sets merge as adds and removes, keyed maps merge per key, split shares merge as one unit. Defines what `baseVersion` is for. |
+| 0011 | A book's local data is deleted only on a `book_access_revoked` error that `GET /v1/books` confirms. |
+| 0012 | Refresh-token grace window: 60 seconds, same device only, returns the same new token. Reuse after the window revokes the session. |
+| 0013 | The privacy policy discloses that deleted data can remain in backups for up to 60 days. |
+| 0014 | Dependency and native-library policy: no QuestPDF or ImageSharp; Polly only through Microsoft packages; a pinned, compatible code-generation set; a CI check for 16 KB page alignment. |
+| 0015 | Urdu typeface is Noto Nastaliq Urdu. Phase 1 benchmarks it on the reference phone; if it's too slow, dense screens use Noto Naskh Arabic. |
+
+### 2.3 Proposed here, needing owner approval
+
+| Item | Proposal | Why it needs you |
+|---|---|---|
+| ADR-0018 | Replace MinIO with **SeaweedFS** (Apache-2.0) as the local S3-compatible store. | SPEC §16 names MinIO. MinIO's repository was archived in April 2026 and its Docker Hub images are gone. |
+| Codename in code | Use `Kitaab` in namespaces and as the Dart package name. | Renaming after Phase 1 is costly. |
+| v1.1 order | Make iOS the first v1.1 sub-phase, before team books. | CLAUDE.md's default order has no iOS entry. |
+| Audit-log retention | Keep security audit events for 12 months, and pseudonymize them when the account is purged. | The spec sets no audit retention, and it goes into the privacy policy. |
+| Hangfire.PostgreSql | Use it (LGPL-3.0) under the Hangfire license exception in §10. | The spec names only Hangfire itself. |
+
+### 2.4 Design choices made in this plan (you can override any of them)
+
+- **Unverified email can still sync.** Sign-in works before the email is verified, so onboarding stays
+  under 60 s, but a banner keeps asking. Changing the email, adding a password, exporting data and
+  linking Google all need a verified email.
+- **Period labels.** A budget or report "month" is named after the month in which the period *starts*,
+  and the date range is always shown (e.g. "December: 25 Nov – 24 Dec").
+- **Variable-amount recurring rules must be confirm-first**, because there's no amount to post automatically.
+- **Recurrence weeks are ISO weeks** (starting Monday), whatever the book's week-start day. Changing a
+  book setting then never moves scheduled occurrences.
+- **Tag names aren't unique-constrained**, the same as account and category names. Duplicates created
+  offline are merged by the user.
+- **Admin is a CLI inside the API binary**, run with `doctl apps console`, so there's no public admin
+  surface. The Hangfire dashboard exists only in local development.
+- **The website** is plain static HTML on App Platform's free static-site tier.
+- **Feedback** goes through an in-app form to `POST /v1/feedback`, not through an email app.
+
+## 3. Architecture
+
+### 3.1 System context (v1)
+
+```mermaid
+flowchart LR
+  subgraph Phone["Android phone"]
+    UI["Flutter UI"] --> DB[("Drift / SQLite3MultipleCiphers")]
+    UI --> SE["Sync engine"]
+    SE --> DB
+    WM["WorkManager, hourly"] --> SE
+  end
+  SE -- "HTTPS JSON (gzip)" --> API["ASP.NET Core API + Hangfire<br/>App Platform fra1"]
+  UI -- "presigned PUT/GET" --> SP[("DO Spaces: receipts")]
+  API --> PG[("Managed PostgreSQL 18")]
+  API --> SP
+  API -- "SMTP" --> PM["Postmark"]
+  WEB["Static website<br/>App Platform free tier"] -- "verify / reset forms" --> API
+  UI -. "opt-in events" .-> PH["PostHog Cloud EU"]
+  UI -. "crashes (default on)" .-> SN["Sentry EU"]
+  API -. "errors" .-> SN
+```
+
+### 3.2 Device vs server (v1)
+
+The split in SPEC §4.1 holds. For v1 specifically:
+
+- **Device**:
+  - Drift is the UI's only data source. Every write is one local transaction plus a sync-queue entry.
+  - Computes balances, reports, budget progress, calendar totals, insights and search (FTS5).
+  - Generates recurring occurrences with deterministic IDs, and schedules local reminders and budget alerts.
+  - Produces CSV exports and the encrypted local backup.
+  - Compresses receipts and strips their metadata before upload.
+- **Server**:
+  - Owns accounts, sessions, books and membership.
+  - Is authoritative for sync: ordering, validation, authorization and merging.
+  - Presigns and validates attachments.
+  - Handles entitlements, remote config, email (through an outbox), full data export, account deletion
+    and purge, retention jobs, and the audit log.
+- **Not in v1**: FCM, exchange rates, parser definitions, AI, imports, subscriptions, iOS.
+
+### 3.3 Backend (ASP.NET Core 10, modular monolith)
+
+**Projects**. Project references enforce the layers at compile time:
+
+| Project | References | Contains |
+|---|---|---|
+| `Kitaab.Domain` | nothing | Shared kernel (Money, Currency, LocalDate helpers, IDs, Result/Error), module domain models and rules. No EF Core or ASP.NET. |
+| `Kitaab.Application` | Domain | Commands, queries, handlers, validators, ports (interfaces) per module and feature. |
+| `Kitaab.Infrastructure` | Application, Domain | EF Core (DbContext, configurations, migrations), S3 storage, SMTP email, Hangfire jobs, Identity, token services, observability. |
+| `Kitaab.Api` | Application, Infrastructure | Composition root, Minimal API endpoints, middleware, ProblemDetails mapping, admin CLI verbs. |
+
+**Modules** are folders inside each project, organized by module and then by feature: Identity, Books,
+Ledger (accounts, categories, tags, transactions, templates, keyword rules, recurring rules, budgets),
+Sync, Attachments, Notifications (email and outbox), Entitlements, Admin (remote config, feedback,
+maintenance jobs, admin CLI). Rates, AI and Import arrive in v1.1.
+
+**Rules enforced by architecture tests (ArchUnitNET):**
+- Domain depends on nothing; Application doesn't depend on Infrastructure or Api.
+- A module uses another module only through `<Module>.Contracts` (interfaces and DTOs).
+- Endpoints call only handlers and contain no business logic.
+- `IgnoreQueryFilters` appears only under `Admin`, and each use has a comment.
+- No `DateTime.Now` / `DateTime.UtcNow` / `DateTimeOffset.UtcNow` outside `TimeProvider` adapters.
+- No `double` or `float` in Domain or Application.
+
+**CQRS.** Plain `ICommandHandler<TCommand, TResult>` and `IQueryHandler<TQuery, TResult>` classes,
+registered by convention. A decorator runs the FluentValidation validators. No MediatR.
+
+**Persistence.**
+- One `KitaabDbContext`, one migration history, and one PostgreSQL schema per module.
+- Names are snake_case (EFCore.NamingConventions). Optimistic concurrency uses `version`.
+- Every book-scoped entity has a **membership query filter** whose parameter is the caller's set of
+  active book IDs. Cross-book maintenance jobs live in the Admin module, the only place allowed to
+  bypass the filter.
+- Migrations ship as EF Core migration bundles, run by an App Platform pre-deploy job.
+
+**Sync writer.** `SyncWriter` is the only code that assigns `change_seq`. It takes the scope's row lock
+(`SELECT … FOR UPDATE` on `sync.scopes`) and holds it until commit. Push handlers, jobs and admin
+commands all write through it, so sequence order equals commit order.
+
+**Background jobs.** The Hangfire server runs inside the API process in v1 (one container), with
+PostgreSQL storage in the `hangfire` schema:
+
+| Job | Schedule |
+|---|---|
+| Outbox dispatch | every 30 s |
+| Tombstone purge | daily |
+| Orphaned-file cleanup | daily |
+| Account purge | daily |
+| Book purge | daily |
+| Export builder | on demand |
+| Idempotency and applied-change cleanup | daily |
+| Sync daily stats | daily (§14.4) |
+
+**Outbox.**
+- An email is written to `notifications.outbox_messages` in the same transaction as the change that
+  causes it, and dispatched at least once.
+- Payloads contain no secrets. Verification and reset tokens are generated at send time from the user ID.
+
+**Observability.**
+- Serilog writes compact JSON to stdout. A destructuring policy drops anything on the denylist, and
+  request and response bodies are never logged.
+- OpenTelemetry traces, metrics and logs are exported over OTLP when `Otel__Endpoint` is set.
+- Sentry runs with `SendDefaultPii=false` and a scrubbing `SetBeforeSend`.
+- A correlation-ID middleware echoes `X-Correlation-Id`.
+- Health endpoints: `/health/live` (process) and `/health/ready` (database and object storage).
+
+**HTTP pipeline order:**
+1. Forwarded headers (App Platform's proxy).
+2. Correlation ID.
+3. Exception handler → ProblemDetails.
+4. HSTS and security headers.
+5. Request size limit (2 MB; push bodies are gzip-decompressed and checked against the same limit).
+6. Request decompression.
+7. CORS (website origin only).
+8. Rate limiter.
+9. Authentication, then authorization.
+10. Endpoints.
+
+**Configuration.**
+- Sources: `appsettings.json`, environment variables, user secrets locally, and App Platform
+  *encrypted* environment variables in staging and production (the secret store).
+- Every options class is validated at startup (`ValidateDataAnnotations().ValidateOnStart()` plus
+  custom validators).
+
+### 3.4 Mobile (Flutter 3.50, Android in v1)
+
+**Layers in each feature** (`lib/features/<feature>/`):
+- `presentation/`: widgets and Riverpod controllers. Widgets only render state and forward intents.
+- `domain/`: pure Dart entities, value objects, rules and use cases, with no Flutter imports.
+- `data/`: Drift DAOs, repositories, and mapping to API DTOs.
+
+**Shared core** (`lib/core/`):
+
+| Folder | Contents |
+|---|---|
+| `money` | Money, currency table, rounding, allocation, formatting |
+| `time` | Clock (`package:clock`), LocalDate, periods |
+| `ids` | UUIDv7, UUIDv5 |
+| `text` | normalization |
+| `db` | AppDatabase, migrations, encryption, key management |
+| `sync` | engine, queue, rebase, scheduler, lease |
+| `api` | Dio client, auth interceptor with single-flight refresh, ProblemDetails mapping |
+| `design_system` | tokens, themes, components |
+| `l10n` | localization |
+| `analytics` | consent-gated client |
+| `crash` | Sentry wrapper with toggle and scrubbing |
+| `config` | flavor config, remote config, forced update |
+| `security` | secure storage, app lock, PIN hashing |
+| `notifications` | local notifications |
+| `platform` | Kotlin channels |
+
+**Data flow.**
+1. A widget calls a controller.
+2. The controller calls a use case.
+3. The repository runs **one Drift transaction**: write the rows, upsert the sync-queue entry, update FTS.
+4. Drift streams push the new state to the UI.
+5. The sync engine is nudged (debounced 3 s).
+
+**State.**
+- Riverpod 3 with `riverpod_generator`.
+- Drift queries are exposed as stream providers. Widgets watch narrow slices with `select`.
+- Long lists use paged queries with `ListView.builder` and stable keys.
+
+**Routing.**
+- go_router with a `StatefulShellRoute` for the bottom navigation: Home, Transactions, Add (modal),
+  Reports, More.
+- Redirect guards for forced update, then onboarding not completed, then app lock.
+
+**Startup (deferred work, §15 targets).**
+- Before the first frame, only: open the database on a background isolate
+  (`NativeDatabase.createInBackground`), read local settings, build the shell.
+- After the first frame, in order:
+  1. Crash reporting init (if on).
+  2. Analytics init (if consented).
+  3. Remote config fetch.
+  4. Recurring backlog generation.
+  5. Notification rescheduling.
+  6. Sync.
+
+**Background work.**
+- A WorkManager periodic task (1 h, network required) runs the sync engine in a background isolate
+  with its own database connection.
+- A lease row in the local database (`sync_lease`, 2-minute expiry) keeps a foreground sync and a
+  background sync from running at the same time.
+
+**Errors.**
+- `FlutterError.onError` and `PlatformDispatcher.onError` go to the crash wrapper.
+- Domain and data errors are a sealed `AppFailure` type.
+- ProblemDetails `code` values map to localized messages through one table (§10.5).
+
+**Platform code.** One Kotlin channel (`core/platform/window_security`):
+- `FLAG_SECURE`, used when screenshot blocking is on.
+- `setRecentsScreenshotEnabled(false)` on Android 13+, which hides content in the app switcher.
+- On Android 7–12, hiding content in the switcher requires `FLAG_SECURE`, which also blocks screenshots.
+
+**Cross-platform rules (ADR-0001):**
+- No `dart:io` `Platform` checks outside `core/platform/`.
+- Every plugin we adopt must support iOS (checked in the dependency review).
+- iOS-specific settings are recorded in `docs/PROGRESS.md` as they come up.
+
+### 3.5 Main flows
+
+1. **Local write**: one Drift transaction (rows, queue entry, FTS) → UI updates from the stream →
+   haptic feedback → sync nudge.
+2. **Sync cycle** (per scope):
+   1. Take the lease.
+   2. Refresh the access token if needed.
+   3. Push pending changes in batches of 500 or fewer, each with a persisted `Idempotency-Key`.
+   4. Apply the per-change results (versions, conflicts into the inbox).
+   5. Pull pages until `hasMore` is false. Each page is applied, and the cursor advanced, in one local transaction.
+   6. Release the lease.
+3. **Attachment**:
+   1. Pick or capture the file.
+   2. Compress on device (longest side ≤ 2048 px, re-encoded JPEG, metadata dropped) and save it locally.
+   3. Save the metadata in the transaction aggregate.
+   4. After the server applies that change, request a presigned PUT.
+   5. Upload (Wi-Fi only if the user chose that).
+   6. Call `complete`; the server checks magic bytes, size and metadata.
+   7. Other devices download on demand through a presigned GET.
+
+## 4. Tech stack (exact versions and licenses)
+
+These are the latest stable versions on 2026-12-02, read from nuget.org and pub.dev on that day.
+Phase 1 pins them in `Directory.Packages.props` and `pubspec.yaml`/`pubspec.lock`. If Phase 1 has to
+use a different version (for example to resolve a conflict), it updates this table and records why in
+PROGRESS.md.
+
+### 4.1 Licensing policy (SPEC §10, ADR-0014)
+
+- **Allowed**: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, PostgreSQL License, Zlib,
+  Unicode-3.0, and OFL-1.1 (fonts only).
+- **LGPL-3.0**: allowed only for Hangfire (Hangfire.Core, Hangfire.AspNetCore and, if approved,
+  Hangfire.PostgreSql). We use the unmodified packages from NuGet.
+- **Anything else** needs the owner's approval first.
+- CI enforces this: `nuget-license` with an allowlist for .NET, and `very_good_cli packages check
+  licenses` for Dart.
+- **Excluded by name**: MediatR, AutoMapper, FluentAssertions 8+, MassTransit 9+, QuestPDF,
+  ImageSharp, direct references to Polly 9+ (Open Source Maintenance Fee).
+
+### 4.2 Backend (.NET)
+
+| Package | Version | License | Purpose |
+|---|---|---|---|
+| .NET SDK / runtime | 10.0.4xx band, latest patch (10.0.401 installed); runtime 10.0.x | MIT | `global.json` pins 10.0.4xx with `rollForward: latestPatch`, because .NET 11 is also installed on the dev machine |
+| Microsoft.AspNetCore.OpenApi | 10.0.15 | MIT | OpenAPI document |
+| Microsoft.Extensions.ApiDescription.Server | 10.0.15 | MIT | Exports `openapi.json` at build time to `contracts/` |
+| Scalar.AspNetCore | 3.4.1 | MIT | API reference UI, outside production only |
+| Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT | ES256 JWT validation; also validates Google ID tokens through its IdentityModel dependency |
+| Microsoft.AspNetCore.Identity.EntityFrameworkCore | 10.0.15 | MIT | Users, password hashing, external logins (`IdentityUserContext`, no roles) |
+| Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.15 | MIT | Data Protection keys in PostgreSQL (email tokens, refresh-token grace payload) |
+| Microsoft.EntityFrameworkCore / .Design | 10.0.15 | MIT | ORM, migrations |
+| Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | PostgreSQL | EF Core provider |
+| EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names |
+| FluentValidation (+ .DependencyInjectionExtensions) | 12.2.0 | Apache-2.0 | Validation |
+| Hangfire.Core / Hangfire.AspNetCore | 1.8.25 | LGPL-3.0 | Background jobs (§10 exception) |
+| Hangfire.PostgreSql | 1.21.1 | LGPL-3.0 | Hangfire storage (**owner to confirm**, §2.3) |
+| Serilog.AspNetCore | 10.0.0 | Apache-2.0 | Structured logging (the 10.x line matches .NET 10) |
+| Serilog.Formatting.Compact | 3.0.0 | Apache-2.0 | JSON log format |
+| Serilog.Sinks.OpenTelemetry | 4.3.0 | Apache-2.0 | Logs over OTLP |
+| OpenTelemetry.Extensions.Hosting / .Instrumentation.AspNetCore / .Instrumentation.Http / .Exporter.OpenTelemetryProtocol | 1.21.0 | Apache-2.0 | Traces and metrics |
+| Npgsql.OpenTelemetry | 10.0.4 | PostgreSQL | Database tracing |
+| Sentry.AspNetCore | 7.1.0 | MIT | Error reporting (D7) |
+| AWSSDK.S3 | 4.1.3.1 | Apache-2.0 | S3 API for Spaces and the local S3 store. Checksum settings use "WHEN_REQUIRED" for S3-compatible stores (verify in Phase 4) |
+| MailKit | 5.0.0 | MIT | SMTP to Mailpit locally and Postmark in the cloud |
+| Microsoft.Extensions.Http.Resilience | 10.11.1 | MIT | Retries for outgoing HTTP (breached-password check, Google keys). Pulls in Polly 8.x indirectly, which is allowed |
+
+Test and tooling packages:
+
+| Package | Version | License | Purpose |
+|---|---|---|---|
+| xunit.v3 / xunit.runner.visualstudio | 4.0.3 / 4.0.1 | Apache-2.0 | Test framework |
+| Microsoft.NET.Test.Sdk | 18.12.0 | MIT | Test host |
+| Shouldly | 4.3.0 | BSD-3-Clause | Assertions (chosen over AwesomeAssertions: smaller) |
+| Testcontainers.PostgreSql | 4.17.0 | MIT | Real PostgreSQL 18 in integration tests |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | In-memory API host |
+| Microsoft.Extensions.TimeProvider.Testing | 10.11.1 | MIT | `FakeTimeProvider` |
+| TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests (NetArchTest has had no release since 2021) |
+| Respawn | 7.0.0 | Apache-2.0 | Resets the database between integration tests |
+| coverlet.collector | 10.1.1 | MIT | Coverage |
+| dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and bundles |
+| nuget-license (local tool) | 4.0.19 | Apache-2.0 | License gate |
+| dotnet-reportgenerator-globaltool (local tool) | 5.6.1 | Apache-2.0 | Coverage report and threshold |
+
+### 4.3 Mobile (Flutter)
+
+| Package | Version | License | Purpose |
+|---|---|---|---|
+| Flutter / Dart | 3.50.1 / 3.14.0 | BSD-3-Clause | SDK |
+| material_ui | 1.12.0 | BSD-3-Clause | Material widgets, now a standalone package (since Flutter 3.47); our design system is built on it |
+| flutter_riverpod / riverpod_annotation | 3.5.0 / 4.0.8 | MIT | State and dependency injection |
+| riverpod_generator / riverpod_lint (dev) | 4.0.10 / 3.2.0 | MIT | Code generation and lints |
+| go_router | 18.1.5 | BSD-3-Clause | Routing, deep links |
+| dio | 5.11.1 | MIT | HTTP |
+| drift / drift_dev (dev) | 2.35.4 / 2.35.3 | MIT | Local database, migrations, FTS5 |
+| sqlite3 | 3.9.2 | MIT | SQLite3MultipleCiphers through the build hook (D1); the SQLite3MultipleCiphers license is checked in the Phase 1 spike |
+| freezed (dev) / freezed_annotation | 4.0.3 / 3.1.0 | MIT | Immutable models |
+| json_serializable (dev) / json_annotation | 6.15.2 / 4.12.0 | BSD-3-Clause | JSON |
+| build_runner (dev) | 2.17.1 | BSD-3-Clause | Code generation |
+| swagger_parser (dev) | 2.4.0 | MIT | DTOs from OpenAPI (D6) |
+| flutter_secure_storage | 11.2.0 | BSD-3-Clause | Keystore-backed secrets (DB key, tokens, PIN hash) |
+| local_auth | 3.0.2 | BSD-3-Clause | Biometrics |
+| cryptography | 2.9.0 | Apache-2.0 | PIN hashing (PBKDF2-HMAC-SHA256); fallback backup encryption if D1 falls back |
+| flutter_local_notifications | 23.0.4 | BSD-3-Clause | Local reminders |
+| timezone / flutter_timezone | 0.11.2 / 5.1.1 | BSD-2-Clause / Apache-2.0 | Scheduling in the device time zone |
+| workmanager | 0.10.10 | MIT | Hourly background sync |
+| fl_chart | 1.3.2 | MIT | Charts |
+| table_calendar | 3.3.0 | Apache-2.0 | Month calendar |
+| intl (+ SDK flutter_localizations, gen-l10n) | 0.20.3 | BSD-3-Clause | Localization and number formatting |
+| uuid | 4.6.0 | MIT | UUIDv7 and UUIDv5 |
+| decimal | 3.2.7 | Apache-2.0 | Exact exchange rates |
+| clock | 1.1.3 | Apache-2.0 | Injected clock |
+| unorm_dart | 0.3.4 | MIT | Unicode NFKC for text normalization (§6.12); Dart's core library has no normalization |
+| collection | 1.19.1 | BSD-3-Clause | Utilities |
+| sentry_flutter | 10.7.0 | MIT | Crash reporting |
+| posthog_flutter | 6.2.0 | MIT | Analytics (verify in Phase 2 that 6.x is no longer marked experimental; otherwise use the latest 5.x) |
+| google_sign_in | 7.2.0 | BSD-3-Clause | Google sign-in through Credential Manager |
+| package_info_plus / device_info_plus | 10.2.2 / 13.3.0 | BSD-3-Clause | App version (forced update), device name (sessions) |
+| connectivity_plus | 7.3.2 | BSD-3-Clause | Wi-Fi-only attachment uploads |
+| share_plus | 13.3.1 | BSD-3-Clause | Share sheet (CSV, backup) |
+| receive_sharing_intent | 1.9.0 | Apache-2.0 | "Share to app" for receipts |
+| path_provider | 2.1.6 | BSD-3-Clause | File locations |
+| image_picker / flutter_image_compress | 1.2.4 / 2.5.1 | Apache-2.0+BSD-3-Clause / MIT | Camera and gallery; compression and metadata removal |
+| file_picker | 13.4.1 | MIT | PDF receipts, backup restore |
+| url_launcher | 6.3.3 | BSD-3-Clause | Legal and help links |
+| in_app_review | 2.0.12 | MIT | Rate-app prompt (Phase 7) |
+| flutter_lucide | 1.84.0 | MIT (Lucide icons: ISC) | The single icon set. Replaces Phosphor, whose Flutter package hasn't been released since 2024-05 |
+| very_good_analysis (dev) | 11.1.0 | MIT | Strict lints |
+| mocktail / fake_async (dev) | 1.0.5 / 1.3.3 | MIT / Apache-2.0 | Tests |
+| flutter_launcher_icons (dev) | 0.14.4 | MIT | App icon (Phase 7) |
+
+**Code-generation set (ADR-0014).** The pins above resolve together today with
+`analyzer 14.7.0`, `build 5.0.0`, `source_gen 4.3.1` and `dart_style 3.1.x`:
+- drift_dev: analyzer >=13 <15
+- riverpod_generator: analyzer >=13 <15
+- freezed: analyzer >=14 <15
+- json_serializable: analyzer >=10 <15
+- build_runner: analyzer >=14.3 <15, build 5.0.x
+
+Phase 1 commits `pubspec.lock` and upgrades this set only as a whole.
+
+**Material decoupling.** Flutter 3.47 moved Material into the `material_ui` package. Our code imports
+`package:material_ui/material_ui.dart`. Any dependency that still imports `package:flutter/material.dart`
+is bridged with `MaterialUiCompatibilityBridge` (verify in Phase 1 for fl_chart, table_calendar,
+go_router and sentry_flutter).
+
+**Fonts** (bundled, never downloaded at runtime; all OFL-1.1):
+- The Latin family of the chosen direction (§12): Inter, IBM Plex Sans, or Source Sans 3.
+- Noto Nastaliq Urdu.
+- Noto Naskh Arabic, the fallback for dense screens (ADR-0015).
+
+### 4.4 Infrastructure and CI tools
+
+| Item | Version | License | Use |
+|---|---|---|---|
+| PostgreSQL | 18 (image `postgres:18.7`) | PostgreSQL | Local and Testcontainers; DO Managed PostgreSQL 18 in the cloud |
+| Mailpit | `axllent/mailpit:v1.34.1` | MIT | Local email |
+| SeaweedFS (S3 gateway) | pinned in Phase 1 | Apache-2.0 | Local object storage (**proposed**, ADR-0018) |
+| ASP.NET runtime image | `mcr.microsoft.com/dotnet/aspnet:10.0` (chiseled variant) | MIT | API container |
+| Aspire dashboard (optional) | pinned in Phase 1 | MIT | Viewing OpenTelemetry data locally |
+| gitleaks | pinned in Phase 1 | MIT | Secret scanning (GitHub's own secret scanning is paid for private repos) |
+| OSV-Scanner | pinned in Phase 1 | Apache-2.0 | `pubspec.lock` vulnerabilities |
+| Trivy | pinned in Phase 1 | Apache-2.0 | Container image scan |
+| oasdiff | pinned in Phase 1 | Apache-2.0 | OpenAPI breaking-change check. If it doesn't support OpenAPI 3.1, the API emits 3.0 (verify in Phase 1) |
+| very_good_cli | pinned in Phase 1 | MIT | Dart license check |
+| Gradle Play Publisher | pinned in Phase 4 | Apache-2.0 | AAB upload to Play tracks (no Ruby or Fastlane in v1) |
+| k6 | pinned in Phase 7 | AGPL-3.0 | Sync load test. A standalone tool that is never shipped or linked; listed for transparency |
+
+GitHub Actions are pinned by commit SHA. Dependabot covers NuGet, pub, GitHub Actions and Docker.
+
+## 5. Folder structure
+
+```
+/
+├─ backend/
+│  ├─ Kitaab.slnx · global.json · Directory.Build.props · Directory.Packages.props · .config/dotnet-tools.json
+│  ├─ Dockerfile
+│  ├─ src/
+│  │  ├─ Kitaab.Domain/          SharedKernel/ (Money, Currency, Ids, LocalDates, Result, Errors)
+│  │  │                          Books/ · Ledger/ (Accounts, Categories, Tags, Transactions, Templates,
+│  │  │                          KeywordRules, Recurring, Budgets) · Sync/ (Merge, ChangeSet) · Identity/
+│  │  ├─ Kitaab.Application/     <Module>/<Feature>/ (Command, Handler, Validator, Dto) · <Module>/Contracts/
+│  │  ├─ Kitaab.Infrastructure/  Persistence/ (KitaabDbContext, Configurations/<Module>/, Migrations/)
+│  │  │                          Storage/ (S3) · Email/ (Smtp, Templates/en, Templates/ur) · Jobs/ · Identity/
+│  │  │                          Observability/ · Time/
+│  │  └─ Kitaab.Api/             Program.cs · Endpoints/<Module>/ · Middleware/ · Problems/ · Admin/Cli/
+│  └─ tests/
+│     ├─ Kitaab.UnitTests/           Domain/ · Application/ · TestVectors/ (runs contracts/test-vectors)
+│     ├─ Kitaab.IntegrationTests/    Api/ · Sync/Scenarios/ · Authorization/ (matrix) · Migrations/
+│     └─ Kitaab.ArchitectureTests/
+├─ mobile/
+│  ├─ pubspec.yaml (name: kitaab) · analysis_options.yaml · build.yaml · l10n.yaml · swagger_parser.yaml
+│  ├─ config/ dev.json · staging.json · prod.json (non-secret, for --dart-define-from-file)
+│  ├─ lib/
+│  │  ├─ main.dart · app/ (bootstrap, App widget, router, guards)
+│  │  ├─ core/ money/ time/ ids/ text/ db/ sync/ api/ design_system/ l10n/ analytics/ crash/
+│  │  │        config/ security/ notifications/ platform/ errors/
+│  │  ├─ features/ onboarding/ auth/ books/ accounts/ categories/ tags/ transactions/ entry/ search/
+│  │  │            attachments/ budgets/ recurring/ debts/ home/ calendar/ reports/ insights/ export/
+│  │  │            backup/ settings/ sync_issues/ app_lock/ help/   (each: data/ domain/ presentation/)
+│  │  └─ dev/gallery/ (component gallery, dev flavor only)
+│  ├─ l10n/ app_en.arb · app_ur.arb
+│  ├─ assets/ fonts/ · images/ · seed/ (categories.json, keywords.json, currencies.json)
+│  ├─ drift_schemas/ (one snapshot per schema version, for migration tests)
+│  ├─ test/ (mirrors lib/) · test/goldens/ · integration_test/
+│  ├─ android/ (flavors dev/staging/prod, network security config, backup rules)
+│  └─ ios/ (kept in the repo, not released in v1)
+├─ contracts/
+│  ├─ openapi.json (generated) · sync-protocol.md
+│  └─ test-vectors/ schema.json · money/ · time/ · recurrence/ · ids/ · text/ · reports/ · budgets/
+│                   sync/ · csv/ · quicktext/ · validation/ · auth/
+├─ website/ index.html · privacy/ · terms/ · support/ · verify-email/ · reset-password/
+│           .well-known/assetlinks.json · assets/
+├─ infra/
+│  ├─ docker-compose.yml · .env.example
+│  └─ digitalocean/ app.staging.yaml · app.prod.yaml (Phase 7) · website.yaml
+├─ docs/ SPEC.md · PLAN.md · PROGRESS.md · decisions/
+├─ .github/ workflows/ (backend, mobile, website, security, release-android) · dependabot.yml
+├─ .gitattributes · .gitignore · CLAUDE.md
+```
+
+## 6. Domain model and rules
+
+### 6.1 Aggregates
+
+An aggregate is versioned and synced as one unit (SPEC §9). Its children travel with it.
+
+| Aggregate | Scope | Children (synced with the root) | ID | Notes |
+|---|---|---|---|---|
+| Book | its own book | — | UUIDv7 | Settings shared by members; currency locked once a transaction exists |
+| BookMember | book | — | UUIDv7 (server) | Read-only on devices; only the owner exists in v1 |
+| Account | book | — | UUIDv7 | Includes debt and credit-card fields |
+| Category | book | — | UUIDv7; seeded: UUIDv5(bookId, `category:<systemKey>`) | One level of subcategories |
+| Tag | book | — | UUIDv5(bookId, `tag:<norm(name)>`), derived at creation | ADR-0009 |
+| KeywordRule | book | — | UUIDv5(bookId, `keyword:<norm(keyword)>`) | Learned from quick-text corrections |
+| Template | book | tag set | UUIDv7 | |
+| RecurringRule | book | tag set | UUIDv7 | Holds the transaction template and the schedule |
+| Budget | book | category set; amounts keyed by `effectiveFrom` | UUIDv7 | |
+| Transaction | book | tag set; attachments keyed by ID; split shares as one unit [v1.1] | UUIDv7; occurrence: UUIDv5(ruleId, `YYYY-MM-DD`) | |
+| UserSettings | user | keyed maps | UUIDv5(userId, `user-settings`) | One per user |
+| NotificationPreferences | user | keyed map by type | UUIDv5(userId, `notification-preferences`) | One per user |
+| ConsentRecord | user | — | UUIDv7 | Append-only |
+| BudgetAlertLog | user | — | UUIDv5(budgetId, `alert:<userId>:<periodStart>:<threshold>`) | Create-only |
+
+- **Device-only**: sync queue, batches, cursors, sync issues, sync lease, local attachment files, FTS
+  index, key-value settings, notification schedule, insight dismissals.
+- **Server-only**: users, logins, sessions, refresh tokens, Data Protection keys, entitlements, sync
+  scopes, applied changes, idempotency records, outbox, audit events, remote config, feedback, exports,
+  currencies.
+
+### 6.2 Money (SPEC §8.1)
+
+- **`Money`** is an `amountMinor` plus an ISO 4217 code. C# uses `long`; Dart uses `int`. Construction
+  rejects |amount| > 2^53 − 1.
+- **Currency table.** Code, exponent, symbol and English name. Seeded on the server by migration and
+  bundled in the app (`assets/seed/currencies.json`). A test vector checks the two copies match.
+- **Arithmetic.**
+  - Add and subtract are allowed only within one currency; anything else throws.
+  - Integer multiplication is allowed.
+  - There is no general division. Allocation replaces it.
+- **Rounding.** `roundHalfAwayFromZero` is applied once, at the end of a calculation. C# always passes
+  `MidpointRounding.AwayFromZero`; Dart implements the same rule on `Decimal`.
+- **Conversion.** `minor_to = round(minor_from × rate × 10^(exp_to − exp_from))`. Rates are exact
+  decimals (C# `decimal`, Dart `Decimal`) and travel as strings with at most 10 decimal places.
+  In v1 the rate is always `"1"`.
+- **Allocation (largest remainder).**
+  1. Each part `i` gets `floor(total × wᵢ / Σw)`.
+  2. The leftover minor units go one each to the parts with the largest fractional remainders.
+  3. Ties go to the lower index (member order).
+  4. Negative totals: allocate |total|, then negate each part.
+- **Display (Dart only).**
+  - Grouping is international (`1,234,567`) or South Asian (`12,34,567`).
+  - The symbol is `Rs`, `PKR` or `₨`.
+  - Decimals can be turned off per currency (off for PKR by default). With decimals off, amounts are
+    rounded half away from zero for display only; totals are always computed in minor units.
+  - Digits are Western in both English and Urdu.
+
+### 6.3 Time (SPEC §8.2)
+
+- **Instants** are UTC and always come from the injected clock: `TimeProvider` in C#,
+  `package:clock` in Dart.
+- **A transaction's date** is `local_date` (C# `DateOnly`, Dart `LocalDate`) plus an optional
+  `local_time`, plus the `utc_offset_minutes` at entry (from −720 to +840). "Today" is the device's
+  local date.
+- **Month period** for start day `S` (1–31). For a date `D`:
+  1. Let `clamp(S, m) = min(S, daysIn(m))`.
+  2. Take the start as `clamp(S, month(D))`. If `D` is before that start, use `clamp(S, previous month)` instead.
+  3. The period ends the day before the next period starts.
+- **Week period** for start day `W` (1 = Monday … 7 = Sunday): `start = D − ((isoWeekday(D) − W + 7) mod 7)` days.
+- **Year period**: the 12 month periods beginning with the period labelled January.
+- **Labels**: a period is named after the month in which it starts, and its date range is always shown.
+- **Calendar view** always uses calendar months (F21).
+
+### 6.4 Transactions and their effects (F10, SPEC §8.4)
+
+| Kind | Effect on `account` | Effect on `to_account` | Reports and budgets |
+|---|---|---|---|
+| expense | − amount | — | Expense in its category |
+| income | + amount | — | Income in its category |
+| income with `is_refund` | + amount | — | Not income; reduces the expense of its *expense* category |
+| transfer | − (amount + fee) | + amount (+ `to_amount` when cross-currency, v1.1) | Excluded, except the fee, which is an expense in "Fees & charges" |
+| adjustment | ± amount (`direction` = increase / decrease) | — | Excluded; category is "Balance adjustment" |
+| any kind with status `pending` | none | none | Excluded until posted (unconfirmed bill occurrences) |
+
+Validation:
+- `amount_minor` is between 1 and 2^53 − 1.
+- **Transfer**: `to_account` differs from `account`, both are in the same book, there's no category,
+  and the fee is null or ≥ 0.
+- **Expense and income** need a category of the matching kind; a refund needs an *expense* category.
+- **Adjustment** needs a direction, and its category is the system "Balance adjustment".
+- Limits: tags ≤ 10, note ≤ 500 characters, payee ≤ 100, attachments ≤ 5.
+- Archived accounts and categories stay valid targets. History can be edited, but pickers hide them.
+
+### 6.5 Accounts, credit cards, debts (F9, F17)
+
+- **Sign.**
+  - Asset types (`cash`, `bank`, `debit_card`, `e_wallet`, `savings`, `investment`, `receivable`): a
+    positive balance means money held.
+  - Liability types (`credit_card`, `loan`, `payable`): a negative balance means money owed.
+  - `opening_balance_minor` is signed.
+- **Balance at a date `T`**: `opening` (counted if `T ≥ opening_balance_date`) plus the effects of
+  posted, non-deleted transactions with `local_date ≤ T`. The current balance is the balance at today,
+  so future-dated entries count from their date.
+- **Credit card.**
+  - Outstanding = `max(0, −balance)`.
+  - Available = `limit − outstanding`, shown as 0 or more, with an "over limit" badge.
+  - Statement amount = `max(0, −balance at the last statement day)`.
+  - A due reminder fires `reminder_days_before` the next `due_day`.
+- **Debts.** One receivable or payable account per person (`counterparty_name`), with `due_date`,
+  `reminder_days_before` and `settled_at`. Lending, borrowing and repayments are transfers (F17).
+  When the balance reaches 0, the app offers "Mark settled".
+- **Reconcile.** `delta = target − balance(today)`. If the delta isn't zero, an adjustment is recorded
+  for `|delta|`, dated today, with the matching direction.
+- **Archive.** The account is hidden from pickers and lists. Its balance and totals are unchanged.
+  Archiving an account whose balance isn't zero shows a warning.
+
+### 6.6 Recurrence (F18, D5)
+
+**Rule fields:**
+- `freq` (daily, weekly, monthly, yearly) and `interval_count` (≥ 1; "interval" below).
+- `by_weekdays` (weekly; ISO 1–7, at least one).
+- `month_day` (1–31) or `month_last_day` (monthly and yearly).
+- `year_month` (1–12, yearly).
+- `start_date` and `generate_from`.
+- `end_type` (never, on_date, after_count) with `end_date` or `end_count`.
+- `posting_mode` (auto, confirm), `is_variable_amount`, `reminder_days_before`, `paused_at`.
+- The template fields of a transaction.
+
+**Expansion**, all on local dates:
+
+| Frequency | Rule |
+|---|---|
+| daily | `start + k × interval` days |
+| weekly | Weeks are ISO weeks anchored on the week containing `start_date`. A week qualifies when `weekIndex mod interval = 0`; in it, the chosen weekdays on or after `start_date` |
+| monthly | Months `start + k × interval`. The day is `clamp(month_day)`, or the last day. Each month is clamped from the *original* `month_day`, never from the previous result (31 Jan → 28/29 Feb → 31 Mar) |
+| yearly | Same as monthly with `year_month`; 29 Feb → 28 Feb in non-leap years |
+
+**End.** `on_date` is inclusive. `after_count` counts scheduled dates, including skipped ones.
+
+**Generation.**
+- When the app opens, and after sync, the device generates occurrences whose scheduled date falls in
+  `[max(generate_from, today − 90 days), today]`, up to 100 per rule per run. The 90-day window stays
+  inside the 180-day tombstone retention, so a skipped occurrence can never come back.
+- An occurrence is a transaction: ID `UUIDv5(ruleId, "YYYY-MM-DD")` (scheduled date),
+  `recurring_rule_id`, `occurrence_date`, `source = recurring`. Auto rules post it; confirm-first rules
+  (bills) create it as `pending`.
+- Upcoming bills for the next 30 days are calculated, not stored.
+
+**Editing.**
+- **Skip**: the occurrence is created as a tombstone.
+- **Edit one occurrence**: an ordinary edit of that transaction.
+- **Edit the rule**: `generate_from = today`. Only future occurrences change; existing ones are left alone.
+- **Pause** sets `paused_at` (nothing is generated). **Resume** clears it and sets `generate_from = today`.
+- **Variable-amount rules must be confirm-first** (§2.4). "Mark paid" posts the occurrence with the
+  amount the user enters.
+
+### 6.7 Budgets (F16)
+
+- **Scope.** `overall` covers all expense categories. `categories` covers the listed categories, and a
+  parent includes its subcategories. The system "Fees & charges" category counts when it's in scope.
+- **Amount for period P**: the latest `budget_amounts` entry with `effective_from ≤ P.start`. If there's
+  none, the budget isn't active in P.
+- **Spent(P)** = in-scope posted expenses + in-scope fees − in-scope refunds, over `local_date ∈ P`.
+- **Rollover.** `carry(first period) = 0`. `available(P) = amount(P) + carry(P)`. For later periods,
+  `carry(P)` depends on the setting:
+  - `none` → 0
+  - `unspent` → `max(0, available(P−1) − spent(P−1))`
+  - `unspent_and_overspent` → `available(P−1) − spent(P−1)`
+- **Pace.** `expected = available × elapsedDays / totalDays`, where elapsed days include today. The
+  budget is "ahead of pace" when `spent > expected`.
+- **Per day.** `max(0, available − spent) / daysLeftIncludingToday`, rounded down to the minor unit:
+  "You can spend Rs X per day".
+- **Alerts.**
+  - Thresholds default to 80 and 100; each may be 1–200.
+  - An alert fires when `spent ≥ threshold% × available` and the user's `BudgetAlertLog` has no entry
+    for that budget, period start and threshold.
+  - Firing creates the entry, which then syncs to the user's other devices.
+  - It's evaluated after local writes and after sync applies changes. A rare duplicate across devices
+    is accepted (F16).
+
+### 6.8 Report rules (SPEC §8.4, F22)
+
+- **Income(P)** = non-refund income.
+- **Expense(P)** = expenses + transfer fees − refunds. Refunds are subtracted from their own category.
+- **Excluded**: transfer amounts, adjustments, pending entries, deleted entries. Debt movements are
+  transfers, so they're excluded automatically.
+- **Net worth(T)** is the sum of balances at T for accounts with `include_in_totals`. It's shown as
+  assets, liabilities (as positive "owed") and the net figure.
+- **Category charts** roll children up into their parent. The top 6 are shown, the rest grouped as
+  "Other". Payee reports use `normalized_payee`.
+- Every chart has a table view. Everything is computed on the device. The same rules are shared test
+  vectors (`reports/`) so the server can reuse them for the v1.1 AI tools.
+
+### 6.9 Seeded categories (F12)
+
+Each seeded category has a system key, a localized name (the user can rename it, which stores a custom
+`name`) and a Lucide icon. **The Urdu names are machine-drafted** and need native review
+(PROGRESS.md tracks them).
+
+| System key | English | Urdu (draft) | Icon |
+|---|---|---|---|
+| `expense.groceries` | Groceries | سودا سلف | `shopping-basket` |
+| `expense.groceries.kiryana` | Kiryana | کریانہ | `store` |
+| `expense.groceries.sabzi` | Sabzi & fruit | سبزی اور پھل | `carrot` |
+| `expense.groceries.dairy` | Milk & dairy | دودھ اور ڈیری | `milk` |
+| `expense.groceries.meat` | Meat | گوشت | `beef` |
+| `expense.food` | Food & dining | کھانا پینا | `utensils` |
+| `expense.food.restaurants` | Restaurants | ریسٹورنٹ | `utensils-crossed` |
+| `expense.food.chai` | Chai & snacks | چائے اور اسنیکس | `coffee` |
+| `expense.food.delivery` | Food delivery | فوڈ ڈیلیوری | `bike` |
+| `expense.transport` | Fuel & transport | پیٹرول اور ٹرانسپورٹ | `car` |
+| `expense.transport.fuel` | Petrol | پیٹرول | `fuel` |
+| `expense.transport.ride` | Ride-hailing | آن لائن رائیڈ | `car-taxi-front` |
+| `expense.transport.public` | Public transport | پبلک ٹرانسپورٹ | `bus` |
+| `expense.transport.maintenance` | Vehicle maintenance | گاڑی کی مرمت | `wrench` |
+| `expense.telecom` | Mobile load & internet | موبائل لوڈ اور انٹرنیٹ | `smartphone` |
+| `expense.telecom.load` | Mobile load & packages | موبائل لوڈ اور پیکجز | `signal` |
+| `expense.telecom.internet` | Home internet | گھر کا انٹرنیٹ | `wifi` |
+| `expense.utilities` | Utility bills | یوٹیلٹی بل | `receipt` |
+| `expense.utilities.electricity` | Electricity | بجلی | `zap` |
+| `expense.utilities.gas` | Gas | گیس | `flame` |
+| `expense.utilities.water` | Water | پانی | `droplet` |
+| `expense.rent` | Rent | کرایہ | `house` |
+| `expense.education` | School fees & education | اسکول فیس اور تعلیم | `graduation-cap` |
+| `expense.health` | Health & medicine | صحت اور دوائیں | `heart-pulse` |
+| `expense.shopping` | Clothes & shopping | کپڑے اور خریداری | `shirt` |
+| `expense.family` | Family | خاندان | `users` |
+| `expense.gifts` | Gifts & weddings | تحفے اور شادیاں | `gift` |
+| `expense.charity` | Charity | خیرات | `hand-heart` |
+| `expense.charity.sadqa` | Sadqa | صدقہ | `hand-heart` |
+| `expense.charity.zakat` | Zakat | زکوٰۃ | `hand-coins` |
+| `expense.domestic_help` | Domestic help | گھریلو ملازم | `brush-cleaning` |
+| `expense.committee` | Committee payments | کمیٹی | `users-round` |
+| `expense.personal_care` | Personal care | ذاتی نگہداشت | `sparkles` |
+| `expense.entertainment` | Entertainment | تفریح | `clapperboard` |
+| `expense.travel` | Travel | سفر و سیاحت | `plane` |
+| `expense.fees` (system) | Fees & charges | فیس اور چارجز | `percent` |
+| `expense.uncategorized` (system) | Uncategorized | متفرق | `circle-help` |
+| `income.salary` | Salary | تنخواہ | `briefcase` |
+| `income.business` | Business | کاروبار | `building-2` |
+| `income.freelance` | Freelance | فری لانس | `laptop` |
+| `income.gifts` | Gifts | تحفے | `gift` |
+| `income.profit` | Profit / interest | منافع | `trending-up` |
+| `income.uncategorized` (system) | Other income | دیگر آمدن | `circle-help` |
+| `system.adjustment` (system, kind `system`) | Balance adjustment | بیلنس ایڈجسٹمنٹ | `scale` |
+
+System categories can't be deleted. Icon names are checked against `flutter_lucide` in Phase 4.
+
+### 6.10 Quick-text parser (F11)
+
+The parser runs on the device, is rule-based, and **always shows the result for confirmation**.
+
+- **Amount.** Digits, with optional grouping commas and decimals. Eastern Arabic-Indic digits
+  (`۰–۹`) are accepted. Multipliers:
+  - `k` → 1,000
+  - `hazar` / `hazaar` / `ہزار` → 1,000
+  - `lakh` / `lac` / `لاکھ` → 100,000
+  - `crore` / `کروڑ` → 10,000,000
+
+  Examples: `1.2 lakh` → Rs 120,000; `5 hazar` → Rs 5,000; `150k` → Rs 150,000.
+- **Kind.** Income keywords (`salary`, `tankhwah`, `تنخواہ`, `received`, `mila`) select income;
+  otherwise it's an expense.
+- **Category and account.** Matched against the book's keyword rules first, then the seeded keywords
+  (English, Roman Urdu, Urdu script, in `assets/seed/keywords.json`), then account names. For example:
+  `chai` → Chai & snacks, `doodh` → Milk & dairy, `bijli` → Electricity, `kiraya` → Rent,
+  `jazzcash` → the JazzCash account. Matching compares normalized text (§6.12).
+- **Date.** `aaj` / `today` / `آج` = today. `kal` / `yesterday` / `کل` = yesterday (for past
+  expenses "kal" means yesterday). `parson` / `پرسوں` = two days ago.
+- **Note.** The leftover words.
+- **Learning.** When the user changes the parsed category, the app upserts a `KeywordRule`
+  (normalized keyword → category), which is stored per book and synced.
+- **Measurement.** Results report `full`, `partial` or `none` for analytics (§14). Behavior is pinned
+  by the `quicktext/` test vectors.
+
+### 6.11 Shared validation rules (SPEC §8.10)
+
+Written once, as `contracts/test-vectors/validation/*.json`. The C# validators (authoritative) and the
+Dart validators (instant feedback) both run them.
+
+| Field | Rule | Error code |
+|---|---|---|
+| Any money amount | Integer, 1 ≤ x ≤ 2^53 − 1 (opening balance may be negative, \|x\| ≤ 2^53 − 1) | `validation_amount_out_of_range` |
+| Names (account, category, book, budget, template) | 1–100 characters after trimming | `validation_length` |
+| Tag name | 1–50 characters; no `,` | `validation_length`, `validation_invalid_characters` |
+| Note / payee | ≤ 500 / ≤ 100 characters | `validation_length` |
+| Tags per transaction / attachments per transaction | ≤ 10 / ≤ 5 | `validation_too_many` |
+| Category depth | parent's `parent_id` must be null | `validation_category_depth` |
+| Category kind | must match the transaction kind (a refund uses an expense category) | `validation_category_kind_mismatch` |
+| Transfer | accounts differ and are in the same book | `validation_transfer_same_account` |
+| Any reference | the target exists in the same book (it may be deleted or archived) | `validation_invalid_reference` |
+| Book currency | can't change once the book has a transaction | `validation_book_currency_locked` |
+| Month / week start | 1–31 / 1–7 | `validation_out_of_range` |
+| Budget threshold | 1–200, at most 5 per budget | `validation_out_of_range` |
+| Recurrence | interval 1–365; weekly needs ≥ 1 weekday; variable amount ⇒ confirm-first | `validation_recurrence_invalid` |
+| Dates | `local_date` within 1970-01-01 … 2100-12-31 | `validation_out_of_range` |
+| Password | 10–128 characters; not common; not breached | `password_too_short`, `password_too_long`, `password_common`, `password_breached` |
+
+### 6.12 IDs and text normalization (ADR-0009)
+
+- **IDs.** New rows get client-generated UUIDv7 (C# `Guid.CreateVersion7()`; Dart `uuid`).
+- **Deterministic IDs** are UUIDv5 (RFC 9562, SHA-1) with the namespaces in §6.1:
+  - Names are UTF-8 strings: `<kind>:<key>`.
+  - UUIDs inside names use lowercase hyphenated text.
+  - C# needs a hand-written UUIDv5 that writes RFC byte order; `Guid`'s internal layout is mixed-endian.
+  - The `ids/` test vectors pin both implementations.
+- **`norm-v1`** is used for tag names, keywords and payees. It is **frozen**, because IDs depend on it.
+  The steps, in order:
+  1. Unicode NFKC (C# `string.Normalize(FormKC)`, which needs ICU, so the API image includes ICU;
+     Dart `unorm_dart`).
+  2. Remove U+200B, U+FEFF and U+00AD. ZWNJ and ZWJ are kept.
+  3. Map Arabic letter variants to Urdu forms: ي and ى → ی, ك → ک, ه → ہ.
+  4. Remove Arabic diacritics (U+064B–U+065F, U+0670).
+  5. Lowercase with locale-independent rules.
+  6. Trim, and collapse whitespace runs to one space.
+  7. For tags only: remove a leading `#`.
+
+## 7. PostgreSQL schema
+
+One database, with one schema per module. All names are snake_case. Every timestamp is `timestamptz`
+(UTC). Money is `bigint` minor units with the range check from §6.11. `deleted_at` marks a tombstone.
+Unique indexes ignore deleted rows (SPEC §8.6).
+
+```sql
+-- "SYNC COLUMNS": every synced aggregate root has these.
+version      integer     not null default 1,      -- +1 per applied change; optimistic concurrency
+change_seq   bigint      not null,                -- from sync.scopes; unique within the scope
+created_at   timestamptz not null,                -- client-reported, clamped to <= server now + 5 min
+created_by   uuid        null,                    -- user id; null = system
+updated_at   timestamptz not null,                -- server time of the last applied change
+updated_by   uuid        null,
+deleted_at   timestamptz null,
+deleted_by   uuid        null,
+source       text        not null default 'manual'
+             check (source in ('manual','template','recurring','notification','sms','import','ai','system')),
+device_id    uuid        null
+
+-- reference
+create table reference.currencies (code char(3) primary key, exponent smallint not null check (exponent between 0 and 4),
+  symbol text not null, name text not null);
+
+-- identity (ASP.NET Core Identity via IdentityUserContext<User, Guid>; names mapped to snake_case)
+create table identity.users (id uuid primary key, email text not null, normalized_email text not null unique,
+  email_confirmed boolean not null default false, password_hash text null, security_stamp text not null,
+  concurrency_stamp text not null, lockout_end timestamptz null, lockout_enabled boolean not null default true,
+  access_failed_count integer not null default 0, locale text not null default 'en' check (locale in ('en','ur')),
+  created_at timestamptz not null, last_sign_in_at timestamptz null,
+  deactivated_at timestamptz null, purge_after timestamptz null);
+-- identity.user_logins / user_tokens / user_claims: standard Identity tables
+create table identity.sessions (id uuid primary key, user_id uuid not null references identity.users(id) on delete cascade,
+  device_id uuid not null, device_name text not null, platform text not null, app_version text not null,
+  created_at timestamptz not null, last_seen_at timestamptz not null, revoked_at timestamptz null, revoke_reason text null);
+create unique index ux_sessions_active_device on identity.sessions (user_id, device_id) where revoked_at is null;
+create table identity.refresh_tokens (id uuid primary key, session_id uuid not null references identity.sessions(id) on delete cascade,
+  token_hash bytea not null unique,                 -- SHA-256 of the 256-bit random token
+  created_at timestamptz not null, expires_at timestamptz not null,   -- 90-day idle expiry
+  consumed_at timestamptz null, successor_id uuid null,
+  successor_protected text null,                    -- successor token, Data-Protected, kept 60 s only (ADR-0012)
+  revoked_at timestamptz null);
+create table identity.data_protection_keys (id serial primary key, friendly_name text null, xml text null);
+create table identity.audit_events (id bigserial primary key, occurred_at timestamptz not null,
+  actor_type text not null check (actor_type in ('user','system','admin')), actor_id uuid null,
+  event_type text not null, target_type text null, target_id uuid null,
+  details jsonb not null default '{}'::jsonb,       -- never PII: ids, enums, counts only
+  correlation_id text null);
+create index ix_audit_actor on identity.audit_events (actor_id, occurred_at);
+
+-- books
+create table books.books (id uuid primary key, type text not null check (type in ('personal','team','split')),
+  name text not null, currency_code char(3) not null references reference.currencies(code),
+  month_start_day smallint not null default 1 check (month_start_day between 1 and 31),
+  week_start_day smallint not null default 1 check (week_start_day between 1 and 7),
+  owner_user_id uuid not null references identity.users(id),
+  archived_at timestamptz null, deletion_requested_at timestamptz null, purge_after timestamptz null,
+  /* SYNC COLUMNS */);
+create table books.book_members (id uuid primary key, book_id uuid not null references books.books(id) on delete cascade,
+  user_id uuid null references identity.users(id),  -- null = placeholder member [later]
+  display_name text null, role text not null check (role in ('owner','editor','viewer')),
+  status text not null check (status in ('active','removed','left')), joined_at timestamptz not null,
+  ended_at timestamptz null, /* SYNC COLUMNS */);
+create unique index ux_members_active on books.book_members (book_id, user_id) where status = 'active' and user_id is not null;
+create unique index ux_members_one_owner on books.book_members (book_id) where role = 'owner' and status = 'active';
+
+-- sync
+create table sync.scopes (scope_id uuid primary key, scope_type text not null check (scope_type in ('book','user')),
+  last_seq bigint not null default 0, purged_through_seq bigint not null default 0, created_at timestamptz not null);
+create table sync.applied_changes (change_id uuid primary key, scope_id uuid not null, user_id uuid not null,
+  result jsonb not null, applied_at timestamptz not null);                      -- kept 30 days
+create table sync.idempotency_records (user_id uuid not null, key text not null, request_hash bytea not null,
+  status_code smallint not null, response jsonb not null, created_at timestamptz not null,
+  primary key (user_id, key));                                                 -- kept 7 days
+
+-- ledger (book-scoped). Every table has book_id uuid not null references books.books(id).
+-- Aggregate roots also have SYNC COLUMNS and a unique index (book_id, change_seq).
+-- Children (transaction_tags, transaction_split_shares, budget_amounts) have neither; a change to a child
+-- bumps its root's version and change_seq.
+create table ledger.accounts (id uuid primary key, book_id uuid not null, name text not null,
+  type text not null check (type in ('cash','bank','debit_card','credit_card','e_wallet','savings','investment',
+                                      'loan','receivable','payable')),
+  currency_code char(3) not null references reference.currencies(code),
+  opening_balance_minor bigint not null default 0, opening_balance_date date not null,
+  icon text not null, color text not null, group_name text null, include_in_totals boolean not null default true,
+  archived_at timestamptz null, sort_order integer not null default 0,
+  credit_limit_minor bigint null check (credit_limit_minor >= 0),
+  statement_day smallint null check (statement_day between 1 and 31), due_day smallint null check (due_day between 1 and 31),
+  counterparty_name text null, due_date date null, reminder_days_before smallint null check (reminder_days_before between 0 and 30),
+  settled_at timestamptz null, /* SYNC COLUMNS */);
+create table ledger.categories (id uuid primary key, book_id uuid not null,
+  kind text not null check (kind in ('expense','income','system')),
+  parent_id uuid null references ledger.categories(id), system_key text null, name text null,  -- null name = localized seed name
+  icon text not null, color text not null, sort_order integer not null default 0, hidden boolean not null default false,
+  archived_at timestamptz null, is_protected boolean not null default false, merged_into_id uuid null references ledger.categories(id),
+  /* SYNC COLUMNS */);
+create unique index ux_categories_system_key on ledger.categories (book_id, system_key) where system_key is not null and deleted_at is null;
+create table ledger.tags (id uuid primary key, book_id uuid not null, name text not null, normalized_name text not null,
+  merged_into_id uuid null references ledger.tags(id), /* SYNC COLUMNS */);
+create index ix_tags_name on ledger.tags (book_id, normalized_name);               -- not unique (ADR-0009)
+create table ledger.keyword_rules (id uuid primary key, book_id uuid not null, keyword text not null,
+  normalized_keyword text not null, category_id uuid not null references ledger.categories(id),
+  account_id uuid null references ledger.accounts(id), hit_count integer not null default 0, /* SYNC COLUMNS */);
+create unique index ux_keyword_rules on ledger.keyword_rules (book_id, normalized_keyword) where deleted_at is null;
+create table ledger.templates (id uuid primary key, book_id uuid not null, name text not null,
+  kind text not null, account_id uuid not null references ledger.accounts(id), to_account_id uuid null references ledger.accounts(id),
+  amount_minor bigint null, category_id uuid null references ledger.categories(id), payee text null, note text null,
+  tag_ids uuid[] not null default '{}', sort_order integer not null default 0, /* SYNC COLUMNS */);
+create table ledger.recurring_rules (id uuid primary key, book_id uuid not null, name text null,
+  kind text not null, account_id uuid not null references ledger.accounts(id), to_account_id uuid null references ledger.accounts(id),
+  amount_minor bigint null, is_variable_amount boolean not null default false,
+  category_id uuid null references ledger.categories(id), payee text null, note text null, tag_ids uuid[] not null default '{}',
+  freq text not null check (freq in ('daily','weekly','monthly','yearly')),
+  interval_count smallint not null check (interval_count between 1 and 365),
+  by_weekdays smallint[] null, month_day smallint null check (month_day between 1 and 31), month_last_day boolean not null default false,
+  year_month smallint null check (year_month between 1 and 12), start_date date not null, generate_from date not null,
+  end_type text not null check (end_type in ('never','on_date','after_count')), end_date date null, end_count integer null,
+  posting_mode text not null check (posting_mode in ('auto','confirm')),
+  reminder_days_before smallint null, paused_at timestamptz null,
+  check (not is_variable_amount or posting_mode = 'confirm'), /* SYNC COLUMNS */);
+create table ledger.transactions (id uuid primary key, book_id uuid not null,
+  kind text not null check (kind in ('expense','income','transfer','adjustment')),
+  status text not null default 'posted' check (status in ('posted','pending')),
+  account_id uuid not null references ledger.accounts(id), to_account_id uuid null references ledger.accounts(id),
+  amount_minor bigint not null check (amount_minor between 1 and 9007199254740991),
+  currency_code char(3) not null references reference.currencies(code),
+  to_amount_minor bigint null,                                   -- [v1.1] cross-currency transfers
+  rate_to_book numeric(30,10) not null default 1, rate_date date null,
+  original_amount_minor bigint null, original_currency_code char(3) null,   -- [v1.1] foreign spending
+  fee_minor bigint null check (fee_minor >= 0),
+  category_id uuid null references ledger.categories(id), is_refund boolean not null default false,
+  adjustment_direction text null check (adjustment_direction in ('increase','decrease')),
+  local_date date not null, local_time time null, utc_offset_minutes smallint not null,
+  note text null, payee text null, normalized_payee text null,
+  external_ref text null, recurring_rule_id uuid null references ledger.recurring_rules(id), occurrence_date date null,
+  template_id uuid null references ledger.templates(id),
+  split_method text null check (split_method in ('equal','exact','shares','percent')),  -- [v1.1]
+  check (kind <> 'transfer' or (to_account_id is not null and to_account_id <> account_id and category_id is null)),
+  check (kind <> 'adjustment' or adjustment_direction is not null),
+  check (kind in ('transfer','adjustment') or category_id is not null),
+  /* SYNC COLUMNS */);
+create index ix_tx_date on ledger.transactions (book_id, local_date);
+create index ix_tx_account on ledger.transactions (book_id, account_id, local_date);
+create index ix_tx_to_account on ledger.transactions (book_id, to_account_id) where to_account_id is not null;
+create unique index ux_tx_external on ledger.transactions (book_id, source, external_ref) where external_ref is not null and deleted_at is null;
+create index ix_tx_occurrence on ledger.transactions (recurring_rule_id, occurrence_date) where recurring_rule_id is not null;
+create table ledger.transaction_tags (transaction_id uuid not null references ledger.transactions(id) on delete cascade,
+  tag_id uuid not null references ledger.tags(id), book_id uuid not null, primary key (transaction_id, tag_id));
+create index ix_tx_tags_tag on ledger.transaction_tags (book_id, tag_id);
+create table ledger.transaction_split_shares (                 -- [v1.1] created now, unused in v1
+  transaction_id uuid not null references ledger.transactions(id) on delete cascade,
+  book_member_id uuid not null references books.book_members(id), book_id uuid not null,
+  paid_minor bigint not null default 0, owed_minor bigint not null default 0, shares integer null, percent_bp integer null,
+  primary key (transaction_id, book_member_id));
+create table ledger.budgets (id uuid primary key, book_id uuid not null, name text not null,
+  period text not null check (period in ('weekly','monthly','yearly')), scope text not null check (scope in ('overall','categories')),
+  category_ids uuid[] not null default '{}',
+  rollover text not null check (rollover in ('none','unspent','unspent_and_overspent')),
+  alert_thresholds smallint[] not null default '{80,100}', start_date date not null, archived_at timestamptz null,
+  /* SYNC COLUMNS */);
+create table ledger.budget_amounts (budget_id uuid not null references ledger.budgets(id) on delete cascade,
+  effective_from date not null, amount_minor bigint not null check (amount_minor between 0 and 9007199254740991),
+  primary key (budget_id, effective_from));
+
+-- attachments (children of the transaction aggregate: no change_seq of their own; changes bump the transaction)
+create table attachments.attachments (id uuid primary key, book_id uuid not null, transaction_id uuid not null references ledger.transactions(id),
+  content_type text not null check (content_type in ('image/jpeg','image/webp','application/pdf')),
+  size_bytes integer not null check (size_bytes between 1 and 10485760), sha256 bytea not null,
+  width integer null, height integer null, page_count integer null, storage_key text not null unique,
+  upload_status text not null default 'pending' check (upload_status in ('pending','available','rejected','missing')),
+  uploaded_at timestamptz null, rejected_reason text null,
+  created_at timestamptz not null, created_by uuid null, deleted_at timestamptz null);
+create index ix_attachments_tx on attachments.attachments (transaction_id);
+
+-- userdata (user-scoped synced rows; scope = user id; every table: user_id uuid not null + SYNC COLUMNS
+--           + unique index (user_id, change_seq))
+create table userdata.user_settings (id uuid primary key, user_id uuid not null unique,
+  language text not null default 'en', theme text not null default 'system',
+  number_grouping text not null default 'international' check (number_grouping in ('international','south_asian')),
+  currency_display text not null default 'rs' check (currency_display in ('rs','code','symbol')),
+  decimals_by_currency jsonb not null default '{}'::jsonb,       -- keyed map: {"PKR": false}
+  date_format text not null default 'dmy', default_account_by_book jsonb not null default '{}'::jsonb,
+  /* SYNC COLUMNS */);
+create table userdata.notification_preferences (id uuid primary key, user_id uuid not null unique,
+  types jsonb not null default '{}'::jsonb,                    -- keyed map: {"bill_reminder": {"enabled": true}}
+  quiet_hours_start time null, quiet_hours_end time null, /* SYNC COLUMNS */);
+create table userdata.consent_records (id uuid primary key, user_id uuid not null,
+  feature text not null check (feature in ('analytics','ai','notification_access','sms_access')),
+  granted boolean not null, policy_version text not null, recorded_at timestamptz not null, /* SYNC COLUMNS */);
+create table userdata.budget_alert_log (id uuid primary key, user_id uuid not null, book_id uuid not null,
+  budget_id uuid not null, period_start date not null, threshold smallint not null, fired_at timestamptz not null,
+  /* SYNC COLUMNS */);
+
+-- entitlements
+create table entitlements.plans (code text primary key, name text not null, is_default boolean not null default false);
+create table entitlements.plan_features (plan_code text not null references entitlements.plans(code), feature_key text not null,
+  enabled boolean not null, quota integer null, primary key (plan_code, feature_key));
+create table entitlements.user_plans (user_id uuid primary key references identity.users(id) on delete cascade,
+  plan_code text not null references entitlements.plans(code), source text not null check (source in ('default','grant','subscription')),
+  starts_at timestamptz not null, ends_at timestamptz null);
+
+-- notifications
+create table notifications.outbox_messages (id uuid primary key, type text not null, payload jsonb not null,
+  created_at timestamptz not null, available_at timestamptz not null, attempts integer not null default 0,
+  last_error text null, processed_at timestamptz null);
+create index ix_outbox_pending on notifications.outbox_messages (available_at) where processed_at is null;
+
+-- admin
+create table admin.remote_config (key text primary key, value jsonb not null, updated_at timestamptz not null, updated_by text not null);
+create table admin.feedback (id uuid primary key, user_id uuid null, message text not null check (length(message) <= 2000),
+  diagnostics jsonb null, app_version text not null, created_at timestamptz not null, handled_at timestamptz null);
+create table admin.exports (id uuid primary key, user_id uuid not null,
+  status text not null check (status in ('queued','running','ready','failed','expired')),
+  storage_key text null, created_at timestamptz not null, ready_at timestamptz null, expires_at timestamptz null);
+-- hangfire: schema owned by Hangfire.PostgreSql
+```
+
+**Retention jobs** (SPEC §14):
+
+| Data | Rule |
+|---|---|
+| Tombstones (`deleted_at` older than 180 days) | Purged when nothing live references them; `purged_through_seq` is raised |
+| `sync.applied_changes` | 30 days |
+| `sync.idempotency_records` | 7 days |
+| Processed outbox rows | 7 days |
+| Expired refresh tokens | 30 days after expiry |
+| Exports | Files deleted 72 hours after `ready_at` |
+| Feedback | 12 months |
+| Audit events | 12 months (proposed, §2.3) |
+| Deleted accounts | Purged at `purge_after` (30 days); their audit events are pseudonymized |
+| Deleted books | Purged at `purge_after` (30 days) |
+
+## 8. Drift schema (device)
+
+**Synced tables** mirror §7, with the same column names in snake_case (Drift generates camelCase
+getters), with these differences:
+- No `change_seq`; the device keeps one cursor per scope instead.
+- `version` is called `server_version`; 0 means the row has never been synced.
+- `transaction_tags` is a real local table, used for filtering and search.
+- `tag_ids` / `category_ids` on templates, rules and budgets are stored as JSON text through a type converter.
+- Keyed maps (`decimals_by_currency`, `types`, budget amounts) are stored the same way as the server.
+
+**Device-only tables:**
+
+```
+sync_queue        change_id TEXT PK (UUIDv7), scope_type, scope_id, entity, entity_id, op (create|update|delete|restore),
+                  base_version INT NULL, fields_json TEXT ({field: {base, new}}), collections_json TEXT
+                  ({field: {add: [], remove: []} | {set: {key: {base, new}}}}), created_at, batch_id NULL,
+                  attempts INT, last_error_code NULL
+                  INDEX (scope_id, created_at); INDEX (entity, entity_id)
+sync_batches      batch_id TEXT PK, scope_id, idempotency_key, created_at, sent_at NULL,
+                  status (open|sent|done|failed)
+sync_cursors      scope_id TEXT PK, scope_type, last_seq INT, last_pull_at, full_resync_required BOOL
+sync_issues       id TEXT PK, scope_id, entity, entity_id, kind (field_conflict|deleted|rejected|purged|revoked_book),
+                  field NULL, mine_json, theirs_json NULL, error_code NULL, created_at, resolved_at NULL, resolution NULL
+sync_lease        id INT PK CHECK (id = 1), holder TEXT, expires_at   -- foreground and background sync never overlap
+local_files       attachment_id TEXT PK, local_path, state (queued|uploading|uploaded|failed|remote_only|downloaded),
+                  bytes INT, wifi_only BOOL, attempts INT, last_error NULL
+kv_settings       key TEXT PK, value TEXT                             -- device-local settings (list below)
+notification_schedule  id INT PK, kind, ref_id, fire_at              -- to cancel and reschedule
+insight_dismissals     insight_key TEXT PK, dismissed_at
+transactions_fts  FTS5 (note, payee, tags, category, account), contentless (content=''), tokenizer
+                  'unicode61 remove_diacritics 2', rowid = transactions.rowid; holds norm-v1 text; written in the
+                  same local transaction as the transaction row
+```
+
+**Device-local settings** (never synced):
+- Security: app-lock mode and timeout, screenshot blocking.
+- Privacy: privacy mode.
+- Telemetry: crash reporting on/off, analytics consent state, analytics install ID, install date.
+- Sync: Wi-Fi-only uploads.
+- Housekeeping: onboarding state, last backup date, guest identity.
+
+The PIN hash, database key and tokens live in `flutter_secure_storage`, never in the database.
+
+**Indexes** (in addition to the primary keys):
+
+| Table | Indexes |
+|---|---|
+| transactions | `(book_id, local_date)`, `(book_id, account_id, local_date)`, `(book_id, to_account_id)`, `(book_id, category_id, local_date)`, `(book_id, status)`, `(recurring_rule_id, occurrence_date)` |
+| transaction_tags | `(tag_id)` |
+| categories | `(book_id, parent_id)` |
+| accounts | `(book_id, archived_at)` |
+
+**Migrations.**
+- `schemaVersion` starts at 1.
+- Each released schema is snapshotted with drift_dev into `mobile/drift_schemas/` (Drift's
+  `make-migrations` workflow; verify the exact command in Phase 1).
+- Generated tests migrate every old snapshot to the current one, on an empty database and on one with data.
+
+**Encryption and key handling (D1, ADR-0002).**
+1. On first launch, generate 32 random bytes and store them in `flutter_secure_storage`
+   (Android Keystore).
+2. Open the database with SQLite3MultipleCiphers and `PRAGMA key` set to the raw key. Then check
+   `PRAGMA cipher` so a plain, unencrypted build can never be used by mistake.
+3. `android:dataExtractionRules` / `fullBackupContent` exclude the database directory and the
+   secure-storage preferences from cloud backup and device transfer.
+4. If the database file exists but the key is missing or doesn't open it:
+   - **Signed in**: move the unreadable file aside, create a new database, run a full resync, and show
+     "Restored from your account".
+   - **Guest**: keep the file, and offer "Restore from a backup file" (F31) or "Start fresh"
+     (with a confirmation).
+   - An unreadable database is never silently deleted.
+
+**Size.** About 10,000 transactions take about 5–10 MB on disk (measured in Phase 4).
+
+## 9. Sync (summary; the full protocol is `contracts/sync-protocol.md`)
+
+- **Scopes.** One change stream per book and one per user, each with its own `change_seq` counter
+  (`sync.scopes`).
+- **Ordering.**
+  - `SyncWriter` assigns sequence numbers under a per-scope row lock held until commit, so sequence
+    order equals commit order.
+  - Timestamps are never used as cursors.
+  - `purged_through_seq` marks how far tombstones have been purged.
+- **Pull.** `GET …/changes?after=&limit=` (default 500, maximum 1,000) returns whole aggregates,
+  tombstones included, plus `nextSeq` and `hasMore`. If `after < purged_through_seq`, the server
+  returns `410 sync_cursor_expired`, and the device pushes its pending changes and then does a full
+  resync.
+- **Push.**
+  - At most 500 changes per batch, at most 2 MB after decompression.
+  - Every batch carries an `Idempotency-Key`, and every change a `changeId`.
+  - An update sends only the fields that changed, as `{base, new}`, plus collection operations.
+- **Merge.**
+  - Three-way, field by field. Where a field conflicts, the server's value wins and the device's value
+    goes to the Sync issues inbox.
+  - Delete beats edit.
+  - Generated rows are pushed with their generated values as `base`.
+  - Collections: sets merge as adds and removes, keyed maps merge per key, and split shares merge as
+    one unit (ADR-0010).
+  - The merged aggregate must pass validation, or the change is rejected.
+- **Results**, per change: `applied`, `merged`, `conflict` (with the server's values) or `rejected`
+  (with a code).
+- **Access.** A device deletes a book's local data only on `book_access_revoked` that `GET /v1/books`
+  confirms (ADR-0011).
+- **Triggers.**
+  - App open, return to foreground, 3 s after a local write, after each push, hourly through
+    WorkManager, and "Sync now".
+  - On errors, back off exponentially with jitter, up to 1 hour.
+- **Transfer.**
+  - Responses are gzip-compressed; push bodies are sent as `Content-Encoding: gzip`.
+  - Initial sync runs page by page with a progress bar.
+  - Target: a year of data (about 4,000 transactions) in 2 MB or less, compressed.
+
+## 10. API
+
+### 10.1 Conventions
+
+- **Base URL**: `https://api.<domain>/v1` (staging: `https://api.staging.<domain>/v1`). JSON is
+  camelCase. Unknown request fields are rejected.
+- **Data formats.**
+  - Money is `{ "amountMinor": 12345, "currency": "PKR" }`.
+  - Rates are decimal strings.
+  - Instants are ISO 8601 UTC (`2026-12-02T10:15:30Z`). Transaction dates are local `YYYY-MM-DD`.
+- **Headers.**
+  - `Authorization: Bearer <access token>`.
+  - `X-Device-Id`, `X-App-Version`, `X-Platform: android` on every app request.
+  - `X-Sync-Protocol: 1` on sync calls, and `Idempotency-Key` on pushes.
+  - `Accept-Language: en|ur` (email language).
+  - `X-Correlation-Id` is echoed back.
+- **Errors** are ProblemDetails (RFC 9457):
+  - `type` (`https://api.<domain>/problems/<code>`), `title`, `status`, `detail`, `instance`.
+  - **`code`**, stable and machine-readable (§10.5).
+  - `correlationId`.
+  - For validation errors, `errors: { "<field>": ["<code>", …] }`.
+- **Version.** If `X-App-Version` is below the remote-config minimum, the server returns
+  `426 app_version_unsupported` and the app shows the forced-update screen.
+- **Documentation.**
+  - `openapi.json` is generated at build time into `contracts/`.
+  - Scalar UI is available outside production.
+  - CI fails on a breaking change unless the PR is labelled `api-breaking` and has an ADR.
+
+### 10.2 Authentication design (F2, SPEC §13)
+
+**Tokens.**
+- **Access token**: a JWT signed with **ES256**, with a `kid` header, valid for **15 min**.
+  - Claims: `sub` (user ID), `sid` (session ID), `iat`, `exp`, `jti`, `iss`, `aud`.
+  - Signing keys are PEM values in secrets. Several keys can be active at once, which allows rotation.
+- **Refresh token**: 256 random bits, base64url-encoded.
+  - Only its SHA-256 hash is stored.
+  - It's bound to the session and its `device_id`, and expires after 90 days without use.
+- **Rotation**: each use returns a new pair.
+- **Grace window (ADR-0012)**: if the *previous* token is presented again within 60 s from the *same
+  device*, the server returns the *same* successor. The successor is kept Data-Protected for those
+  60 s, then erased.
+- **Reuse after the window**, or from a different device, revokes the session
+  (`auth_refresh_reuse_detected`) and is audited.
+
+**Passwords.**
+- Identity's PBKDF2 hasher with `IterationCount = 210,000`.
+- 10–128 characters, with no composition rules.
+- Rejected if on a bundled common-password list (top 100k), or if found in the Have I Been Pwned
+  k-anonymity range API. Only 5 hex characters of the SHA-1 hash leave the server. If HIBP is
+  unavailable, the check fails open and the outage is logged.
+
+**No account enumeration.** Register, resend-verification, forgot-password and email-change always
+return `202`. If an account already exists, its owner gets an email instead.
+
+**Failed logins.**
+- A per-IP rate limit, plus a per-account progressive delay: from the 5th failure,
+  `2^(n−4)` s up to 60 s.
+- There's no hard lockout, which would let anyone lock a victim out.
+
+**Google sign-in.**
+- The app gets an ID token from `google_sign_in` (Credential Manager). The server validates it against
+  Google's OpenID configuration: `iss`, `aud` (our web client ID), `exp`, and `email_verified = true`.
+- Account linking:
+  - **New email**: create the account.
+  - **Existing account with a verified email**: link Google to it and sign in.
+  - **Existing account with an *unverified* email**: no linking (SPEC F2). The server returns
+    `409 auth_link_requires_verification` and emails a password-reset link to that address. Resetting
+    the password verifies the email and revokes old sessions, after which Google can be linked.
+
+**Re-authentication.**
+- Needed for: add or change password, change email, delete account, delete book, export data.
+- `POST /v1/auth/reauth` returns a 5-minute `reauthToken`, a JWT with a `purpose` claim.
+
+**Sessions.**
+- One active session per (user, device); one signed-in account per device.
+- Signing in on a new device sends a "new sign-in" email (device name, platform, time) through the outbox.
+- Changing or resetting the password revokes the other sessions and sends a security email.
+
+**Unverified email.** The user can use the app and sync. A verified email is required for changing
+email, adding a password, exporting data and linking Google (§2.4).
+
+### 10.3 Endpoints (v1)
+
+| Method and path | Who | Body → response |
+|---|---|---|
+| `POST /v1/auth/register` | anonymous | `{email, password, locale}` → 202 |
+| `POST /v1/auth/email/verify` | anonymous | `{userId, token}` → 204 |
+| `POST /v1/auth/email/resend` | anonymous | `{email}` → 202 |
+| `POST /v1/auth/login` | anonymous | `{email, password, device}` → 200 `TokenPair` |
+| `POST /v1/auth/google` | anonymous | `{idToken, device}` → 200 `TokenPair` (`isNewAccount`) / 409 `auth_link_requires_verification` |
+| `POST /v1/auth/refresh` | refresh token | `{refreshToken, deviceId}` → 200 `TokenPair` |
+| `POST /v1/auth/logout` | user | → 204 (revokes the current session) |
+| `POST /v1/auth/password/forgot` | anonymous | `{email}` → 202 |
+| `POST /v1/auth/password/reset` | anonymous | `{userId, token, newPassword}` → 204 (revokes all sessions) |
+| `POST /v1/auth/reauth` | user | `{password}` or `{googleIdToken}` → 200 `{reauthToken, expiresAt}` |
+| `GET /v1/me` | user | → `{id, email, emailVerified, hasPassword, providers, locale, createdAt}` |
+| `PATCH /v1/me` | user | `{locale}` → 200 |
+| `POST /v1/me/password` | user + re-auth + verified | `{newPassword}` → 204 (adds or changes the password) |
+| `POST /v1/me/email` | user + re-auth + verified | `{newEmail}` → 202 (verification to the new address, notice to the old one) |
+| `POST /v1/me/email/confirm` | anonymous (token) | `{userId, token}` → 204 |
+| `GET /v1/sessions` | user | → `[{id, deviceName, platform, appVersion, createdAt, lastSeenAt, current}]` |
+| `DELETE /v1/sessions/{id}` · `DELETE /v1/sessions` | user | → 204 (one session, or all except the current one) |
+| `DELETE /v1/me` | user + re-auth | → 202 (deactivated now, purged after 30 days) |
+| `POST /v1/me/exports` · `GET /v1/me/exports/{id}` | user + verified | → 202 `{exportId}` · `{status, downloadUrl?, expiresAt?}` |
+| `GET /v1/books` | user | → `[{id, type, name, currencyCode, monthStartDay, weekStartDay, role, status, deletionRequestedAt}]` |
+| `PUT /v1/books/{bookId}` | user | `{type, name, currencyCode, monthStartDay, weekStartDay, createdAt}` → 201/200 (idempotent create) |
+| `DELETE /v1/books/{bookId}` · `POST /v1/books/{bookId}/restore` | owner (+ re-auth for delete) | → 202 (30-day grace) · 204 |
+| `GET /v1/books/{bookId}/changes?after=&limit=` | member | → change page / 410 / 403 |
+| `POST /v1/books/{bookId}/changes` | owner, editor | change batch → per-change results |
+| `GET /v1/me/changes` · `POST /v1/me/changes` | user | user-scope pull and push |
+| `POST /v1/books/{bookId}/attachments/{id}/upload-url` | owner, editor | → `{url, method: "PUT", headers, expiresAt}` (10 min) |
+| `POST /v1/books/{bookId}/attachments/{id}/complete` | owner, editor | → 204 / 422 `attachment_*` |
+| `GET /v1/books/{bookId}/attachments/{id}/download-url` | member | → `{url, expiresAt}` (5 min, `Content-Disposition: attachment`) |
+| `GET /v1/config?platform=android&appVersion=` | anonymous | → `{minSupportedVersion, latestVersion, flags, killSwitches, notices, maintenance}` (ETag, max-age 1 h) |
+| `GET /v1/entitlements` | user | → `{plan, features, quotas}` (cached on the device) |
+| `POST /v1/feedback` | anonymous or user | `{message, diagnostics?, appVersion, locale}` → 202 |
+| `GET /health/live` · `GET /health/ready` | platform | → 200 / 503 (no details) |
+
+- `device` is `{deviceId, deviceName, platform, appVersion}`.
+- `TokenPair` is `{accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt, user}`.
+- **v1.1 adds:** invites and members, exchange rates (anonymous), push tokens, parser definitions
+  (anonymous), the AI gateway, imports, subscription webhooks and Apple sign-in.
+- **Admin** is a CLI, not HTTP (§16.4).
+
+### 10.4 Rate limits
+
+All limits use ASP.NET Core's built-in limiter and return `429 rate_limited` with `Retry-After`.
+
+| Class | Endpoints | Limit |
+|---|---|---|
+| Sign-in | `login`, `google`, `reauth` | 10/min per IP, plus the per-account progressive delay |
+| Account emails | `register`, `email/resend`, `password/forgot`, `me/email` | 5/h per IP and 3/h per normalized-email hash |
+| Refresh | `auth/refresh` | 30/min per device |
+| Sync | pull · push | 120/min · 30/min per user |
+| Attachments | presign, complete | 120/min per user |
+| Export | `POST /v1/me/exports` | 1/day per user |
+| Anonymous | `config` · `feedback` | 60/min · 5/h per IP |
+| Default (signed in) | everything else | 300/min per user |
+
+### 10.5 Error codes
+
+The app maps each `code` to a localized message key `error.<code>`. An unknown code shows a generic
+message along with the correlation ID.
+
+| HTTP | Codes |
+|---|---|
+| 400 | `validation_failed` (field codes from §6.11, including the `password_*` codes) |
+| 401 | `auth_token_missing`, `auth_token_invalid`, `auth_token_expired`, `auth_invalid_credentials`, `auth_social_token_invalid`, `auth_refresh_invalid`, `auth_refresh_reuse_detected`, `auth_session_revoked`, `auth_account_deactivated` (the device removes that account's data) |
+| 403 | `auth_reauth_required`, `auth_email_not_verified`, `book_access_revoked` (ADR-0011), `book_read_only`, `forbidden` |
+| 404 | `book_not_found` (also returned to non-members, so books can't be discovered), `attachment_not_found`, `export_not_found`, `not_found` |
+| 409 | `auth_link_requires_verification`, `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
+| 410 | `sync_cursor_expired` |
+| 413 | `payload_too_large`, `sync_batch_too_large` |
+| 422 | `idempotency_key_reused`, `attachment_too_large`, `attachment_type_not_allowed`, `attachment_has_metadata` |
+| 426 | `app_version_unsupported`, `sync_protocol_unsupported` |
+| 429 | `rate_limited`, `export_rate_limited` |
+| 500 / 503 | `internal_error`, `service_maintenance` |
+
+Per-change results inside a `200` push response use the validation codes plus `dependency_rejected`,
+`entity_unknown`, `field_not_writable` and `change_id_reused` (see the sync protocol).
+
+## 11. Screens and key flows (SPEC §6)
+
+### 11.1 Screen map
+
+```
+App shell
+├─ Header (every main screen): Book switcher · Search · Sync status · Privacy toggle
+├─ Bottom navigation
+│  ├─ Home: net worth (assets / liabilities) · this period's income and expense · budget progress ·
+│  │        bills due in the next 7 days · recent transactions · one insight · quick add
+│  ├─ Transactions: list ⇄ calendar · filters · bulk select · day detail
+│  ├─ + Add (modal): entry screen with keypad and quick text · templates · repeat last
+│  ├─ Reports: categories (donut) · income vs expense trend · monthly report · net worth ·
+│  │           by account / tag / payee · compare periods · drill-down · table view on every chart
+│  └─ More
+│     ├─ Accounts → account detail (balance, history, reconcile, credit-card panel, debt panel)
+│     ├─ Budgets → budget detail (progress, pace, per-day allowance, history)
+│     ├─ Bills & recurring → bill sheet (mark paid / skip) · rule editor
+│     ├─ Debts · Categories (reorder, hide, merge) · Tags (rename, merge) · Templates
+│     ├─ Books & members (v1: books only) · Import / Export / Backup (CSV, backup, restore, full export)
+│     ├─ Settings (F33) · Sync issues inbox · Help & feedback · Legal · About
+├─ Overlays: onboarding · sign-in / sign-up · app lock · forced update · maintenance notice
+└─ Dev flavor only: component gallery (light/dark × LTR/RTL × text scale 1.0/2.0)
+```
+
+Every list screen has the three standard states: a skeleton while loading; an empty state with one
+clear action; an error state with retry. Offline and sync status are always visible in the header.
+
+### 11.2 Text wireframes for the key flows
+
+**1. Onboarding (F1, under 60 s; every step after currency can be skipped; no permission prompts)**
+```
+[1 Language]            [2 Currency]               [3 Number format]
+ ● English               Rs  PKR  ✓ (preselected)    ○ 12,34,567  (lakh / crore)
+ ○ اردو                  Change currency…            ● 1,234,567  (international)
+ [Continue]              [Continue]                  [Continue]        Skip
+[4 Account]                           [5 Starting accounts]
+ Your data stays on this phone         ☑ Cash        Rs [   5,000 ]
+ until you choose to back it up.       ☑ JazzCash    Rs [       0 ]
+ [Start without an account]            ☐ Easypaisa  ☐ Bank  ☐ Credit card
+ [Sign in / Sign up] → auth screens    [Continue]                   Skip
+[6 Monthly budget]                    [7 Help improve the app]
+ Rs [ 50,000 ]  (optional)             Share anonymous usage statistics?
+ [Continue]               Skip         Never amounts, notes, names or messages.
+                                       [Yes, share]   [No, thanks]   → Home
+                                       Crash reports are on to help fix bugs;
+                                       you can turn them off in Settings.
+```
+Signing in to an account that already has books skips steps 5–6 and goes straight to the initial sync
+(with a progress bar).
+
+**2. Add or edit a transaction (F10, F11; three taps: +, category, Save)**
+```
+┌ Expense │ Income │ Transfer ─────────────────────── ✕ ┐
+│                                      ↓ Rs 1,250      │  amount: tabular figures, sign and icon
+│                                        1000 + 250    │  calculator line
+│ [☕ Chai & snacks ▾]   [💵 Cash ▾]   [Today ▾]          │  last-used account preselected
+│ Note…              #tags    📎 Receipt                  │
+│ ┌ Recent ───────────────────────────────────────────┐ │
+│ │ ☕ Chai   🥛 Doodh   ⛽ Petrol   🛒 Kiryana        │ │  category grid, recent first
+│ │ 📱 Load  ⚡ Bijli    🏠 Rent     … All            │ │
+│ └───────────────────────────────────────────────────┘ │
+│   7    8    9    ÷                                     │
+│   4    5    6    ×                                     │
+│   1    2    3    −                                     │
+│   .    0    ⌫    +                                     │  "." hidden when decimals are off
+│ [Save & add another]                 [   Save ✓   ]   │  haptic on save
+└────────────────────────────────────────────────────────┘
+ Quick text: [ petrol 3000 jazzcash ]  →  Rs 3,000 · Petrol · JazzCash · Today   [Use] [Edit]
+```
+Editing opens the same screen pre-filled, plus Delete (with undo) and Duplicate. A refund is "Income"
+with the "This is a refund" switch, which narrows the category picker to expense categories.
+
+**3. Transfer (F10)**
+```
+ From [📱 JazzCash ▾]   →   To [🏦 HBL ▾]
+ Amount  Rs [ 20,000 ]
+ Fee     Rs [     20 ]   ⓘ Counted as an expense in "Fees & charges"
+ [Today ▾]   Note…
+ [Save]
+```
+Debts use the same screen. "Lend to Ali" opens a transfer from Cash to the "Ali (lent)" account.
+
+**4. Reconcile (F9)**
+```
+ HBL Current · Reconcile
+ Balance in the app        Rs 12,340
+ Actual balance            Rs [ 12,000 ]
+ Difference                −Rs 340
+ Recorded as a balance adjustment today. It isn't counted as spending.
+ [Reconcile]
+```
+
+**5. Create a budget (F16)**
+```
+ Name       [ Monthly spending ]
+ Period     ( Weekly ) (● Monthly ) ( Yearly )      December: 25 Nov – 24 Dec
+ Amount     Rs [ 50,000 ]
+ Covers     (● Everything ) ( Chosen categories → tree with checkboxes )
+ Rollover   (● None ) ( Unspent ) ( Unspent and overspent )
+ Alerts     ☑ 80%   ☑ 100%   + Add
+ [Create budget]
+```
+
+**6. Mark a bill paid (F18)**
+```
+ Bills · Upcoming and overdue
+  ⚡ K-Electric       due 5 Dec    OVERDUE · 2 days   variable   ›
+  📶 PTCL             due 10 Dec   in 8 days          Rs 3,499   ›
+ ─ sheet ───────────────────────────────────────────
+  K-Electric · due 5 Dec
+  Amount  Rs [ ______ ]   Last time: Rs 7,800
+  From    [ 🏦 HBL ▾ ]     Date [ Today ▾ ]
+  [Mark paid]        [Skip this bill]
+```
+
+**7. Invite and join a book [v1.1] (sketch only; designed when v1.1 team books start)**
+```
+ Owner: Books & members › "Ghar" › Invite → link or code (expires in 7 days) → share sheet
+ Joiner: opens the link → app → "Join 'Ghar'?" → request sent → owner approves → book appears
+```
+
+**8. Guest → account (F3)**
+```
+ Banner: ⚠ Not backed up. [Back up]  → Sign up / Sign in
+ New account:      "Your 1 book will be uploaded and kept exactly as it is."  → progress → Done
+ Existing account: This phone has data that isn't in your account.
+                   (● Merge into "Personal" ) ( Keep as a separate book ) ( Discard this phone's data )
+   Merge → match accounts:  Cash (phone)     → [ Cash ▾ ]          (or "Add as new")
+                            JazzCash (phone) → [ Add as new ▾ ]
+           Categories and tags are matched automatically.  [Review summary] → [Merge]
+   Discard → "Save a backup file first?" [Save backup] [Discard without backup]
+```
+
+**9. Resolve a sync conflict**
+```
+ Sync issues (2)
+  ⚠ Note changed on two devices · Rs 1,250 · 2 Dec          ›
+  🗑 Deleted on another device · Rs 400 · 1 Dec              ›
+ ─ detail ─────────────────────────────────────────────
+  Note
+  This phone:          "chai with Ali"
+  Other device (kept): "chai"
+  [Keep mine]   [Keep theirs]
+ ─ deleted ────────────────────────────────────────────
+  This transaction was deleted on another device, so your edit wasn't applied.
+  [Restore with my edit]   [Discard my edit]
+```
+
+**10. Delete account (F37)**
+```
+ Settings › Account › Delete account
+  What happens: you're signed out everywhere · data is removed from our servers within 30 days
+               · this phone's data for this account is removed
+  [Download my data first]   (full export, F30)
+  Confirm with your password or Google → [Delete my account]
+  → signed out → "Start without an account" or close
+```
+
+## 12. Visual direction (SPEC §2.7; no brand inputs, so three options)
+
+Shared by all three: calm and uncluttered, one job per screen, amounts as the most prominent text,
+tabular figures, never color alone (signs and icons too), a designed dark theme, subtle motion, and a
+single icon set (Lucide, 24 px grid, 2 px stroke). **Pick one in your review.** My recommendation is
+**A**: it reads as the most trustworthy, and its green accent carries the "money" meaning without
+relying on red and green.
+
+### 12.1 The three directions
+
+| | **A. Sukoon** (سکون, "calm") | **B. Siyahi** (سیاہی, "ink") | **C. Bahaar** (بہار, "spring") |
+|---|---|---|---|
+| Mood | Calm teal on warm paper; quiet and trustworthy | Ink and saffron; editorial and high-contrast | Indigo and coral; friendly and fresh |
+| Latin font | Inter | IBM Plex Sans | Source Sans 3 |
+| Urdu font | Noto Nastaliq Urdu (all three) | ← | ← |
+| Shape | Radius 12 (cards) / 16 (sheets) | Radius 4 / 8, hairline dividers, flat | Radius 16 / 24, soft tonal cards |
+| Elevation | Light shadows (light), tonal steps (dark) | None; borders only | Tonal surfaces only |
+| Amounts | Semibold 600 | Bold 700, larger display size | Semibold 600 |
+
+**Color tokens with measured contrast** (WCAG 2.x, computed in Phase 0; text needs 4.5:1, outlines 3:1):
+
+| Token | A light | A dark | B light | B dark | C light | C dark |
+|---|---|---|---|---|---|---|
+| background | `#FAFAF7` | `#0F1413` | `#FBF8F2` | `#101217` | `#F7F7FB` | `#111218` |
+| surface | `#FFFFFF` | `#151B1A` | `#FFFFFF` | `#171A21` | `#FFFFFF` | `#181A22` |
+| surfaceContainer | `#F1F3EF` | `#1C2321` | `#F3EEE4` | `#1F232B` | `#EEEEF6` | `#20222C` |
+| onSurface | `#1B1F1E` (16.7) | `#E1E6E3` (13.8) | `#161A22` (17.4) | `#ECEDEF` (14.9) | `#1A1B23` (17.1) | `#E4E4EE` (13.8) |
+| onSurfaceVariant (muted) | `#4F5A57` (7.2) | `#A9B4B0` (8.2) | `#555B66` (6.8) | `#A6ABB5` (7.6) | `#545766` (7.2) | `#A9ABBC` (7.6) |
+| outline | `#6F7A77` (4.4) | `#8A9591` (5.6) | `#757B86` (4.3) | `#868B95` (5.1) | `#747789` (4.4) | `#8A8DA0` (5.3) |
+| primary | `#0B6B5E` (6.4) | `#6FD3C1` (9.8) | `#1F2430` (15.5) | `#F2C14E` (10.4) | `#4148C8` (7.0) | `#BFC2FF` (10.2) |
+| onPrimary | `#FFFFFF` (6.4) | `#00382F` (7.3) | `#FFFFFF` (15.5) | `#2A1F00` (9.7) | `#FFFFFF` (7.0) | `#1B1F7A` (8.1) |
+| primaryContainer / on | `#CDEBE4` / `#00201B` (13.6) | `#0F4F45` / `#CDEBE4` (7.5) | `#F6DFAE` / `#2A1F00` (12.4) | `#4A3A10` / `#F6DFAE` (8.5) | `#E0E0FF` / `#0B0F5E` (13.1) | `#2E3399` / `#E0E0FF` (7.9) |
+| income (+, ↓ icon) | `#1E7A3C` (5.4) | `#7BD68E` (9.9) | `#276F47` (6.1) | `#7FD69C` (10.0) | `#1F7A5C` (5.3) | `#6FD9B4` (10.1) |
+| expense (−, ↑ icon) | `#A8322D` (6.7) | `#F2A7A0` (9.0) | `#B4342C` (6.1) | `#FF8F86` (7.9) | `#B83A0B` (5.8) | `#FFB089` (9.8) |
+| warning | `#8A5A00` (5.9) | `#F0C06A` (10.4) | `#8C5A00` (5.9) | `#F2C14E` (10.4) | `#8A5A00` (5.9) | `#F0C06A` (10.3) |
+| error | `#B3261E` (6.5) | `#F2B8B5` (10.2) | `#B3261E` (6.5) | `#F2B8B5` (10.2) | `#B3261E` (6.5) | `#F2B8B5` (10.2) |
+
+Ratios are against `surface`. Income and expense also pass on `surfaceContainer` (all ≥ 4.5). Transfers
+use `onSurfaceVariant` with a ⇄ icon.
+
+### 12.2 Type scale
+
+Sizes and line heights in logical pixels. Amounts always use the Latin font with tabular figures
+(`FontFeature.tabularFigures()`), including in Urdu (Western digits).
+
+| Token | Latin | Urdu (Nastaliq) | Use |
+|---|---|---|---|
+| amountDisplay | 36/44 (B: 40/48) | — | Home total |
+| amountLarge | 28/36 | — | Entry screen |
+| headline | 24/32 | 24/44 | Screen titles |
+| title | 20/28 | 20/38 | Section titles, sheet titles |
+| titleSmall | 16/24, 600 | 17/32 | List headers |
+| body | 16/24 | 17/32 | Default text |
+| bodySmall | 14/20 | 15/28 | Secondary text |
+| label | 14/20, 500 | 15/28 | Buttons, chips |
+| caption | 12/16 | 13/24 | Metadata |
+
+Nastaliq gets about 1.9× line height and +1 px size. Text must reflow up to 200% scale; no text is
+clipped to one line except amounts, which shrink to fit.
+
+### 12.3 Spacing, radius, elevation, motion
+
+- **Spacing** (4-pt grid): `0, 2, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64`. Screen gutter 16. List row
+  height ≥ 56. Touch targets ≥ 48 × 48.
+- **Radius**: `xs 4 · sm 8 · md 12 · lg 16 · xl 24 · full`. Each direction maps cards and sheets onto
+  this scale (§12.1).
+- **Elevation**:
+  - `level0` flat; `level1` cards; `level2` sheets and the add button; `level3` dialogs.
+  - Dark themes use tonal surface steps (+4%, +8%, +11% lightness), never just inverted shadows.
+- **Motion**:
+  - Durations 120 / 220 / 320 ms, standard easing `cubic(0.2, 0, 0, 1)`.
+  - With the system's reduce-motion setting on, transitions become instant cross-fades.
+  - A light haptic tap on save.
+
+### 12.4 Components (built in Phase 1 into the gallery; more added in later phases)
+
+| Component | Notes |
+|---|---|
+| AmountText | Sign, currency display, tabular figures, size variants, kind color *and* icon, privacy mask (`Rs ••••`), shrink-to-fit, LTR isolation inside RTL text |
+| AmountKeypad | Digits and operators, backspace, optional decimal key, haptics, 48 dp keys |
+| CategoryGrid / CategoryTile | Icon plus a name of up to 2 lines; tested with the longest Urdu names |
+| AccountChip / AccountPicker | Icon, name, balance; archived accounts hidden |
+| TransactionRow | Icon, title (payee or category), subtitle (account · note), amount, pending and attachment badges |
+| DateChip / DateSheet | Today / Yesterday / pick a date; optional time |
+| BudgetBar | Progress with a pace marker. Over budget uses a striped fill *and* a text label, not color alone |
+| StatTile | Label plus AmountText (home and report summaries) |
+| ChartCard | Donut (top 6 + Other, direct labels), trend (income solid, expense dashed, with markers), bars; a table-view toggle on every chart |
+| CalendarDayCell | Day number plus tiny income and expense totals; selected and today states |
+| BillRow | Due / overdue / paid badges with text |
+| InsightCard | Dismissible, one action |
+| SyncStatusIndicator · OfflineBanner · NotBackedUpBanner | Always visible in the header or body |
+| BookSwitcher · PrivacyToggle · SearchField · FilterChips | Header and lists |
+| EmptyState · ErrorState · Skeleton | Standard states |
+| PinPad · BiometricButton | App lock |
+| ConflictCard | "This phone" vs "Other device", with actions |
+| SettingsTile · SectionHeader · BottomNav (center Add) · Sheet · Dialog · SnackBar with Undo · form fields (text, money, select) | Building blocks |
+
+The app icon, store screenshots and feature graphic follow the chosen direction (Phase 7).
+
+## 13. Localization and RTL (F34)
+
+- **Strings.**
+  - gen-l10n with `app_en.arb` and `app_ur.arb`; keys are namespaced (`entry.save`,
+    `error.book_access_revoked`, `category.expense.groceries`).
+  - ICU plurals and selects; strings are never concatenated.
+  - Machine-drafted Urdu is listed in PROGRESS.md per phase for review by a native speaker.
+- **Numbers and money** go through our own formatter (§6.2), not `intl`'s currency format, so lakh
+  grouping, Western digits and the symbol choice behave the same in both locales.
+- **RTL.**
+  - Layouts use `EdgeInsetsDirectional`, `AlignmentDirectional` and start/end only.
+  - Direction-carrying icons (arrows, chevrons) mirror; icons that represent objects don't.
+  - Amounts, dates and Latin names are wrapped in an LTR isolate inside Urdu text, so `−Rs 1,250` never
+    reorders.
+- **Typeface (ADR-0015).** Phase 1 benchmark on the reference phone: a 200-row list with the longest
+  Urdu category names and notes, profiled in profile mode. If the 90th-percentile frame time is over
+  16 ms, lists, tables and the category grid use Noto Naskh Arabic, and headings stay Nastaliq.
+- **Runtime switch.** Changing the language applies immediately and is saved in UserSettings.
+- **Other text.** Email templates (Phase 2), the store listing (Phase 7), seeded category names and
+  quick-text keywords (§6.9, §6.10) all exist in English and Urdu.
+
+## 14. Analytics and success metrics (SPEC §2.6, D8)
+
+### 14.1 Rules
+
+- **Consent.**
+  - Asked as the last onboarding step, and changeable in Settings.
+  - **Nothing is sent, or created in the SDK, before consent.** The SDK is initialized only after "Yes".
+- **Identity.**
+  - A random install ID (UUIDv4) is the only identity. It's separate from the sync `deviceId` and is
+    never linked to the account or its email.
+  - Turning analytics off deletes the ID and stops the SDK. Turning it back on creates a new ID.
+- **PostHog configuration.**
+  - EU host.
+  - Off: autocapture, session replay, surveys, feature flags (remote config covers flags), and person
+    profiles (`identify` and `alias` are never called).
+  - IP capture is disabled in the project settings. Default device properties are stripped where the
+    SDK allows (verify in Phase 2).
+  - Data retention is 12 months at most.
+  - Dev and staging use a separate project.
+- **Allowed properties only.** Each event is a Dart class in a sealed `AnalyticsEvent` hierarchy, with
+  enum or bucketed properties. A unit test checks every event against this table. A lint/grep rule in
+  CI fails on any `capture(` call outside `core/analytics`.
+- **Never sent**: amounts, balances, notes, payees, custom names (accounts, categories, tags, books),
+  notification or SMS text, emails, IDs of rows.
+
+### 14.2 Properties sent with every event
+
+`app_version` (semver) · `os_major` (int) · `lang` (`en` / `ur`) · `is_guest` (bool) ·
+`days_since_install` (int, capped at 365; the install date is stored locally at first launch).
+
+### 14.3 Events (v1)
+
+| Event | When | Allowed properties |
+|---|---|---|
+| `onboarding_completed` | After consenting during onboarding | `mode` (guest / account), `auth_method` (none / email / google), `starting_accounts` (0–10), `budget_set` (bool), `skipped_steps` (list of step enums), `duration_s` (int, capped at 600) |
+| `app_opened` | Cold start or return to the foreground | `cold_start` (bool) |
+| `entry_saved` | Any transaction saved by the user | `method` (keypad / quick_text / template / repeat_last / bill_paid), `kind`, `duration_ms` (+ tap to save, capped at 120,000; null otherwise), `quick_text_edited` (bool / null), `has_note`, `has_attachment` (bool), `tag_count` (0–10), `first_entry` (bool), `hours_since_install` (0–48; only when `first_entry`) |
+| `quick_text_parsed` | Parser preview shown | `outcome` (full / partial / none), `detected` (list of amount / category / account / date / kind) |
+| `sign_up_completed` · `sign_in_completed` | Auth success | `method` (email / google), `from_guest` (bool; sign-up only) |
+| `guest_upgrade_completed` | Guest data uploaded, merged or discarded | `choice` (new_account / merge / separate_book / discard) |
+| `backup_created` · `backup_restored` | Local backup | `includes_receipts` (bool), `trigger` (manual / reminder) |
+| `csv_exported` | CSV shared | `range` (month / year / custom / all), `filtered` (bool) |
+| `budget_created` | Budget saved | `period`, `scope` (overall / categories), `rollover` |
+| `recurring_rule_created` | Rule saved | `freq`, `posting_mode`, `variable_amount` (bool) |
+| `bill_marked_paid` | Bill posted | `variable_amount`, `overdue` (bool) |
+| `report_viewed` | Report opened | `report` (categories / trend / monthly / net_worth / by_account / by_tag / by_payee), `view` (chart / table) |
+| `search_performed` | Search run | `has_filters` (bool), `results` (0 / 1–10 / 11–100 / 100+) |
+| `sync_issue_resolved` | Inbox action | `kind` (field_conflict / deleted / rejected / purged), `resolution` (keep_mine / keep_theirs / restore / discard) |
+| `app_lock_enabled` | App lock turned on | `method` (pin / biometric / pin_and_biometric) |
+| `notification_permission_result` | After the in-context request | `granted` (bool), `context` (bill / budget / debt / card) |
+| `settings_changed` | Enum settings only | `setting` (theme / language / number_grouping / currency_display / decimals / date_format / crash_reporting), `value` (the enum value; never free text) |
+| `forced_update_shown` · `rate_prompt_result` | — | `result` (shown / accepted / dismissed; rate prompt only) |
+
+### 14.4 How each metric is calculated (SPEC §2.6)
+
+All metrics cover consenting installs only.
+
+| Metric | Formula |
+|---|---|
+| Activation | Of the installs with `onboarding_completed` in cohort week W: the share whose `entry_saved` with `first_entry = true` has `hours_since_install < 24` |
+| Retention (week 2 / month 2) | Of installs first seen in week W (first event with `days_since_install` 0–1): the share with ≥ 1 `entry_saved` where `days_since_install` is in 7–13 / 30–59 |
+| Habit | For each week, the median over weekly active installs (≥ 1 `app_opened`) of the number of distinct days with ≥ 1 `entry_saved` |
+| Entry speed | Median `duration_ms` of `entry_saved` with `method` in {keypad, quick_text}. Goal ≤ 5,000 |
+| Quick-entry quality | Share of `entry_saved` with `method = quick_text` and `quick_text_edited = false` |
+| Backup adoption | Of the installs with `onboarding_completed.mode = guest`: the share with `backup_created`, `sign_up_completed.from_guest` or `guest_upgrade_completed` by `days_since_install ≤ 30` |
+| Crash-free sessions | Sentry release health (target ≥ 99.5%) |
+| Store rating | Google Play Console |
+| Sync conflicts per 1,000 changes | Server: a daily job counts `conflict` results and applied changes in `sync.applied_changes` and sends one aggregate PostHog event `sync_daily_stats {changes, conflicts, rejections}` (no user, no install ID) |
+
+Phase 7 builds a PostHog dashboard with these, plus the Sentry and Play Console figures.
+
+## 15. Security and privacy
+
+### 15.1 Baselines (SPEC §13)
+
+| Area | Implementation | Verified |
+|---|---|---|
+| Authentication (ASVS V2/V3, MASVS-AUTH) | §10.2: ES256 JWT, rotating refresh with reuse detection, breached-password check, progressive delays, re-authentication for sensitive actions | Phase 2 tests, Phase 7 review |
+| Access control (V4) | Membership query filters + role policies in one place; an authorization matrix test for every endpoint and synced entity | Phases 2–6, CI |
+| Validation and injection (V5) | FluentValidation from the shared rules; EF Core parameterization only; CSV formula escaping; unknown JSON fields rejected | Every phase |
+| Cryptography and storage (V6, MASVS-STORAGE) | Device: SQLite3MultipleCiphers with a Keystore key; tokens, PIN hash and keys in secure storage; DB excluded from cloud backup. Server: DO-managed encryption at rest (verify in Phase 4), Data Protection keys in the DB | Phases 1–2 |
+| Errors and logging (V7) | ProblemDetails without stack traces; Serilog denylist; tests check logs and crash payloads for tokens, amounts and emails | Phase 1 onward |
+| Data protection (V8, MASVS-PRIVACY) | §15.3 inventory; app lock, privacy mode, hiding content in the switcher; analytics allowlist | Phases 2–7 |
+| Communications (V9, MASVS-NETWORK) | TLS 1.2+ (terminated by App Platform), HSTS, Android network security config with cleartext off (dev flavor allows `10.0.2.2`/`localhost` only); no certificate pinning in v1 (D14) | Phase 1 |
+| Files (V12) | Presigned uploads to a private bucket; magic bytes, size, and a metadata-marker scan on `complete`; downloads use `Content-Disposition: attachment` | Phase 4 |
+| Supply chain (V14) | Pins and lock files, Dependabot, vulnerability scans, license gate, gitleaks, Trivy, actions pinned by SHA | Phase 1 |
+| Resilience (MASVS-RESILIENCE, L1 only) | Root heuristics (in our own Kotlin) show a warning only; R8 obfuscation with split debug info | Phases 2 and 7 |
+
+### 15.2 Threats that shaped the design
+
+| Threat | Response |
+|---|---|
+| Lost or stolen phone | App lock, encrypted database, Keystore keys, content hidden in the switcher, remote session revoke |
+| Account takeover | Rate limits and delays, breached-password check, new-sign-in emails, refresh-reuse detection, re-auth for sensitive actions, no auto-linking to unverified accounts |
+| Data seen by a non-member | Membership filter on every query plus explicit role checks in sync; matrix tests; `404` for non-members |
+| Malicious upload | Type allowlist by magic bytes, size cap, private bucket, short-lived URLs, no inline rendering |
+| PII leaking into telemetry | Allowlisted analytics, scrubbed crash reports, log denylist, tests |
+| Wiping data through a bug | Local deletion only on a confirmed `book_access_revoked` (ADR-0011); unreadable databases are never deleted silently |
+
+### 15.3 Data inventory (drives the privacy policy and Play's Data safety form)
+
+| Data | Where | Purpose | Retention | Processors |
+|---|---|---|---|---|
+| Email, password hash, Google ID | Server (identity) | Account, sign-in | Until deletion + 30 days | DigitalOcean |
+| Financial records (books, accounts, transactions, notes, payees, receipts) | Device; server for signed-in users | The service itself (sync, backup) | Until deleted (tombstones 180 days; account purge 30 days; backups up to 60 days after deletion, ADR-0013) | DigitalOcean |
+| Device name, platform, app version | Server (sessions) | Session list, security alerts | Session lifetime + 30 days | DigitalOcean |
+| Security audit events (no PII in `details`) | Server | Security investigations | 12 months (proposed) | DigitalOcean |
+| Emails sent (address, template) | Postmark | Verification, reset, security alerts | Postmark's retention (check in Phase 2) | Postmark |
+| Crash reports (stack traces, device model, OS, app version; scrubbed) | Sentry EU | Fixing crashes | Sentry plan retention (30–90 days) | Sentry |
+| Analytics events (§14, anonymous) | PostHog EU | Product improvement | ≤ 12 months | PostHog |
+| Feedback text and optional diagnostics | Server | Support | 12 months | DigitalOcean |
+
+### 15.4 Device security details (F4)
+
+- **PIN.** 4–6 digits. Stored as PBKDF2-HMAC-SHA256 with a per-install salt. The iteration count is
+  tuned in Phase 2 to about 250 ms on the reference phone. The hash is kept in secure storage.
+- **Wrong PINs.** 5 attempts are free. After that, waits of 30 s, 1 min, 5 min, 15 min and then 1 h
+  each. Data is never wiped. "Forgot PIN":
+  - Signed in: sign in again, then the local data is resynced.
+  - Guest: restore from a backup file.
+- **Biometrics** through `local_auth`, with the PIN as fallback.
+- **Auto-lock** timeout: immediately, 1, 5 or 15 min.
+- **Content in the app switcher** is hidden on Android 13+. Screenshot blocking is optional and also
+  hides switcher content on older Android versions.
+
+## 16. Environments, operations and costs
+
+### 16.1 Environments
+
+| | Local | Staging | Production |
+|---|---|---|---|
+| When created | Phase 1 | Phase 4, **after you approve the cost** | Phase 7, **after you approve the cost** |
+| API | `dotnet run` against docker compose | App Platform, fra1, 1 container | App Platform, fra1, 1 container (scale out when needed) |
+| Database | `postgres:18.7` container | Managed PostgreSQL 18, single node (or the $7 dev database if it offers PostgreSQL 18) | Managed PostgreSQL 18, single node, point-in-time recovery for 7 days |
+| Object storage | Local S3 store (SeaweedFS, proposed) | Spaces bucket `…-staging` (versioning on) | Spaces bucket `…-prod` (versioning on) |
+| Email | Mailpit | Postmark (only once real email is needed) | Postmark |
+| Hostnames | `localhost` | `api.staging.<domain>` | `api.<domain>`; website at `<domain>` |
+| App flavor | dev (`.dev` suffix) | staging (`.staging`) | prod |
+
+Each environment has its own keys, secrets, bucket and Sentry/PostHog project.
+
+### 16.2 Deploy and release
+
+- **Backend**:
+  1. A merge to `main` (from Phase 4) builds the image.
+  2. Trivy scans it, then it's pushed to DigitalOcean Container Registry.
+  3. App Platform deploys it to staging, running the EF migration bundle as a pre-deploy job first.
+  4. Smoke tests check `/health/ready` and `/v1/config`.
+  5. Production deploys only through a **manual `workflow_dispatch`** run by you. GitHub's
+     required-reviewer gate isn't available for private repos on the Free plan.
+  - Migrations follow expand/contract: they stay compatible with the previous API and app version.
+- **Android**:
+  1. Pushing a `v*` tag builds a signed AAB with the upload key from GitHub secrets.
+  2. Gradle Play Publisher uploads it to the internal testing track.
+  3. You promote it to closed testing or production in Play Console, with a staged rollout.
+
+### 16.3 Monitoring and alerts
+
+| Source | Alerts on |
+|---|---|
+| App Platform | Failed deploys, restarts, CPU and memory |
+| Managed DB | CPU, disk, connections |
+| Uptime check | `/health/ready` (DigitalOcean uptime checks; verify the free allowance in Phase 7) |
+| Sentry | New issues and spikes (failed Hangfire jobs report to Sentry) |
+| DigitalOcean billing | Budget alert at 120% of the approved monthly cost |
+
+All alerts go by email to you.
+
+### 16.4 Admin CLI (SPEC §16)
+
+Admin commands are verbs inside the API binary, run with
+`doctl apps console <app> api -- dotnet Kitaab.Api.dll admin <verb>`.
+
+| Verb | Does |
+|---|---|
+| `find-user --email` | Look up a user |
+| `resend-verification --user` | Resend the verification email |
+| `disable-account --user` · `enable-account --user` | Block or unblock an account |
+| `sync-state --book` | Show a book's sync state |
+| `trigger-export --user` | Start a full data export |
+| `trigger-deletion --user` | Start account deletion |
+| `config get` · `config set` | Read or change remote config |
+| `jobs failed` · `jobs retry` | List or retry failed jobs |
+
+Every verb writes an audit event with `--operator <name>` and a reason. There are no admin HTTP endpoints.
+
+### 16.5 Backups and the restore drill
+
+- **Database.** DigitalOcean takes daily backups and keeps write-ahead logs (WAL), allowing a restore
+  to any point in the last 7 days. The WAL is archived every 5 minutes, which meets RPO ≤ 15 min, and a
+  restore into a new cluster meets RTO ≤ 4 h.
+- **Spaces.** Versioning is turned on through the API. A lifecycle rule expires non-current versions
+  after 30 days, so deleted receipts still age out (verify that Spaces supports this rule in Phase 4).
+- **Restore drill**, before launch and then quarterly:
+  1. Fork the database to a point in time.
+  2. Run the smoke queries.
+  3. Restore one deleted receipt version.
+  4. Record the timings in PROGRESS.md.
+  5. Delete the fork.
+
+### 16.6 Monthly cost (USD; prices checked on 2026-12-02; confirmed again before creating anything)
+
+| Item | Development (local) | Staging (from Phase 4) | Production (added in Phase 7) |
+|---|---|---|---|
+| App Platform API container | — | $5.00 (`apps-s-1vcpu-0.5gb`, 512 MiB; $10.00 if 1 GiB is needed) | $12.00 (`apps-s-1vcpu-1gb`) |
+| PostgreSQL | — | $15.00 single node (or $7.00 dev database, if it runs PostgreSQL 18) | $15.00 single node (1 GiB) |
+| Spaces | — | $5.00 (250 GiB + 1 TiB transfer, all buckets) | included in the same $5.00 |
+| Container registry | — | $0 (free starter tier; verify) | shared |
+| Website (static) | — | $0 (App Platform free tier, up to 3 static apps) | shared |
+| Postmark | — | $0 (100 emails/month) | $15.00 (Basic, 10,000/month) when volume needs it |
+| Sentry · PostHog · Cloudflare DNS · GitHub | $0 | $0 (free tiers) | $0 until the free quotas are exceeded |
+| **Monthly total** | **$0** | **$17–25** | **+$27–42 → about $44–67 in total** |
+
+One-time and yearly costs:
+- Google Play developer account: $25, one time.
+- Domain: about $10–40 a year.
+- In v1.1: Apple Developer Program $99 a year, plus Codemagic beyond its free minutes.
+
+Not planned: database high availability (a standby node needs Advanced Edition, from $130/month).
+Because the app works offline, a short server outage doesn't stop anyone using it.
+
+## 17. Testing strategy and shared test vectors
+
+### 17.1 Per stack
+
+- **Backend.**
+  - Unit tests for Domain and Application, with ≥ 90% coverage.
+  - Integration tests on Testcontainers PostgreSQL 18: endpoints, EF mappings, migrations (empty
+    database, and the previous phase's schema), the **authorization matrix**, and the **sync scenarios**
+    from `contracts/sync-protocol.md`.
+  - Architecture tests, log-scrubbing tests, and an OpenAPI snapshot check.
+- **Mobile.**
+  - Unit tests for domain logic, parsers, money and time, and the sync engine against a fake server
+    (≥ 90% coverage on domain and sync).
+  - Widget tests, and **golden tests** across light/dark × LTR/RTL × text scale 1.0/2.0, for components
+    and key screens. Fonts are loaded in tests.
+  - Drift migration tests.
+  - Integration tests for onboarding, offline add → sync, guest upgrade and conflict resolution. They
+    run on an Android emulator in CI on tags and weekly, and on the reference phone at each phase review.
+- **End to end** (from Phase 3): the Dart sync engine against the real API in docker compose, in CI.
+- **Performance** (profile builds on the reference phone): startup, entry open and save, 10,000-row
+  scrolling, reports, search. Results go in PROGRESS.md each phase.
+
+### 17.2 Shared test vectors (`contracts/test-vectors/`)
+
+**Format.** One JSON file per suite, validated by `schema.json`:
+
+```json
+{ "suite": "money.rounding", "version": 1,
+  "cases": [ { "name": "0.5 rounds away from zero", "input": { "value": "0.5" }, "expected": { "minor": 1 } } ] }
+```
+
+**Runners.**
+- C#: xUnit `[Theory]` with `MemberData`. Dart: `test` loops. Both read the files from the repo root.
+- A catalog test fails if a suite has no runner in a stack it's marked for.
+
+**Rule for the C# column:** a suite whose only server-side consumer arrives in v1.1 (the AI tools)
+gets its C# runner in v1.1. "Both stacks pass every vector" (Definition of Done) applies to the
+stacks marked for that phase. (**Owner to confirm**; §21.)
+
+| Suite | Covers | C# | Dart | From phase |
+|---|---|---|---|---|
+| `money/rounding`, `money/conversion`, `money/allocation`, `money/limits` | §6.2 rules, exponents 0/2/3, ties, negatives, bounds | ✓ | ✓ | 1 |
+| `money/format` | Grouping, decimals on/off, symbols, signs, RTL isolation | — | ✓ | 1 |
+| `time/local_date`, `time/periods` | Offsets, month start 1–31 clamping, week starts, year periods, labels | ✓ | ✓ | 1 |
+| `ids/uuidv5`, `ids/deterministic` | RFC 9562 vectors, byte order, every deterministic ID kind | ✓ | ✓ | 1 |
+| `text/normalize` | norm-v1, including Urdu letter variants and diacritics | ✓ | ✓ | 1 |
+| `auth/password_policy` | Length, common-list samples | ✓ | length only | 2 |
+| `sync/merge`, `sync/collections` | Three-way per field, delete vs edit, generated base, sets, keyed maps, unit fields | ✓ | ✓ | 3 |
+| `sync/rebase` | Pending local changes over incoming server rows | — | ✓ | 3 |
+| `validation/*` | §6.11, per entity | ✓ | ✓ | 3–5 |
+| `quicktext/parse` | Amount shorthand, Urdu digits, keywords, dates, kinds | — | ✓ | 4 |
+| `reports/counting` | §6.8: refunds, fees, transfers, adjustments, pending, net worth | v1.1 | ✓ | 4 |
+| `recurrence/expand` | Every frequency, clamping, 29 Feb, ends, skips, pause/resume, window cap | v1.1 | ✓ | 5 |
+| `budgets/progress` | Spent, rollover chains, pace, per-day, thresholds | v1.1 | ✓ | 5 |
+| `csv/escape` | Formula-injection prefix, quoting, BOM | — | ✓ | 6 |
+
+## 18. Risk register
+
+| # | Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|---|
+| R1 | Sync bugs lose or duplicate data | Medium | Critical | Built early (Phase 3); written protocol with scenario tests; test vectors; idempotency at two levels; "never delete without confirmation"; conflict telemetry |
+| R2 | Encrypted SQLite fails a requirement (FTS5, 16 KB, speed) | Medium | High | Phase 1 spike with two fallbacks (ADR-0002) |
+| R3 | Play closed-test rules (12 testers × 14 days) or policy reviews delay launch | High | Medium | Recruit testers from Phase 5; store assets and declarations first in Phase 7; no SMS permissions in v1 |
+| R4 | Solo bandwidth and scope creep | High | High | v1 scope fixed by this plan; vertical slices; each phase ends with a review and a stop |
+| R5 | Nastaliq too slow or cramped on low-end phones | Medium | Medium | Phase 1 benchmark; Naskh for dense screens (ADR-0015) |
+| R6 | Low-end phone performance (2–4 GB RAM) | Medium | High | §15 budgets measured every phase on the reference phone; deferred startup; paged lists |
+| R7 | Pakistan passes a data-localization law | Low–Medium | High | Portable stack (container, plain PostgreSQL, S3 API); lawyer review before launch |
+| R8 | Another dependency changes license or goes unmaintained (MinIO, Phosphor and FluentAssertions already have) | Medium | Medium | License gate in CI, pins, ADR-0014, prefer few dependencies |
+| R9 | Code-generation version conflicts block upgrades | Medium | Low | One compatible set, upgraded together (ADR-0014) |
+| R10 | Guest loses data (phone lost or reset, key lost) | Medium | High | Backup reminders, encrypted backup file, nudges to sign up; DB and key excluded from cloud backup so a restore never produces an unreadable DB |
+| R11 | Users logged out on flaky networks | Medium | Medium | 60 s refresh grace (ADR-0012), single-flight refresh |
+| R12 | Verification emails land in spam | Medium | Medium | Postmark, SPF/DKIM/DMARC, plain templates, bounce monitoring |
+| R13 | Monthly cost creeps up | Low | Medium | Cost table approved before creation, billing alerts, free tiers monitored |
+| R14 | Account takeover or data leak | Low | Critical | §15; matrix tests; Phase 7 review |
+| R15 | Material decoupling breaks third-party widgets | Medium | Low | `MaterialUiCompatibilityBridge`; checked in Phase 1 |
+| R16 | Dev machine isn't ready (pre-release Windows build, missing tools) | High now | Medium | Upgrade to Windows 11 and install tools before Phase 1 (in progress) |
+| R17 | The final app ID isn't known when Phase 1 starts | Medium | Low | Placeholder ID until it's decided, which must happen before any OAuth client or Play upload (Phase 2) |
+
+## 19. Phases and acceptance criteria
+
+The Definition of Done in CLAUDE.md applies to every phase in addition to the criteria below.
+Feature IDs refer to the spec.
+
+### Phase 1: Foundations
+
+1. `docker compose -f infra/docker-compose.yml up -d` starts PostgreSQL 18, the local S3 store and
+   Mailpit, all healthy. `.env.example` documents every variable.
+2. GitHub Actions (backend, mobile, security) is green on the pushed `phase-1-foundations` branch. The
+   checks cover:
+   - builds with warnings as errors, `dotnet format` and `dart format` checks, a clean `flutter analyze`
+   - all tests and coverage gates
+   - license gates, `dotnet list package --vulnerable`, OSV-Scanner, gitleaks
+   - the code-generation diff check (D17) and 16 KB alignment of the dev APK
+3. **Backend skeleton:**
+   - the 4 projects and module folders, with the architecture tests from §3.3
+   - ProblemDetails with `code` and `correlationId`
+   - Serilog JSON with a test that denylisted fields never appear
+   - OpenTelemetry wiring (exporter off by default)
+   - `/health/live` and `/health/ready`
+   - options validated at startup (a test shows missing config fails fast)
+   - **`GET /v1/config`** served from `admin.remote_config`, with an ETag
+   - `contracts/openapi.json` generated on build; Scalar in Development only
+4. The initial migration creates the schemas, `reference.currencies` and `admin.remote_config`. The
+   migration bundle builds and applies to an empty database in CI.
+5. **Flutter skeleton:**
+   - flavors dev/staging/prod with their own app IDs (a placeholder is allowed until the final ID),
+     names and API URLs, through `--dart-define-from-file`
+   - English and Urdu with a runtime switch and full RTL
+   - a go_router shell with 5 tabs and guards
+   - Drift v1 with a schema snapshot and migration test
+   - global error handling and the crash wrapper
+   - the **forced-update screen**, driven by `/v1/config` (widget test plus a manual check)
+6. D1 spike results (FTS5, cipher active, 16 KB alignment, open time on the reference phone, APK size
+   change) are recorded in ADR-0002, and the decision is final.
+7. The Urdu typeface benchmark is recorded in ADR-0015, with a decision for dense screens.
+8. **Design system** for the chosen direction:
+   - tokens (light and dark) and the type scale
+   - the components needed by Phases 1–2 (at least AmountText, AmountKeypad, CategoryTile,
+     TransactionRow, BudgetBar, StatTile, Empty/Error/Skeleton, SyncStatusIndicator, BottomNav,
+     SettingsTile, buttons and fields), each in the dev-only gallery with goldens for
+     light/dark × LTR/RTL × text scale 1.0/2.0
+   - a test that re-checks the contrast pairs
+9. Money, time, ID and normalization primitives pass the Phase 1 vector suites in both stacks (§17.2).
+10. CLAUDE.md Commands are filled in. PROGRESS.md lists every dependency with version, license and reason.
+
+### Phase 2: Identity and onboarding (F1, F2 without Apple, F3 local part, F4, F36 entitlements, F37 deletion, consent, analytics)
+
+1. **Email and password**: register, verify, resend, login, forgot/reset, change password, add
+   password, change email (new address verified). The password policy includes HIBP with fail-open.
+   Responses for existing and unknown emails are the same.
+2. **Google sign-in** on Android (dev and staging clients), with the linking rules from §10.2.
+3. **Tokens and sessions:**
+   - ES256 access tokens and refresh rotation
+   - the 60 s same-device grace returning the same token, and reuse after the window revoking the
+     session (one test for each)
+   - listing sessions and revoking one or all; one account per device
+   - new-sign-in and security emails in English and Urdu (checked in Mailpit)
+4. Rate limits and progressive delays (§10.4), covered by integration tests.
+5. Onboarding as in §11.2 (1): under 60 s on the reference phone, every step after currency skippable,
+   no permission prompts.
+6. **Guest mode:**
+   - the "Not backed up" indicator and reminders (after 7 days and 20 entries, then every 14 days)
+   - guests make only `GET /v1/config` calls, which an interceptor test verifies
+7. **App lock** (§15.4): PIN, biometrics, timeout, hidden in the switcher, optional screenshot blocking.
+8. **Entitlements**: the free plan is seeded; `GET /v1/entitlements` works; the client caches it.
+9. **Consent and analytics:**
+   - consent records and user settings are written locally with sync-queue entries (pushed once
+     Phase 3 lands)
+   - the PostHog client follows §14.1, and a fake transport proves nothing is sent before consent
+   - Phase 2 events use only their allowed properties; opting out resets the install ID
+10. **Crash reporting** is on by default and has a Settings toggle. A scrubbing test confirms no
+    tokens, amounts or emails reach the payload.
+11. **Account deletion:**
+    - re-auth, then deactivation and session revocation
+    - other devices get `auth_account_deactivated` and remove that account's data
+    - the purge job runs after 30 days (tested with `FakeTimeProvider`)
+    - all of it is audited
+12. **Website:**
+    - verify-email and reset-password pages (token in the URL fragment), support page, and privacy and
+      terms placeholders marked DRAFT
+    - `assetlinks.json` for the dev and staging packages
+    - deployed on the free static tier once the domain exists; App Links verified on the reference phone
+13. Every new endpoint has authorization tests. No PII appears in logs.
+
+### Phase 3: Books and sync engine (F5 partly, SPEC §9)
+
+1. Books: `GET`, `PUT`, `DELETE` and restore. The membership model has an owner, and editor and viewer
+   roles exist in code and tests.
+2. The sync protocol in `contracts/sync-protocol.md` is implemented on the server and the device:
+   - scopes and `SyncWriter`
+   - pull and push, three-way and collection merges, tombstones
+   - idempotency (batch key and `changeId`)
+   - `410` cursor expiry, the ADR-0011 access rule, the protocol header
+3. Proven end to end with accounts, categories, user settings and consent records: **every scenario in
+   sync-protocol.md §10 passes**:
+   - at the API level, including multi-member cases (owner, editor, viewer, removed member)
+   - in the device engine against a fake server
+   - in the end-to-end CI job
+4. The Sync issues inbox UI handles field conflicts, deletions, rejections and purges.
+5. **Guest upgrade**: to a new account (IDs kept), and to an existing account (merge with remapping,
+   separate book, or discard with a backup offer).
+6. **Triggers**: open, foreground, write + 3 s, after push, hourly WorkManager, "Sync now". The lease
+   prevents overlapping runs (tested).
+7. Seeded categories are created with deterministic IDs when a book is created, and a collision merges
+   (tested).
+8. Indicative CI benchmark: push of 100 changes p95 ≤ 1 s, pull page p95 ≤ 500 ms. Re-measured on
+   staging in Phase 4.
+9. The authorization matrix covers every synced entity.
+
+### Phase 4: Ledger core (F9–F13, F15; staging) → **milestone: you use the app daily**
+
+1. **Accounts** (all types, opening balances, credit-card panel, reconcile, archive, include in totals,
+   groups, ordering), **categories** (§6.9 defaults with English and Urdu names, subcategories,
+   reorder, hide, archive, merge with all references, protected system categories) and **tags**
+   (create, rename, merge).
+2. **Transactions**: every kind, transfers with fees, refunds, adjustments; edit, duplicate, delete
+   with undo; bulk recategorize, tag and delete.
+3. **Fast entry:**
+   - keypad calculator; the quick-text parser passes `quicktext/` and learns from corrections
+   - templates, repeat last, suggestions
+   - the entry screen opens in < 300 ms and saves in < 100 ms on the reference phone
+4. **Search** (FTS5) and every filter in F10. Results in < 200 ms over 10,000 transactions on the
+   reference phone.
+5. **Attachments** end to end (§3.5): a test fixture with GPS EXIF comes out clean; server validation
+   and orphan cleanup work; limits are 5 per transaction and 10 MB each.
+6. 60 fps scrolling through 10,000 transactions on the reference phone.
+7. **Staging is deployed after you approve the cost** (§16.6): API, database, Spaces with versioning,
+   registry, the deploy pipeline with pre-deploy migrations, and smoke tests. The staging flavor syncs
+   on your phone.
+8. `reports/counting` passes (Dart).
+9. You confirm you're using it daily.
+
+### Phase 5: Planning (F16–F18, F20, F32 local)
+
+1. **Budgets** follow §6.7, and `budgets/progress` passes.
+2. **Alerts** fire at the thresholds, at most once per user, budget, period and threshold. A two-device
+   scenario test checks this.
+3. **Recurring rules and bills** follow §6.6:
+   - every schedule, deterministic occurrences, the backlog cap
+   - pause and skip; editing one occurrence vs the rule
+   - confirm-first bills with upcoming/due/overdue states and Mark paid; variable bills
+   - `recurrence/expand` passes; two devices generating occurrences create no duplicates
+4. **Debts** follow §6.5. The **Home** screen (F20) is complete, including privacy mode.
+5. **Local notifications:**
+   - bill, card-due and debt reminders, and budget alerts
+   - the Android 13+ permission asked in context; inexact scheduling
+   - rescheduling on open and after sync
+   - quiet hours and per-type preferences (synced)
+6. Testers for Play's closed test are recruited (you, with a list template from me).
+
+### Phase 6: Insight and data (F21–F23, F29 CSV, F30, F31, F33)
+
+1. **Calendar** (calendar months) with daily totals and day detail. **Reviews** (day, week, month,
+   year) use the book's period settings.
+2. **Reports** follow §6.8, with table views, previous-period comparison and drill-down. Five years of
+   data (about 20,000 transactions) report in ≤ 500 ms on the reference phone.
+3. **Insights**: spending spikes, budget pace, upcoming bills, unusually large transactions. All are
+   dismissible.
+4. **CSV export** (UTF-8 BOM, formula escaping, `csv/escape` passes) through the share sheet.
+5. **Local backup and restore**:
+   - encrypted with a password; receipts optional
+   - restoring on another phone works
+   - guests get reminders
+6. **Full data export**: a server JSON zip including receipts, as a time-limited link, once a day at most.
+7. The complete **Settings** screen (F33), with synced and device-local settings as in §8.
+
+### Phase 7: Hardening and launch (Android) → v1
+
+1. **First:**
+   - the app icon, and an English and Urdu store listing with screenshots in the chosen direction
+   - drafts of the privacy policy and terms (and a request for legal review)
+   - the Data safety form and App content declarations, drafted from §15.3
+   - **the closed test starts** with ≥ 12 testers for 14 continuous days
+2. **Production is created after you approve the cost**, deploys through the manual workflow, and
+   point-in-time recovery is verified.
+3. A security review against ASVS L2 and MASVS (L1 + L2 storage and authentication). Every finding is
+   fixed, or accepted with an ADR.
+4. The §15 performance targets are met on the reference phone: cold start ≤ 4 s, entry ≤ 300 ms,
+   save ≤ 100 ms, 60 fps with 10,000 rows, reports ≤ 500 ms, download ≤ 30 MB.
+5. **Accessibility** (TalkBack labels, 200% text, contrast, 48 dp targets) and **RTL** QA pass, and a
+   native speaker has reviewed the Urdu.
+6. **Operations:**
+   - the admin CLI is complete and audited
+   - monitoring and alerts are live (§16.3)
+   - the success-metrics dashboard (§14.4) exists
+   - the restore drill is done and recorded
+   - a sync load test at 5× the expected first-year peak (about 50 sync cycles/s for 15 min) meets the
+     p95 targets, or names the first bottleneck along with a fix
+7. Help and FAQ in English and Urdu, the feedback form, and the rate-app prompt.
+8. Production release with a staged rollout (10% → 50% → 100%). Android vitals are watched, and
+   crash-free sessions stay ≥ 99.5%.
+
+### v1.1 (each sub-phase gets its own plan, tests and release)
+
+Proposed order (§2.3); CLAUDE.md's numbering is kept for the existing items:
+
+- **v1.1.0 iOS**: Apple developer account, Codemagic, Sign in with Apple (plus token revocation),
+  Apple's private email relay, the privacy manifest, App Store listing, TestFlight, and the iOS
+  64-notification limit (F32).
+- Then CLAUDE.md's items 1–11 in its default order:
+  1. team books
+  2. multi-currency
+  3. XLSX and PDF export
+  4. notification auto-entry
+  5. SMS auto-entry, after Play approval
+  6. AI gateway and AI entry
+  7. statement import
+  8. AI assistant
+  9. split books and settle-up
+  10. subscriptions
+  11. cash-flow forecast
+
+## 20. Owner setup timeline
+
+| When | What you need to do | Cost |
+|---|---|---|
+| Before Phase 1 | Upgrade to Windows 11 · move the repo to `C:\dev\budget-tracker` · install the tools from the Phase 0 list · create the private GitHub repo and send me the URL · pick the visual direction (§12) · answer §2.3, §2.4 and §21 · send the reference phone model · pick the domain name (which fixes the app ID), or accept a placeholder until Phase 2 | $0 |
+| During Phase 1 | Sentry account in the EU region (free Developer plan). Optional until staging | $0 |
+| Before Phase 2 | Buy the domain and put DNS on Cloudflare · Google Cloud project with OAuth clients (web, plus Android dev/staging with debug SHA-1) · PostHog Cloud EU project (free) | Domain about $10–40/yr |
+| Phase 3 | Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
+| Phase 4 | DigitalOcean account with a billing alert · approve the staging cost · Postmark account when real email is needed | §16.6 |
+| Phase 5 | Start recruiting 12+ closed testers | $0 |
+| Phase 7 | Approve the production cost · lawyer review of the privacy policy and terms · native Urdu reviewer · a support inbox (e.g. Cloudflare Email Routing to your Gmail) | §16.6, plus legal fees |
+| v1.1 | Apple Developer Program, an iPhone, Codemagic, Firebase projects (FCM), Anthropic API key, RevenueCat | Decided per sub-phase |
+
+## 21. Open items
+
+### 21.1 For you to answer in the Phase 0 review
+
+1. The approvals in §2.3: ADR-0018 SeaweedFS, the codename in code, iOS as v1.1.0, 12-month audit
+   retention, Hangfire.PostgreSql.
+2. Any design choice in §2.4 you want changed.
+3. The rule that suites whose server consumer arrives in v1.1 get their C# runners in v1.1 (§17.2).
+4. **The visual direction: A, B or C** (§12).
+5. A CLAUDE.md update, which I haven't made because you only cleared SPEC.md edits:
+   - "ships to the App Store and Play Store" → Play Store in v1, App Store in v1.1
+   - Phase 2's "Google and Apple sign-in" → Google sign-in; Apple moves to v1.1.0
+   - v1.1 list: add "0. iOS release"
+
+### 21.2 To verify, by phase
+
+- **Phase 1:**
+  - SQLite3MultipleCiphers: FTS5, 16 KB alignment, license, open time
+  - `material_ui` bridging for fl_chart, table_calendar, go_router and sentry_flutter
+  - oasdiff support for OpenAPI 3.1 (otherwise emit 3.0)
+  - Drift's `make-migrations` command
+  - the chiseled `-extra` ASP.NET image (ICU for NFKC)
+  - `swagger_parser` models-only output
+  - current GitHub Actions free allowance for private repos
+  - Sentry EU region at sign-up
+  - SeaweedFS presigned URLs (if ADR-0018 is approved)
+- **Phase 2:**
+  - posthog_flutter 6.x stability and stripping default properties; PostHog retention setting
+  - Postmark SMTP message streams and retention
+  - HIBP range API terms
+  - `google_sign_in` 7.x server client ID flow
+- **Phase 4:**
+  - AWSSDK.S3 checksum settings against Spaces
+  - Spaces versioning and non-current version expiry
+  - DOCR free tier; the dev database's PostgreSQL version
+  - DO encryption at rest
+  - Lucide icon names (§6.9)
+- **Phase 7:**
+  - DigitalOcean uptime checks' free allowance
+  - Play Console requirements for individual accounts at that time
