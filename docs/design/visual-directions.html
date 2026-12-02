@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visual directions</title>
+<meta name="description" content="Kitaab Phase 0: the three visual directions from PLAN §12 as Home and Add transaction screens, in light and dark, English and Urdu.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!--
+  Kitaab, Phase 0 design preview (docs/design/visual-directions.html).
+  Colors, radii, type sizes and depth come from docs/PLAN.md §12; the PLAN is the source of truth.
+  Sample data is invented. Urdu strings are machine-drafted (listed in docs/PROGRESS.md).
+  Icons: Lucide (lucide-static 1.73.0), ISC License, Copyright (c) Lucide Contributors; embedded below.
+-->
+<style>
+/* ---------- Page chrome: deliberately neutral, so it favors none of the three directions ---------- */
+:root {
+  --page: #E8E8E5; --ink: #1E1E1C; --muted: #5A5A56; --rule: #C9C9C4;
+  --ctl: #F6F6F4; --ctl-on: #1E1E1C; --ctl-on-ink: #FFFFFF; --focus: #1A5FD0;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #1C1C1B; --ink: #EDEDEA; --muted: #A5A5A0; --rule: #3A3A38;
+    --ctl: #282827; --ctl-on: #EDEDEA; --ctl-on-ink: #1C1C1B; --focus: #8AB4FF;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #1C1C1B; --ink: #EDEDEA; --muted: #A5A5A0; --rule: #3A3A38;
+  --ctl: #282827; --ctl-on: #EDEDEA; --ctl-on-ink: #1C1C1B; --focus: #8AB4FF;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+.wrap { max-width: 1600px; margin: 0 auto; padding: 0 16px; }
+@media (min-width: 720px) { .wrap { padding: 0 32px; } }
+
+.page-head { padding: 40px 0 8px; }
+.page-head h1 { font-size: 28px; line-height: 1.2; font-weight: 650; margin: 0 0 10px; letter-spacing: -0.01em; }
+.page-head p { margin: 0 0 8px; max-width: 72ch; color: var(--muted); }
+.page-head p strong { color: var(--ink); font-weight: 600; }
+
+.controls {
+  position: sticky; top: 0; z-index: 5; background: var(--page);
+  border-bottom: 1px solid var(--rule); padding: 12px 0; margin-bottom: 8px;
+}
+.controls .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+.controls fieldset { border: 0; margin: 0; padding: 0; display: flex; align-items: center; gap: 10px; }
+.controls legend { float: left; font-size: 13px; color: var(--muted); margin-inline-end: 4px; }
+.seg { display: inline-flex; background: var(--ctl); border: 1px solid var(--rule); border-radius: 999px; padding: 3px; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg span { display: block; padding: 5px 14px; border-radius: 999px; font-size: 14px; cursor: pointer; }
+.seg span[lang="ur"] { font-family: "Noto Nastaliq Urdu", serif; font-size: 14px; line-height: 20px; padding-top: 3px; padding-bottom: 7px; }
+.seg input:checked + span { background: var(--ctl-on); color: var(--ctl-on-ink); }
+.seg input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+.controls .hint { font-size: 13px; color: var(--muted); margin-inline-start: auto; }
+
+.direction { padding: 36px 0 44px; border-bottom: 1px solid var(--rule); }
+.direction:last-of-type { border-bottom: 0; }
+.dir-head { display: grid; gap: 16px 40px; grid-template-columns: 1fr; margin-bottom: 28px; }
+@media (min-width: 980px) { .dir-head { grid-template-columns: minmax(280px, 1fr) minmax(260px, 1.1fr) auto; align-items: start; } }
+.dir-name { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.dir-name .letter { font-size: 15px; font-weight: 600; color: var(--muted); }
+.dir-name .name { font-size: 44px; line-height: 1; letter-spacing: -0.02em; }
+.dir-name .ur { font-family: "Noto Nastaliq Urdu", serif; font-size: 22px; line-height: 1.9; color: var(--muted); }
+.dir-name .rec { font-size: 12.5px; border: 1px solid var(--rule); border-radius: 999px; padding: 2px 10px; color: var(--muted); align-self: center; }
+.mood { margin: 10px 0 0; font-size: 16px; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 14px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+.swatches { display: grid; gap: 8px; }
+.swatches .srow { display: flex; gap: 6px; align-items: center; }
+.swatches .slabel { font-size: 12.5px; color: var(--muted); inline-size: 3.2em; }
+.sw { inline-size: 46px; block-size: 28px; border-radius: 6px; border: 1px solid rgba(127,127,127,.35); }
+.swatches .keys { display: flex; gap: 6px; padding-inline-start: calc(3.2em + 6px); font-size: 11.5px; color: var(--muted); }
+.swatches .keys span { inline-size: 46px; text-align: center; }
+
+.phones { display: flex; flex-wrap: wrap; gap: 28px 40px; }
+.pair { display: flex; flex-wrap: wrap; gap: 20px; }
+.phone { margin: 0; inline-size: min(360px, calc(100vw - 32px)); }
+.phone figcaption { margin-top: 10px; font-size: 13px; color: var(--muted); text-align: center; }
+.device {
+  block-size: 760px; border-radius: 40px; padding: 10px; background: #121212;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 18px 40px -22px rgba(0,0,0,.55);
+}
+
+.page-foot { padding: 28px 0 56px; color: var(--muted); font-size: 13.5px; }
+.page-foot ul { margin: 0; padding-inline-start: 18px; max-width: 90ch; }
+.page-foot li { margin: 4px 0; }
+
+/* ---------- App screens: every value below comes from PLAN §12 ---------- */
+.scr {
+  block-size: 100%; border-radius: 30px; overflow: hidden; position: relative;
+  display: flex; flex-direction: column;
+  background: var(--k-bg); color: var(--k-on);
+  font-family: var(--k-latin); font-size: 16px; line-height: 24px;
+  -webkit-font-smoothing: antialiased;
+}
+.scr[lang="ur"] { font-family: "Noto Nastaliq Urdu", var(--k-latin); font-size: 17px; line-height: 32px; }
+.scr svg.ic { flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Direction constants (§12.1, §12.3) */
+.d-a { --k-latin: "Inter", system-ui, sans-serif; --k-r-card: 12px; --k-r-sheet: 16px; --k-r-ctl: 10px; --k-amt-w: 600; --k-disp: 36px; --k-disp-lh: 44px; }
+.d-b { --k-latin: "IBM Plex Sans", system-ui, sans-serif; --k-r-card: 4px; --k-r-sheet: 8px; --k-r-ctl: 4px; --k-amt-w: 700; --k-disp: 40px; --k-disp-lh: 48px; }
+.d-c { --k-latin: "Source Sans 3", system-ui, sans-serif; --k-r-card: 16px; --k-r-sheet: 24px; --k-r-ctl: 14px; --k-amt-w: 600; --k-disp: 36px; --k-disp-lh: 44px; }
+/* Depth: A light = soft shadows, A dark = tonal steps; B = borders only; C = tonal surfaces only */
+.d-a.t-light { --k-card-bg: var(--k-surface); --k-card-line: transparent; --k-shadow: 0 1px 2px rgba(20,30,28,.06), 0 2px 8px rgba(20,30,28,.06); }
+.d-a.t-dark  { --k-card-bg: var(--k-surface); --k-card-line: transparent; --k-shadow: none; }
+.d-b         { --k-card-bg: var(--k-surface); --k-card-line: color-mix(in srgb, var(--k-outline) 38%, var(--k-surface)); --k-shadow: none; }
+.d-c         { --k-card-bg: var(--k-cont); --k-card-line: transparent; --k-shadow: none; }
+.scr { --k-hair: color-mix(in srgb, var(--k-outline) 30%, var(--k-card-bg)); }
+
+/* Type tokens (§12.2): Latin, then Urdu Nastaliq */
+.ty-title  { font-size: 20px; line-height: 28px; font-weight: 600; }
+.ty-titleS { font-size: 16px; line-height: 24px; font-weight: 600; }
+.ty-small  { font-size: 14px; line-height: 20px; }
+.ty-label  { font-size: 14px; line-height: 20px; font-weight: 500; }
+.ty-cap    { font-size: 12px; line-height: 16px; }
+[lang="ur"] .ty-title  { font-size: 20px; line-height: 38px; }
+[lang="ur"] .ty-titleS { font-size: 17px; line-height: 32px; }
+[lang="ur"] .ty-small  { font-size: 15px; line-height: 28px; }
+[lang="ur"] .ty-label  { font-size: 15px; line-height: 28px; }
+[lang="ur"] .ty-cap    { font-size: 13px; line-height: 24px; }
+.muted { color: var(--k-muted); }
+
+/* Amounts: always the Latin font, tabular figures, isolated LTR */
+.amt { font-family: var(--k-latin); font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; font-weight: var(--k-amt-w); white-space: nowrap; unicode-bidi: isolate; direction: ltr; }
+.amt.disp { font-size: var(--k-disp); line-height: var(--k-disp-lh); letter-spacing: -0.01em; }
+.amt.large { font-size: 28px; line-height: 36px; }
+.amt.inc { color: var(--k-income); }
+.amt.exp { color: var(--k-expense); }
+.amt.xfer { color: var(--k-muted); }
+.lt { font-family: var(--k-latin); unicode-bidi: isolate; }
+[lang="ur"] .lt { font-size: 0.94em; }
+
+/* Status bar */
+.status { flex: none; display: flex; align-items: center; justify-content: space-between; direction: ltr; block-size: 30px; padding: 0 22px 0 26px; font: 600 13px/1 var(--k-latin); }
+.status .sig { display: flex; gap: 6px; align-items: center; }
+.status .bat { inline-size: 22px; block-size: 11px; border: 1.5px solid currentColor; border-radius: 3px; position: relative; padding: 1.5px; }
+.status .bat::before { content: ""; display: block; block-size: 100%; inline-size: 70%; background: currentColor; border-radius: 1px; }
+.status .bat::after { content: ""; position: absolute; inset-inline-end: -4px; top: 3px; inline-size: 2px; block-size: 4px; background: currentColor; border-radius: 0 1px 1px 0; }
+
+/* Home */
+.appbar { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 16px; }
+.book { display: inline-flex; align-items: center; gap: 8px; padding: 6px 8px; margin-inline-start: -8px; border-radius: var(--k-r-ctl); }
+.spacer { flex: 1; }
+.iconbtn { display: inline-grid; place-items: center; inline-size: 44px; block-size: 44px; border-radius: 999px; color: var(--k-muted); }
+.iconbtn.sync { color: var(--k-primary); }
+.content { flex: 1; overflow-y: auto; scrollbar-width: none; padding: 4px 16px 96px; display: flex; flex-direction: column; gap: 12px; }
+.content::-webkit-scrollbar { display: none; }
+.networth { padding: 6px 0 4px; }
+.nw-split { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 2px; }
+.nw-split .amt { font-weight: 500; color: var(--k-on); }
+.card { background: var(--k-card-bg); border: 1px solid var(--k-card-line); border-radius: var(--k-r-card); box-shadow: var(--k-shadow); padding: 14px 16px; }
+.row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.d-b .stats { gap: 0; }
+.d-b .stat + .stat { border-inline-start: 1px solid var(--k-hair); padding-inline-start: 12px; }
+.stat .k { display: flex; align-items: center; gap: 6px; }
+.stat .amt { font-size: 20px; line-height: 28px; display: block; margin-top: 2px; }
+.bar { position: relative; block-size: 10px; border-radius: 999px; background: color-mix(in srgb, var(--k-outline) 22%, var(--k-card-bg)); margin: 12px 0 10px; }
+.d-b .bar { border-radius: 2px; }
+.bar .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--k-primary); }
+.bar .pace { position: absolute; inset-block: -4px; inline-size: 2px; background: var(--k-on); border-radius: 1px; }
+.warn { display: flex; align-items: center; gap: 6px; color: var(--k-warning); font-weight: 500; }
+.sec-h { display: flex; justify-content: space-between; align-items: baseline; margin: 8px 2px -4px; }
+.list { padding: 4px 0; }
+.li { display: flex; align-items: center; gap: 12px; padding: 8px 16px; min-block-size: 56px; }
+.d-b .li + .li, .li + .li.divided { border-top: 1px solid var(--k-hair); }
+.li .ico { inline-size: 40px; block-size: 40px; border-radius: 999px; display: grid; place-items: center; background: var(--k-cont); color: var(--k-on); flex: none; }
+.d-b .li .ico { border-radius: 4px; }
+.d-c .li .ico { background: var(--k-surface); }
+.li .txt { flex: 1; min-inline-size: 0; }
+.li .txt > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li .end { text-align: end; }
+.day { padding: 8px 16px 0; }
+.badge { display: inline-block; font-size: 12px; line-height: 16px; padding: 2px 8px; border-radius: 999px; background: var(--k-pc); color: var(--k-onpc); font-weight: 500; }
+[lang="ur"] .badge { font-size: 13px; line-height: 22px; padding: 0 8px 2px; }
+.d-b .badge { border-radius: 3px; }
+.insight { display: flex; gap: 12px; align-items: flex-start; }
+.insight .ic { color: var(--k-warning); margin-top: 2px; }
+.insight .act { display: inline-block; margin-top: 6px; color: var(--k-primary); font-weight: 600; }
+
+.bnav { position: absolute; inset-inline: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: space-around; padding: 8px 6px 10px; background: var(--k-surface); border-top: 1px solid var(--k-hair); }
+.d-c .bnav { background: var(--k-cont); border-top-color: transparent; }
+.d-a.t-light .bnav { border-top-color: transparent; box-shadow: 0 -1px 0 rgba(20,30,28,.06), 0 -6px 16px rgba(20,30,28,.05); }
+.nav-i { display: flex; flex-direction: column; align-items: center; gap: 2px; inline-size: 64px; color: var(--k-muted); font-size: 12px; line-height: 16px; font-weight: 500; }
+[lang="ur"] .nav-i { font-size: 13px; line-height: 22px; }
+.nav-i .pill { display: grid; place-items: center; inline-size: 56px; block-size: 30px; border-radius: 999px; }
+.d-b .nav-i .pill { border-radius: 4px; }
+.nav-i.on { color: var(--k-on); }
+.nav-i.on .pill { background: var(--k-pc); color: var(--k-onpc); }
+.nav-add { display: grid; place-items: center; inline-size: 56px; block-size: 56px; border-radius: 18px; background: var(--k-primary); color: var(--k-onprimary); margin: 0 6px 6px; flex: none; }
+.d-a .nav-add { box-shadow: 0 3px 10px rgba(0,0,0,.18); }
+.d-b .nav-add { border-radius: 8px; }
+.d-c .nav-add { border-radius: 24px; }
+
+/* Add transaction */
+.sheet-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; }
+.segc { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--k-cont); border-radius: var(--k-r-ctl); padding: 3px; }
+.d-b .segc { background: transparent; border: 1px solid var(--k-outline); padding: 2px; }
+.segc span { text-align: center; padding: 6px 4px; border-radius: calc(var(--k-r-ctl) - 3px); color: var(--k-muted); }
+.segc span.on { background: var(--k-surface); color: var(--k-on); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.d-b .segc span.on { background: var(--k-primary); color: var(--k-onprimary); box-shadow: none; }
+.d-c .segc span.on { background: var(--k-pc); color: var(--k-onpc); box-shadow: none; }
+.add-top { flex: 1; overflow-y: auto; scrollbar-width: none; padding: 0 16px 8px; display: flex; flex-direction: column; gap: 8px; }
+.add-top::-webkit-scrollbar { display: none; }
+.amount-block { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 4px 0 0; }
+.amount-block .sum { text-align: end; }
+.amount-block .amt.large { display: inline-flex; align-items: center; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: var(--k-r-ctl); border: 1px solid var(--k-outline); }
+.chip.sel { background: var(--k-pc); color: var(--k-onpc); border-color: transparent; }
+.extras { display: flex; gap: 4px 18px; flex-wrap: wrap; color: var(--k-primary); }
+.extras span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; font-weight: 500; }
+.cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 6px; }
+.tile { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 6px 2px 4px; border-radius: var(--k-r-card); }
+.tile .ico { inline-size: 44px; block-size: 44px; border-radius: 999px; display: grid; place-items: center; background: var(--k-cont); }
+.d-b .tile .ico { border-radius: 4px; background: transparent; border: 1px solid var(--k-hair); }
+.tile.sel { background: var(--k-pc); color: var(--k-onpc); }
+.tile.sel .ico { background: var(--k-surface); color: var(--k-on); }
+.tile .lbl { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.keypad { flex: none; direction: ltr; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px 16px 6px; border-top: 1px solid var(--k-hair); }
+.key { block-size: 46px; display: grid; place-items: center; border-radius: var(--k-r-ctl); background: var(--k-card-bg); border: 1px solid var(--k-card-line); font: 500 22px/1 var(--k-latin); font-variant-numeric: tabular-nums; }
+.d-a.t-light .key { background: var(--k-cont); }
+.d-c .key { background: var(--k-cont); }
+.key.op { color: var(--k-primary); font-weight: 600; }
+.d-c .key.op, .d-a .key.op { background: var(--k-pc); color: var(--k-onpc); }
+.key.blank { background: transparent; border-color: transparent; }
+.actions { flex: none; display: flex; gap: 10px; padding: 8px 16px 14px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; block-size: 48px; border-radius: var(--k-r-ctl); padding: 0 12px; font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+[lang="ur"] .btn { font-size: 15px; line-height: 28px; font-weight: 500; }
+.btn.ghost { flex: 1; color: var(--k-primary); border: 1px solid var(--k-outline); }
+.btn.filled { flex: 1; background: var(--k-primary); color: var(--k-onprimary); }
+.d-c .btn { border-radius: 999px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .phones { animation: settle .32s cubic-bezier(.2,0,0,1); }
+  @keyframes settle { from { opacity: 0; } to { opacity: 1; } }
+}
+</style>
+</head>
+<body>
+<header class="page-head wrap">
+  <h1>Visual directions</h1>
+  <p>Three looks for the app, each drawn from its design tokens in <strong>PLAN §12</strong>: colors, type, corner
+  radius and depth. Every direction shows the same Home and Add transaction screens with the same sample data, at the
+  360&nbsp;dp width of a typical low-end Android phone.</p>
+  <p>Scroll inside a phone to see the rest of its screen. When you've chosen, reply with <strong>A, B or C</strong>.</p>
+</header>
+
+<div class="controls" role="region" aria-label="Preview options">
+  <div class="wrap">
+    <fieldset>
+      <legend>Language</legend>
+      <div class="seg">
+        <label><input type="radio" name="lang" value="en"><span>English</span></label>
+        <label><input type="radio" name="lang" value="ur"><span lang="ur">اردو</span></label>
+        <label><input type="radio" name="lang" value="both"><span>Both</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Theme</legend>
+      <div class="seg">
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        <label><input type="radio" name="theme" value="both"><span>Both</span></label>
+      </div>
+    </fieldset>
+    <span class="hint">Contrast for every pair is measured in PLAN §12.1</span>
+  </div>
+</div>
+
+<main class="wrap" id="directions"></main>
+
+<footer class="page-foot wrap">
+  <ul>
+    <li>The sample data is invented. The Urdu is machine-drafted and waits for a native speaker's review (PROGRESS.md).</li>
+    <li>Amounts always use the Latin font with tabular figures and Western digits, also in Urdu (PLAN §6.2, §12.2).</li>
+    <li>The period name follows ADR-0023. This book's month starts on the 25th, so 25 Nov – 24 Dec is "December 2026".</li>
+    <li>This is a browser sketch. Flutter's Material components and font rendering will differ in small details. The Phase 1 component gallery is the real reference.</li>
+    <li>Fonts load from Google Fonts; offline, the page falls back to system fonts. Icons: Lucide 1.73.0 (ISC), embedded.</li>
+  </ul>
+</footer>
+
+<script>
+/* Lucide icons (lucide-static 1.73.0, ISC License). */
+const ICONS = {"arrow-down-left":"<path d=\"M17 7 7 17\"/><path d=\"M17 17H7V7\"/>",
+  "arrow-left-right":"<path d=\"M8 3 4 7l4 4\"/><path d=\"M4 7h16\"/><path d=\"m16 21 4-4-4-4\"/><path d=\"M20 17H4\"/>",
+  "arrow-up-right":"<path d=\"M7 7h10v10\"/><path d=\"M7 17 17 7\"/>",
+  "banknote":"<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12h.01M18 12h.01\"/>",
+  "book-open":"<path d=\"M12 5v16\"/><path d=\"M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z\"/>",
+  "calendar":"<path d=\"M8 2v3\"/><path d=\"M16 2v3\"/><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M3 9h18\"/>",
+  "chart-pie":"<path d=\"M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z\"/><path d=\"M21.21 15.89A10 10 0 1 1 8 2.83\"/>",
+  "check":"<path d=\"M20 6 9 17l-5-5\"/>",
+  "chevron-down":"<path d=\"m6 9 6 6 6-6\"/>",
+  "cloud-check":"<path d=\"m17 15-5.5 5.5L9 18\"/><path d=\"M5.516 16.07A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 3.501 7.327\"/>",
+  "coffee":"<path d=\"M10 2v2\"/><path d=\"M14 2v2\"/><path d=\"M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1\"/><path d=\"M6 2v2\"/>",
+  "delete":"<path d=\"M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z\"/><path d=\"m12 9 6 6\"/><path d=\"m18 9-6 6\"/>",
+  "divide":"<circle cx=\"12\" cy=\"6\" r=\"1\"/><line x1=\"5\" x2=\"19\" y1=\"12\" y2=\"12\"/><circle cx=\"12\" cy=\"18\" r=\"1\"/>",
+  "ellipsis":"<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/>",
+  "eye":"<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>",
+  "fuel":"<path d=\"M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0v-6.998a2 2 0 0 0-.59-1.42L18 5\"/><path d=\"M14 21V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v16\"/><path d=\"M2 21h13\"/><path d=\"M3 9h11\"/>",
+  "hash":"<line x1=\"4\" x2=\"20\" y1=\"9\" y2=\"9\"/><line x1=\"4\" x2=\"20\" y1=\"15\" y2=\"15\"/><line x1=\"10\" x2=\"8\" y1=\"3\" y2=\"21\"/><line x1=\"16\" x2=\"14\" y1=\"3\" y2=\"21\"/>",
+  "house":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>",
+  "layout-grid":"<rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/>",
+  "lightbulb":"<path d=\"M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5\"/><path d=\"M9 18h6\"/><path d=\"M10 22h4\"/>",
+  "list":"<path d=\"M3 5h.01\"/><path d=\"M3 12h.01\"/><path d=\"M3 19h.01\"/><path d=\"M8 5h13\"/><path d=\"M8 12h13\"/><path d=\"M8 19h13\"/>",
+  "milk":"<path d=\"M8 2h8\"/><path d=\"M9 2v2.789a4 4 0 0 1-.672 2.219l-.656.984A4 4 0 0 0 7 10.212V20a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-9.789a4 4 0 0 0-.672-2.219l-.656-.984A4 4 0 0 1 15 4.788V2\"/><path d=\"M7 15a6.472 6.472 0 0 1 5 0 6.47 6.47 0 0 0 5 0\"/>",
+  "minus":"<path d=\"M5 12h14\"/>",
+  "paperclip":"<path d=\"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551\"/>",
+  "pencil-line":"<path d=\"M13 21h8\"/><path d=\"m15 5 4 4\"/><path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/>",
+  "plus":"<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>",
+  "search":"<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>",
+  "signal":"<path d=\"M2 20h.01\"/><path d=\"M7 20v-4\"/><path d=\"M12 20v-8\"/><path d=\"M17 20V8\"/><path d=\"M22 4v16\"/>",
+  "store":"<path d=\"M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5\"/><path d=\"M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244\"/><path d=\"M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05\"/>",
+  "triangle-alert":"<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>",
+  "wifi":"<path d=\"M12 20h.01\"/><path d=\"M2 8.82a15 15 0 0 1 20 0\"/><path d=\"M5 12.859a10 10 0 0 1 14 0\"/><path d=\"M8.5 16.429a5 5 0 0 1 7 0\"/>",
+  "x":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>",
+  "zap":"<path d=\"M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z\"/>"};
+
+const TOKENS = {
+  a: {
+    light: { bg:'#FAFAF7', surface:'#FFFFFF', cont:'#F1F3EF', on:'#1B1F1E', muted:'#4F5A57', outline:'#6F7A77', primary:'#0B6B5E', onprimary:'#FFFFFF', pc:'#CDEBE4', onpc:'#00201B', income:'#1E7A3C', expense:'#A8322D', warning:'#8A5A00' },
+    dark:  { bg:'#0F1413', surface:'#151B1A', cont:'#1C2321', on:'#E1E6E3', muted:'#A9B4B0', outline:'#8A9591', primary:'#6FD3C1', onprimary:'#00382F', pc:'#0F4F45', onpc:'#CDEBE4', income:'#7BD68E', expense:'#F2A7A0', warning:'#F0C06A' }
+  },
+  b: {
+    light: { bg:'#FBF8F2', surface:'#FFFFFF', cont:'#F3EEE4', on:'#161A22', muted:'#555B66', outline:'#757B86', primary:'#1F2430', onprimary:'#FFFFFF', pc:'#F6DFAE', onpc:'#2A1F00', income:'#276F47', expense:'#B4342C', warning:'#8C5A00' },
+    dark:  { bg:'#101217', surface:'#171A21', cont:'#1F232B', on:'#ECEDEF', muted:'#A6ABB5', outline:'#868B95', primary:'#F2C14E', onprimary:'#2A1F00', pc:'#4A3A10', onpc:'#F6DFAE', income:'#7FD69C', expense:'#FF8F86', warning:'#F2C14E' }
+  },
+  c: {
+    light: { bg:'#F7F7FB', surface:'#FFFFFF', cont:'#EEEEF6', on:'#1A1B23', muted:'#545766', outline:'#747789', primary:'#4148C8', onprimary:'#FFFFFF', pc:'#E0E0FF', onpc:'#0B0F5E', income:'#1F7A5C', expense:'#B83A0B', warning:'#8A5A00' },
+    dark:  { bg:'#111218', surface:'#181A22', cont:'#20222C', on:'#E4E4EE', muted:'#A9ABBC', outline:'#8A8DA0', primary:'#BFC2FF', onprimary:'#1B1F7A', pc:'#2E3399', onpc:'#E0E0FF', income:'#6FD9B4', expense:'#FFB089', warning:'#F0C06A' }
+  }
+};
+
+const DIRS = [
+  { id:'a', letter:'A', name:'Sukoon', ur:'سکون', gloss:'calm', rec:true,
+    mood:'Calm teal on warm paper. Quiet and trustworthy.',
+    type:'Inter; amounts semibold', shape:'Cards radius 12, sheets 16', depth:'Soft shadows in light mode, tonal steps in dark' },
+  { id:'b', letter:'B', name:'Siyahi', ur:'سیاہی', gloss:'ink',
+    mood:'Ink and saffron. Editorial and high-contrast.',
+    type:'IBM Plex Sans; amounts bold and larger', shape:'Radius 4 and 8, hairline dividers', depth:'Flat: borders only, no shadows' },
+  { id:'c', letter:'C', name:'Bahaar', ur:'بہار', gloss:'spring',
+    mood:'Indigo and coral. Friendly and fresh.',
+    type:'Source Sans 3; amounts semibold', shape:'Radius 16 and 24, soft tonal cards', depth:'Tonal surfaces only' }
+];
+
+/* Machine-drafted Urdu; preview only (listed in PROGRESS.md for native review). */
+const T = {
+  en: {
+    book:'Personal', netWorth:'Net worth', assets:'Assets', liabilities:'Liabilities',
+    period:'December 2026', range:'25 Nov – 24 Dec', income:'Income', expense:'Expense',
+    budget:'Monthly spending', of:(a,b)=>`${a} of ${b}`, pace:'Spending ahead of pace',
+    perDay:(x)=>`You can spend ${x} a day until 24 Dec`,
+    bills:'Bills in the next 7 days', due:(d)=>`Due ${d} Dec`, inDays:(n)=>`In ${n} days`,
+    variable:'Varies', last:(x)=>`Last ${x}`,
+    recent:'Recent', seeAll:'See all', today:'Today', yesterday:'Yesterday',
+    chai:'Chai & snacks', petrol:'Petrol', kiryana:'Kiryana', transfer:'Transfer', cash:'Cash',
+    insight:'Kiryana spending is 18% higher than at this point last month.', details:'See details',
+    nav:['Home','Transactions','Add','Reports','More'],
+    kinds:['Expense','Income','Transfer'], close:'Close',
+    note:'Note', tags:'Tags', receipt:'Receipt', recentCats:'Recent categories', all:'All',
+    milk:'Milk & dairy', load:'Mobile load & packages', electricity:'Electricity', rent:'Rent',
+    saveAnother:'Save & add another', save:'Save',
+    cap:{ home:'Home', add:'Add transaction', light:'light', dark:'dark', en:'English', ur:'Urdu' }
+  },
+  ur: {
+    book:'ذاتی', netWorth:'کل مالیت', assets:'اثاثے', liabilities:'واجبات',
+    period:'دسمبر 2026', range:'25 نومبر – 24 دسمبر', income:'آمدن', expense:'خرچ',
+    budget:'ماہانہ خرچ', of:(a,b)=>`${b} میں سے ${a}`, pace:'خرچ اندازے سے تیز ہے',
+    perDay:(x)=>`آپ 24 دسمبر تک روزانہ ${x} خرچ کر سکتے ہیں`,
+    bills:'اگلے 7 دن کے بل', due:(d)=>`آخری تاریخ ${d} دسمبر`, inDays:(n)=>`${n} دن میں`,
+    variable:'رقم بدلتی ہے', last:(x)=>`پچھلی بار ${x}`,
+    recent:'حالیہ', seeAll:'سب دیکھیں', today:'آج', yesterday:'گزشتہ کل',
+    chai:'چائے اور اسنیکس', petrol:'پیٹرول', kiryana:'کریانہ', transfer:'منتقلی', cash:'نقد',
+    insight:'کریانے پر خرچ پچھلے مہینے کے اسی وقت سے 18% زیادہ ہے۔', details:'تفصیل دیکھیں',
+    nav:['ہوم','لین دین','شامل کریں','رپورٹس','مزید'],
+    kinds:['خرچ','آمدن','منتقلی'], close:'بند کریں',
+    note:'نوٹ', tags:'ٹیگ', receipt:'رسید', recentCats:'حالیہ زمرے', all:'سب',
+    milk:'دودھ اور ڈیری', load:'موبائل لوڈ اور پیکجز', electricity:'بجلی', rent:'کرایہ',
+    saveAnother:'محفوظ کر کے نیا', save:'محفوظ کریں',
+    cap:{ home:'Home', add:'Add transaction', light:'light', dark:'dark', en:'English', ur:'Urdu' }
+  }
+};
+
+const icon = (n, s = 20) => `<svg class="ic" viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const amt = (text, cls = '') => `<bdi class="amt ${cls}" dir="ltr">${text}</bdi>`;
+const lt = (text) => `<bdi class="lt" dir="ltr">${text}</bdi>`;
+
+function statusBar() {
+  return `<div class="status"><span>10:24</span><span class="sig">${icon('signal', 14)}${icon('wifi', 14)}<span class="bat"></span></span></div>`;
+}
+
+function txRow(ic, title, sub, amount, cls, divided) {
+  return `<div class="li${divided ? ' divided' : ''}"><span class="ico">${icon(ic, 20)}</span>
+    <span class="txt"><span>${title}</span><span class="ty-small muted">${sub}</span></span>
+    <span class="end">${amt(amount, cls)}</span></div>`;
+}
+
+function home(l) {
+  const t = T[l];
+  return `${statusBar()}
+  <div class="appbar">
+    <span class="book">${icon('book-open', 18)}<span class="ty-titleS">${t.book}</span>${icon('chevron-down', 16)}</span>
+    <span class="spacer"></span>
+    <span class="iconbtn">${icon('search')}</span><span class="iconbtn sync">${icon('cloud-check')}</span><span class="iconbtn">${icon('eye')}</span>
+  </div>
+  <div class="content">
+    <section class="networth">
+      <div class="ty-small muted">${t.netWorth}</div>
+      ${amt('Rs 486,320', 'disp')}
+      <div class="nw-split ty-small muted"><span>${t.assets} ${amt('Rs 512,820')}</span><span>${t.liabilities} ${amt('Rs 26,500')}</span></div>
+    </section>
+    <section class="card">
+      <div class="row"><span class="ty-titleS">${t.period}</span><span class="ty-cap muted">${t.range}</span></div>
+      <div class="stats">
+        <div class="stat"><span class="k ty-cap muted">${icon('arrow-down-left', 14)}${t.income}</span>${amt('+Rs 185,000', 'inc')}</div>
+        <div class="stat"><span class="k ty-cap muted">${icon('arrow-up-right', 14)}${t.expense}</span>${amt('−Rs 41,760', 'exp')}</div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="row"><span class="ty-titleS">${t.budget}</span><span class="ty-cap muted">${t.of(amt('Rs 41,760'), amt('Rs 120,000'))}</span></div>
+      <div class="bar"><span class="fill" style="inline-size:34.8%"></span><span class="pace" style="inset-inline-start:26.7%"></span></div>
+      <div class="warn ty-small">${icon('triangle-alert', 16)}<span>${t.pace}</span></div>
+      <div class="ty-small muted">${t.perDay(amt('Rs 3,401'))}</div>
+    </section>
+    <div class="sec-h"><span class="ty-titleS">${t.bills}</span></div>
+    <section class="card list">
+      <div class="li"><span class="ico">${icon('zap', 20)}</span>
+        <span class="txt"><span>${lt('K-Electric')}</span><span class="ty-small muted">${t.due(5)} · ${t.variable}</span></span>
+        <span class="end"><span class="badge">${t.inDays(3)}</span><span class="ty-cap muted" style="display:block">${t.last(amt('Rs 7,800'))}</span></span></div>
+      <div class="li divided"><span class="ico">${icon('wifi', 20)}</span>
+        <span class="txt"><span>${lt('PTCL')}</span><span class="ty-small muted">${t.due(8)}</span></span>
+        <span class="end"><span class="badge">${t.inDays(6)}</span><span style="display:block">${amt('Rs 3,499')}</span></span></div>
+    </section>
+    <div class="sec-h"><span class="ty-titleS">${t.recent}</span><span class="ty-small" style="color:var(--k-primary);font-weight:600">${t.seeAll}</span></div>
+    <section class="card list">
+      <div class="day ty-cap muted">${t.today}</div>
+      ${txRow('coffee', t.chai, t.cash, '−Rs 250', 'exp')}
+      ${txRow('fuel', t.petrol, `${lt('JazzCash')} · ${lt('Shell')}`, '−Rs 3,000', 'exp', true)}
+      <div class="day ty-cap muted">${t.yesterday}</div>
+      ${txRow('store', t.kiryana, `${t.cash} · ${lt('Imtiaz')}`, '−Rs 6,420', 'exp')}
+      ${txRow('arrow-left-right', t.transfer, lt('JazzCash → HBL'), 'Rs 20,000', 'xfer', true)}
+    </section>
+    <section class="card insight">${icon('lightbulb', 20)}<div><div class="ty-small">${t.insight}</div><span class="act ty-small">${t.details}</span></div></section>
+  </div>
+  <nav class="bnav">
+    <span class="nav-i on"><span class="pill">${icon('house', 22)}</span>${t.nav[0]}</span>
+    <span class="nav-i"><span class="pill">${icon('list', 22)}</span>${t.nav[1]}</span>
+    <span class="nav-add" title="${t.nav[2]}">${icon('plus', 26)}</span>
+    <span class="nav-i"><span class="pill">${icon('chart-pie', 22)}</span>${t.nav[3]}</span>
+    <span class="nav-i"><span class="pill">${icon('ellipsis', 22)}</span>${t.nav[4]}</span>
+  </nav>`;
+}
+
+function add(l) {
+  const t = T[l];
+  const tile = (ic, label, sel) => `<span class="tile${sel ? ' sel' : ''}"><span class="ico">${icon(ic, 22)}</span><span class="lbl ty-cap">${label}</span></span>`;
+  const key = (k, cls = '') => `<span class="key ${cls}">${k}</span>`;
+  return `${statusBar()}
+  <div class="sheet-head">
+    <div class="segc ty-label"><span class="on">${t.kinds[0]}</span><span>${t.kinds[1]}</span><span>${t.kinds[2]}</span></div>
+    <span class="iconbtn" title="${t.close}">${icon('x', 22)}</span>
+  </div>
+  <div class="add-top">
+    <div class="amount-block">
+      <span class="chip ty-label">${icon('calendar', 16)}${t.today}${icon('chevron-down', 14)}</span>
+      <div class="sum">
+        <bdi class="amt large exp" dir="ltr">${icon('arrow-up-right', 22)}−Rs 1,250</bdi>
+        <div class="ty-small muted">${amt('1000 + 250')}</div>
+      </div>
+    </div>
+    <div class="chips ty-label">
+      <span class="chip sel">${icon('coffee', 16)}${t.chai}${icon('chevron-down', 14)}</span>
+      <span class="chip">${icon('banknote', 16)}${t.cash}${icon('chevron-down', 14)}</span>
+    </div>
+    <div class="extras ty-label">
+      <span>${icon('pencil-line', 16)}${t.note}</span><span>${icon('hash', 16)}${t.tags}</span><span>${icon('paperclip', 16)}${t.receipt}</span>
+    </div>
+    <div class="ty-label muted">${t.recentCats}</div>
+    <div class="cats">
+      ${tile('coffee', t.chai, true)}${tile('milk', t.milk)}${tile('fuel', t.petrol)}${tile('store', t.kiryana)}
+      ${tile('signal', t.load)}${tile('zap', t.electricity)}${tile('house', t.rent)}${tile('layout-grid', t.all)}
+    </div>
+  </div>
+  <div class="keypad" aria-hidden="true">
+    ${key('7')}${key('8')}${key('9')}${key(icon('divide', 20), 'op')}
+    ${key('4')}${key('5')}${key('6')}${key(icon('x', 20), 'op')}
+    ${key('1')}${key('2')}${key('3')}${key(icon('minus', 20), 'op')}
+    ${key('', 'blank')}${key('0')}${key(icon('delete', 22))}${key(icon('plus', 20), 'op')}
+  </div>
+  <div class="actions">
+    <span class="btn ghost">${t.saveAnother}</span>
+    <span class="btn filled">${icon('check', 18)}${t.save}</span>
+  </div>`;
+}
+
+function phone(d, theme, lang, screen) {
+  const tok = TOKENS[d.id][theme];
+  const style = Object.entries(tok).map(([k, v]) => `--k-${k}:${v}`).join(';');
+  const c = T.en.cap;
+  const label = `${c[screen]}, ${c[theme]}, ${c[lang]}`;
+  return `<figure class="phone" aria-label="Direction ${d.letter}, ${label}">
+    <div class="device"><div class="scr d-${d.id} t-${theme}" style="${style}" lang="${lang}" dir="${lang === 'ur' ? 'rtl' : 'ltr'}" aria-hidden="true">
+      ${screen === 'home' ? home(lang) : add(lang)}
+    </div></div>
+    <figcaption>${label}</figcaption>
+  </figure>`;
+}
+
+function swatches(d) {
+  const keys = [['bg', 'Page'], ['primary', 'Primary'], ['pc', 'Accent'], ['income', 'Income'], ['expense', 'Expense']];
+  const row = (theme) => `<div class="srow"><span class="slabel">${theme === 'light' ? 'Light' : 'Dark'}</span>${keys.map(([k]) => `<span class="sw" style="background:${TOKENS[d.id][theme][k]}" title="${k} ${TOKENS[d.id][theme][k]}"></span>`).join('')}</div>`;
+  return `<div class="swatches" aria-label="Key colors">${row('light')}${row('dark')}<div class="keys">${keys.map(([, n]) => `<span>${n}</span>`).join('')}</div></div>`;
+}
+
+function render(langSel, themeSel) {
+  const langs = langSel === 'both' ? ['en', 'ur'] : [langSel];
+  const themes = themeSel === 'both' ? ['light', 'dark'] : [themeSel];
+  document.getElementById('directions').innerHTML = DIRS.map((d) => `
+    <section class="direction" aria-labelledby="dir-${d.id}">
+      <div class="dir-head">
+        <div>
+          <div class="dir-name">
+            <span class="letter">${d.letter}</span>
+            <h2 id="dir-${d.id}" class="name" style="margin:0;font-family:${getLatin(d.id)};font-weight:${d.id === 'b' ? 700 : 600};color:${TOKENS[d.id].light.primary}">${d.name}</h2>
+            <span class="ur" lang="ur">${d.ur}</span>
+            ${d.rec ? '<span class="rec">Recommended in PLAN §12</span>' : ''}
+          </div>
+          <p class="mood">${d.mood}</p>
+        </div>
+        <dl class="facts">
+          <dt>Type</dt><dd>${d.type}; Urdu in Noto Nastaliq Urdu</dd>
+          <dt>Shape</dt><dd>${d.shape}</dd>
+          <dt>Depth</dt><dd>${d.depth}</dd>
+        </dl>
+        ${swatches(d)}
+      </div>
+      <div class="phones">
+        ${themes.flatMap((th) => langs.map((lg) => `<div class="pair">${phone(d, th, lg, 'home')}${phone(d, th, lg, 'add')}</div>`)).join('')}
+      </div>
+    </section>`).join('');
+  fixNameColors();
+}
+
+function getLatin(id) {
+  return { a: '"Inter", system-ui, sans-serif', b: '"IBM Plex Sans", system-ui, sans-serif', c: '"Source Sans 3", system-ui, sans-serif' }[id];
+}
+
+/* Direction names use each direction's primary color; in a dark page theme use its dark primary. */
+function fixNameColors() {
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light'
+    || document.documentElement.dataset.theme === 'dark';
+  DIRS.forEach((d) => {
+    const el = document.getElementById(`dir-${d.id}`);
+    if (el) el.style.color = TOKENS[d.id][dark ? 'dark' : 'light'].primary;
+  });
+}
+
+function load(key, fallback) {
+  try { return localStorage.getItem(key) || fallback; } catch (e) { return fallback; }
+}
+function save(key, value) {
+  try { localStorage.setItem(key, value); } catch (e) { /* storage unavailable: keep defaults */ }
+}
+
+/* ?lang=en|ur|both&theme=light|dark|both opens a specific view; otherwise the last choice is reused. */
+const params = new URLSearchParams(location.search);
+let lang = params.get('lang') || load('vd.lang', 'en');
+let theme = params.get('theme') || load('vd.theme', 'both');
+if (!['en', 'ur', 'both'].includes(lang)) lang = 'en';
+if (!['light', 'dark', 'both'].includes(theme)) theme = 'both';
+document.querySelector(`input[name="lang"][value="${lang}"]`).checked = true;
+document.querySelector(`input[name="theme"][value="${theme}"]`).checked = true;
+document.querySelectorAll('input[name="lang"]').forEach((i) => i.addEventListener('change', () => { lang = i.value; save('vd.lang', lang); render(lang, theme); }));
+document.querySelectorAll('input[name="theme"]').forEach((i) => i.addEventListener('change', () => { theme = i.value; save('vd.theme', theme); render(lang, theme); }));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', fixNameColors);
+render(lang, theme);
+</script>
+</body>
+</html>
