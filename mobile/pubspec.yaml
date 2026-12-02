@@ -13,6 +13,9 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: 1.12.0
+  meta: 1.19.0
+  unorm_dart: 0.3.4
+  uuid: 4.6.0
 
 dev_dependencies:
   flutter_test:
@@ -23,3 +26,6 @@ flutter:
   uses-material-design: true
   # `flutter run` and `flutter test` use the dev flavor unless --flavor is given.
   default-flavor: dev
+  assets:
+    # Byte-identical copy of contracts/reference/currencies.json (a test checks it).
+    - assets/seed/currencies.json

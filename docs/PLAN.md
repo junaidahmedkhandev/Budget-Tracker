@@ -495,7 +495,8 @@ test-vector catalog test checks the `schema.json` rules itself.
 | table_calendar | 3.3.0 | Apache-2.0 | Month calendar |
 | intl (+ SDK flutter_localizations, gen-l10n) | 0.20.3 | BSD-3-Clause | Localization and number formatting |
 | uuid | 4.6.0 | MIT | UUIDv7 and UUIDv5 |
-| decimal | 3.2.7 | Apache-2.0 | Exact exchange rates |
+| decimal | — | — | **Not used** (Phase 1): exact rates and rounding use the SDK's `BigInt`, as C# uses `BigInteger`, so no package is needed |
+| meta | 1.19.0 (the version Flutter pins) | BSD-3-Clause | `@immutable` on the pure-Dart value types in `core/` without importing Flutter (Phase 1) |
 | clock | 1.1.3 | Apache-2.0 | Injected clock |
 | unorm_dart | 0.3.4 | MIT | Unicode NFKC for text normalization (§6.12); Dart's core library has no normalization |
 | collection | 1.19.1 | BSD-3-Clause | Utilities |
@@ -662,9 +663,10 @@ An aggregate is versioned and synced as one unit (SPEC §9). Its children travel
   - Integer multiplication is allowed.
   - There is no general division. Allocation replaces it.
 - **Rounding.** `roundHalfAwayFromZero` is applied once, at the end of a calculation. C# always passes
-  `MidpointRounding.AwayFromZero`; Dart implements the same rule on `Decimal`.
+  `MidpointRounding.AwayFromZero`; both stacks round exact ratios with the same integer rule
+  (C# `BigInteger`, Dart `BigInt`).
 - **Conversion.** `minor_to = round(minor_from × rate × 10^(exp_to − exp_from))`. Rates are exact
-  decimals (C# `decimal`, Dart `Decimal`) and travel as strings with at most 10 decimal places.
+  decimals (stored scaled as C# `BigInteger` and Dart `BigInt`) and travel as strings with at most 10 decimal places.
   In v1 the rate is always `"1"`.
 - **Allocation (largest remainder).**
   1. Each part `i` gets `floor(total × wᵢ / Σw)`.

@@ -71,7 +71,10 @@ current.
   `bash tool/test/check_scripts_test.sh`
 - Format: `dotnet format` · `dart format .`
 - Shared test vectors: C# runs them inside `Kitaab.UnitTests` (`TestVectors/`, one runner per suite;
-  the catalog test checks `contracts/test-vectors/catalog.json`). Dart: TBD in Part B
+  the catalog test checks `contracts/test-vectors/catalog.json`). Dart (in `mobile/`): `flutter test
+  test/test_vectors` (one registry, `runners.dart`; its catalog test checks the same file and that the
+  bundled `assets/seed/currencies.json` is byte-identical). Dart coverage: `flutter test --coverage`
+  (writes `coverage/lcov.info`; the gate is wired in `mobile.yml` in step 14)
 
 ## Phases
 Build in **vertical slices**: each phase delivers the backend, sync, and

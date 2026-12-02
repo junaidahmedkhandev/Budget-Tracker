@@ -7,7 +7,7 @@
   brought level with `main`. Part B (Flutter) continues on the same branch; **open a new PR at push
   point 2** (owner, 2026-12-02). Phase 0 is approved and on `main`.
 - **Next action**: continue with the first step below that isn't marked done. Commit after each step.
-  Right now: step 10. Flutter 3.50.1 is installed at `E:\FLutterSDK\flutter` (see the Flutter stop
+  Right now: step 11. Flutter 3.50.1 is installed at `E:\FLutterSDK\flutter` (see the Flutter stop
   row). The owner restarts VS Code and then says "continue".
 
 ### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
@@ -28,7 +28,8 @@ owner installs tools.
 | — | **STOP: Flutter.** Give the owner the full Part B install list, including the C/C++ compiler the encrypted-database tests on this PC need | — | list given (2026-12-02): Flutter 3.50.1 stable (Dart 3.14.0, zip SHA-256 `33c1e3d4…e140eb`) in `E:\FLutterSDK\flutter` (no spaces; the owner's existing SDK folder, upgraded in place), the VS Code Flutter and Dart extensions, `git config --global core.longpaths true`. **No C/C++ compiler needed**: `sqlite3` 3.9.2 with `source: sqlite3mc` downloads prebuilt, SHA-256-checked SQLite3MultipleCiphers binaries, Windows x64 included. Visual Studio Build Tools ("Desktop development with C++") only if the spike falls back to compiling from source (ADR-0002 fallback 1). **Checked 2026-12-02 (`flutter doctor -v`)**: the Flutter on PATH is **3.32.4 (Dart 3.8.1) at `E:\FLutterSDK\flutter`**, not 3.50.1. 3.32 predates the `material_ui` split (3.47) and the Dart 3.14 the pins need. **Done (owner's choice, 2026-12-02): that SDK was upgraded in place, with no separate install.** It had no local changes. Its 53 "ahead" commits were all upstream 3.32 release-branch commits (HEAD = tag `3.32.4`, `6fba244`), so nothing was lost. Then `git fetch origin stable --tags` and `git reset --hard 3.50.1` (pinned to the tag, `ae9b586`, matching Google's release list), and `flutter --version` reports **Flutter 3.50.1, Dart 3.14.0**. Flutter and Dart analytics are off (`reporting=0`). `git config --global core.longpaths true` is set. `flutter doctor -v` is clean except Android toolchain and Android Studio (next stop point) and the Visual Studio C++ workload (not needed, see above). VS Code Flutter extension 3.148.0 found |
 | — | **New requirement: device reach** (owner, 2026-12-02): install on as many Android phones as possible, designed for 1–2 GB RAM | — | done: ADR-0026; SPEC §2.2, §11, §15, §18 D15; PLAN §2, §3.4 (device reach, memory budget), §17.1, R6, R19, R20, §19 Phases 1, 4 and 7, §20, §21.2; ADR-0014 and ADR-0017 amended. Checked first: Flutter 3.50.1, `sqlite3` 3.9.2 (sqlite3mc) and `sentry_flutter` 10.7.0 (Sentry NDK 0.17.6) all ship armeabi-v7a, arm64-v8a and x86_64, so nothing blocks it |
 | 9 | Flutter app project in `mobile/` (ADR-0026 Android settings, the ABI and manifest check scripts) | Flutter | done: `flutter create` worked with the path's space. Package `kitaab`, namespace and Kotlin package `kitaab.app`, flavors dev/staging/prod (`com.example.kitaab` + `.dev`/`.staging`, `default-flavor: dev`), minSdk 24 / target and compile 36 set explicitly, 11 hardware features `required="false"`, very_good_analysis, exact pins, Dependabot for pub (code-generation set grouped). `tool/check_apk_abis.sh` (APK and AAB) and `tool/check_manifest_reach.sh` (aapt2 badging: minSdk, the `INTERNET` permission, required features, allowlist `tool/allowed-required-features.txt`), with `tool/test/check_scripts_test.sh`: 27 pass. `INTERNET` added to the main manifest after the owner's review. Analyze clean, 1 widget test passes. No APK built yet (no Android SDK here until stop point 2), so the scripts run on real APKs first in CI (step 14) |
-| 10–14 | Flutter: primitives, skeleton (plus the memory scenario test and `tool/memory_check.ps1`), encrypted-DB host tests, design system A, `mobile.yml` (with the ABI, required-feature and minSdk checks). **Push point 2** | Flutter | |
+| 10 | Dart primitives against the shared vectors | Flutter | done: `lib/core/` money (Money, CurrencyTable, ExchangeRate, conversion, allocation, rounding, formatting), time (LocalDate, LocalTime, `localDateTimeAt`, Periods), ids (UUIDv5, deterministic IDs), text (norm-v1), errors (DomainRuleException with the shared codes). All 10 Dart suites pass (267 cases); the catalog test also checks the schema rules, that the runner registry matches the catalog, and that `assets/seed/currencies.json` is byte-identical to the contract. Mutation checks: breaking the minus sign or the U+0130 rule fails the vectors. 295 tests; `lib/core` line coverage 100% (352/352). `flutter analyze` clean |
+| 11–14 | Flutter: skeleton (plus the memory scenario test and `tool/memory_check.ps1`), encrypted-DB host tests, design system A, `mobile.yml` (with the ABI, required-feature and minSdk checks). **Push point 2** | Flutter | |
 | — | **STOP: Android Studio** and the phone, plus two emulators for the memory test: API 24 x86_64 with 1 GB RAM and API 36 x86_64 with 2 GB RAM (ADR-0026) | — | |
 | 15–18 | Run on the phone and both emulators, encrypted-DB spike (open time, APK size), Urdu font benchmark, the first memory measurement against PLAN §3.4, wrap-up. **Push point 3**, report | Android Studio, phone | |
 
@@ -69,6 +70,17 @@ owner installs tools.
   then armeabi-v7a stays unverified (ADR-0026).
 
 **Watch items for Part B:**
+- **NFKC Unicode versions differ.** `unorm_dart` 0.3.4 has Unicode 18 data; the API's ICU (Ubuntu
+  noble) is older. Characters that exist in both versions normalize the same (Unicode's stability
+  policy), so all 41 norm-v1 vectors agree. A character added after the server's Unicode version could
+  normalize differently on the two stacks, giving a tag or keyword a different deterministic ID. It's
+  rare for tags, keywords and payees, and nothing in the plan detects it yet. **To propose in the
+  Phase 3 plan:** the server re-derives tag and keyword IDs and reports a mismatch as a sync issue, or
+  both stacks pin the same Unicode version.
+- **Dart 3.14 constructor syntax.** `very_good_analysis` 11.1.0 enables
+  `unnecessary_type_name_in_constructor`, so constructors are written `const new(...)`,
+  `factory of(...)`; `dart fix --apply` converts them.
+- **`decimal` isn't used** (PLAN §4.3 updated): `BigInt` does exact rates and rounding, like C#.
 - **The Android Gradle config hasn't been compiled yet.** There's no Android SDK on this PC until stop
   point 2, so `mobile/android/app/build.gradle.kts` (flavors, `resValue`, explicit SDK levels) is first
   built by CI in step 14. Watch `resValue` in `productFlavors` under AGP 9.3.1: it works today only
@@ -216,6 +228,9 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and the migration bundle | 1 |
 | material_ui | 1.12.0 | BSD-3-Clause | Material widgets (separate package since Flutter 3.47) | 1 |
 | very_good_analysis (dev) | 11.1.0 | MIT | Strict lints | 1 |
+| uuid | 4.6.0 | MIT (dependencies: crypto 3.0.8, fixnum 1.1.1, both BSD-3-Clause) | UUIDv5 now (it hashes `utf8.encode(name)`, checked in its source); UUIDv7 from Phase 3 | 1 |
+| unorm_dart | 0.3.4 | MIT | NFKC for norm-v1 (Unicode 18 data) | 1 |
+| meta | 1.19.0 | BSD-3-Clause | `@immutable` for pure-Dart value types; the version Flutter pins | 1 |
 | Images: `postgres:18.7`, `chrislusf/seaweedfs:4.56`, `axllent/mailpit:v1.34.1`, `dotnet/sdk:10.0.404-noble`, `dotnet/aspnet:10.0.15-noble-chiseled-extra` | by digest | PostgreSQL, Apache-2.0, MIT, MIT, MIT | Local services, tests and the API image (Testcontainers also pulls its `testcontainers/ryuk` cleanup image, MIT) | 1 |
 | CI: actions/checkout 7.0.1, actions/setup-dotnet 6.1.0 | by SHA | MIT | Workflows | 1 |
 | CI tools: gitleaks 8.30.1, Trivy 0.77.0, oasdiff 1.41.0 | by SHA-256 | MIT, Apache-2.0, Apache-2.0 | Secret scan, image scan, OpenAPI breaking changes. Not updated by Dependabot | 1 |
@@ -321,6 +336,7 @@ checked. Verified during the review (2026-12-02):
     `sentry_flutter` 10.7.0 (Sentry NDK 0.17.6 AAR: armeabi-v7a, arm64-v8a, x86, x86_64) support all three
     ABIs. Wrote ADR-0026; updated SPEC, PLAN, ADR-0014 and ADR-0017.
   - Step 9: created the Flutter project in `mobile/` with the device-reach settings and check scripts.
+  - Step 10: Dart money, time, ID and text primitives; every Dart vector suite passes.
   - Owner review of step 9: approved the placeholder name and the lint setting. Fixed a bug the owner
     found: the main manifest had no `INTERNET` permission, so release builds would have had no network.
     Added it, and `check_manifest_reach.sh` now fails without it (27 script tests pass).
