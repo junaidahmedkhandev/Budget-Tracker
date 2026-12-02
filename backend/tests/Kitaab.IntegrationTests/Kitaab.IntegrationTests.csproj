@@ -20,4 +20,10 @@
     <Using Include="Shouldly" />
     <Using Include="Xunit" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Tests run one at a time: in-memory API hosts are found through a process-wide listener, so
+         hosts started in parallel can pick up each other's builder. -->
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

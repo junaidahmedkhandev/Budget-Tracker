@@ -1,7 +1,8 @@
 using System.Reflection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace Kitaab.Api.Hosting;
+namespace Kitaab.Infrastructure.Hosting;
 
 /// <summary>Settings are validated when the host starts, so a missing value stops the process (PLAN §3.3).</summary>
 public static class StartupValidation

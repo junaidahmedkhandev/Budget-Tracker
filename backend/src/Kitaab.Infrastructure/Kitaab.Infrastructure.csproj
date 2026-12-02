@@ -5,6 +5,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" />
+    <PackageReference Include="EFCore.NamingConventions" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Npgsql.OpenTelemetry" />
     <PackageReference Include="Sentry" />
     <PackageReference Include="Serilog" />
   </ItemGroup>
@@ -12,5 +18,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Kitaab.Application\Kitaab.Application.csproj" />
     <ProjectReference Include="..\Kitaab.Domain\Kitaab.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kitaab.IntegrationTests" />
   </ItemGroup>
 </Project>

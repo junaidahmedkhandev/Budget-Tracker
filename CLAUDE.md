@@ -50,10 +50,17 @@ Replace these placeholders with the real commands in Phase 1, and keep them
 current.
 - Local services (PostgreSQL, SeaweedFS as the local S3 store, Mailpit):
   `docker compose -f infra/docker-compose.yml up -d`
-- Backend: build / test / run / add migration / apply migration: TBD
+- Backend (run in `backend/`; `dotnet tool restore` once):
+  - build: `dotnet build` (warnings are errors; also regenerates `contracts/openapi.json`)
+  - test: `dotnet test`, or one project with `dotnet test --project tests/Kitaab.UnitTests`
+  - coverage gate: `dotnet test --project tests/Kitaab.UnitTests --coverlet --coverlet-include "[Kitaab.Domain]*" --coverlet-include "[Kitaab.Application]*" --coverlet-threshold 90`
+  - run: `dotnet run --project src/Kitaab.Api` (needs `Database` and `ObjectStorage` settings in user secrets)
+  - add migration: `dotnet ef migrations add <Name> --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --output-dir Persistence/Migrations`
+  - apply migrations: `dotnet ef database update --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --connection "<conn>"`, or the bundle: `dotnet ef migrations bundle …` then `./efbundle --connection "<conn>"`
 - Mobile: get packages / code generation / analyze / test / run each flavor: TBD
 - Format: `dotnet format` · `dart format .`
-- Shared test vectors: how each stack runs them: TBD
+- Shared test vectors: C# runs them inside `Kitaab.UnitTests` (`TestVectors/`, one runner per suite;
+  the catalog test checks `contracts/test-vectors/catalog.json`). Dart: TBD in Part B
 
 ## Phases
 Build in **vertical slices**: each phase delivers the backend, sync, and

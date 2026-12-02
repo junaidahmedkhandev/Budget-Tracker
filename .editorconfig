@@ -18,6 +18,10 @@ end_of_line = crlf
 indent_size = 4
 max_line_length = 120
 
+# EF Core migrations are generated: dotnet format and the analyzers skip them (ADR-0008).
+[**/Persistence/Migrations/*.cs]
+generated_code = true
+
 [*.cs]
 # Layout and namespaces
 csharp_style_namespace_declarations = file_scoped:warning

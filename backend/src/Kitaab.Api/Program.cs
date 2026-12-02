@@ -1,8 +1,10 @@
 using System.Text.Json.Serialization;
+using Kitaab.Api.Endpoints.Admin;
 using Kitaab.Api.Hosting;
 using Kitaab.Api.Problems;
 using Kitaab.Domain.SharedKernel.Text;
 using Kitaab.Infrastructure;
+using Kitaab.Infrastructure.Hosting;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Scalar.AspNetCore;
@@ -46,7 +48,12 @@ builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy =>
 builder.Services.ConfigureHttpJsonOptions(json =>
     json.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
 builder.Services.AddHealthChecks();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(openApi => openApi.AddDocumentTransformer((document, _, _) =>
+{
+    document.Info.Title = "Kitaab API";
+    document.Info.Version = "v1";
+    return Task.CompletedTask;
+}));
 builder.Services.AddApplicationHandlers();
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -89,6 +96,13 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions
     Predicate = _ => false,
     ResponseWriter = HealthResponse.WriteAsync,
 });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains(DependencyInjection.ReadyTag),
+    ResponseWriter = HealthResponse.WriteAsync,
+});
+
+app.MapRemoteConfigEndpoints();
 
 if (app.Environment.IsDevelopment())
 {

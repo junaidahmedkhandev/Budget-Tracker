@@ -23,15 +23,15 @@ public sealed class ScrubbingTests
                 "Sync for {Email} with {Password} paying {AmountMinor} note {Note} to {Payee} via {@Change} saying {Detail}",
                 Email,
                 "hunter2",
-                125000,
+                918273645,
                 "chai with Ali",
                 "Imtiaz",
-                new { Token = "refresh-123", Name = "Salary account", Entity = "transaction", Amounts = new { AmountMinor = 99 } },
+                new { Token = "refresh-123", Name = "Salary account", Entity = "transaction", Amounts = new { AmountMinor = 564738291 } },
                 $"user {Email} sent Bearer {Jwt}");
         }
 
         var json = sink.Json();
-        string[] secrets = [Email, "hunter2", "125000", "chai with Ali", "Imtiaz", "refresh-123", "Salary account", Jwt, "99"];
+        string[] secrets = [Email, "hunter2", "918273645", "chai with Ali", "Imtiaz", "refresh-123", "Salary account", Jwt, "564738291"];
         foreach (var secret in secrets)
         {
             json.ShouldNotContain(secret);
@@ -103,6 +103,7 @@ public sealed class ScrubbingTests
 
         public void Emit(LogEvent logEvent) => _events.Add(logEvent);
 
+        /// <summary>The events as compact JSON, without the timestamp (its digits could match a number by chance).</summary>
         public string Json()
         {
             using var writer = new StringWriter();
@@ -112,7 +113,14 @@ public sealed class ScrubbingTests
                 formatter.Format(logEvent, writer);
             }
 
-            return writer.ToString();
+            var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(line => System.Text.Json.Nodes.JsonNode.Parse(line)!.AsObject())
+                .Select(json =>
+                {
+                    json.Remove("@t");
+                    return json.ToJsonString();
+                });
+            return string.Join('\n', lines);
         }
     }
 }

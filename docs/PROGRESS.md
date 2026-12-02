@@ -17,7 +17,7 @@ owner installs tools.
 | 2 | Shared test vectors (money, time, IDs, text) with `schema.json` and a catalog | — | done |
 | 3 | .NET solution; domain primitives test-first against the vectors; vector runners and catalog test | .NET SDK | done: 250 tests, Domain line coverage 99.4% |
 | 4 | API skeleton (pipeline, errors, logging, health, options, NFKC self-test, OpenAPI) and architecture tests. `/v1/config` and `/health/ready` moved to step 5, because they need the store and the database | .NET SDK | done: 284 tests |
-| 5 | Database: `KitaabDbContext`, first migration, migration bundle | .NET SDK | |
+| 5 | Database: `KitaabDbContext`, first migration (all module schemas, `reference.currencies` with 155 rows, `admin.remote_config`), migration bundle; `/v1/config` with ETag; `/health/ready` (database and bucket) | .NET SDK | done: 322 tests; the bundle builds |
 | 6 | **STOP: Docker.** Give the owner the exact WSL and Docker Desktop commands for build 21996. Then docker-compose, `.env.example`, Dockerfile | Docker | |
 | 7 | Integration tests with Testcontainers | Docker | |
 | 8 | CI: `backend.yml`, `security.yml`. **Push point 1** (GitHub CLI if set up, otherwise the owner pushes) | GitHub CLI | |
@@ -170,6 +170,14 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | Sentry, Sentry.AspNetCore | 7.1.0 | MIT | Error reporting, off without a DSN; events scrubbed (ADR-0003) | 1 |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | In-memory API host for tests | 1 |
 | TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests | 1 |
+| Microsoft.EntityFrameworkCore, .Design | 10.0.15 | MIT | ORM and migrations (Design is build-time only) | 1 |
+| Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | PostgreSQL | EF Core provider | 1 |
+| Npgsql.OpenTelemetry | 10.0.4 | PostgreSQL | Database tracing | 1 |
+| EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names | 1 |
+| Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore | 10.0.15 | MIT | Database readiness check | 1 |
+| AWSSDK.S3 | 4.1.3.1 | Apache-2.0 | Object storage (bucket readiness now; attachments in Phase 4) | 1 |
+| dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and the migration bundle | 1 |
+| nuget-license (local tool) | 4.0.19 | Apache-2.0 | License gate in CI (step 8) | 1 |
 
 **Rejected in Phase 1:** JsonSchema.Net 9.7.1. Its nuspec license is the Open Source Maintenance Fee EULA
 (`OSMFEULA.txt`), which isn't permissive. The catalog test checks the schema rules itself instead.

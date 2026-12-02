@@ -1,4 +1,5 @@
 using Kitaab.Infrastructure.Observability;
+using Npgsql;
 using OpenTelemetry;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
@@ -54,7 +55,8 @@ public static class ObservabilitySetup
             .WithTracing(tracing => tracing
                 .AddAspNetCoreInstrumentation(aspNet =>
                     aspNet.Filter = context => !context.Request.Path.StartsWithSegments("/health", StringComparison.Ordinal))
-                .AddHttpClientInstrumentation())
+                .AddHttpClientInstrumentation()
+                .AddNpgsql())
             .WithMetrics(metrics => metrics
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation());

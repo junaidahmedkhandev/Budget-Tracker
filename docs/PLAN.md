@@ -492,7 +492,7 @@ GitHub Actions are pinned by commit SHA. Dependabot covers NuGet, pub, GitHub Ac
 ```
 /
 ├─ backend/
-│  ├─ Kitaab.slnx · global.json · Directory.Build.props · Directory.Packages.props · .config/dotnet-tools.json
+│  ├─ Kitaab.slnx · global.json · Directory.Build.props · Directory.Packages.props · dotnet-tools.json (the .NET 10 SDK's default location) · nuget.config
 │  ├─ Dockerfile
 │  ├─ src/
 │  │  ├─ Kitaab.Domain/          SharedKernel/ (Money, Currency, Ids, LocalDates, Result, Errors)
