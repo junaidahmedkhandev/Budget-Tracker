@@ -43,7 +43,7 @@ Contents: 2 Decisions · 3 Architecture · 4 Tech stack · 5 Folder structure ·
 | D12 | Hosting | **DigitalOcean Frankfurt (fra1)**: App Platform + Managed PostgreSQL 18 + Spaces. Only staging runs during development; production is created in Phase 7. Costs are shown before anything is created. | Fewest moving parts; S3-compatible as the spec requires; sync isn't latency-sensitive. | 0005 |
 | D13 | Email provider | **Postmark**, sent over SMTP with MailKit. Paid only once staging needs real email. Mailpit locally. | Good transactional delivery; SMTP keeps one adapter for local and cloud. | 0006 |
 | D14 | Certificate pinning | Confirmed: not in v1; revisit in Phase 7. | Outage risk outweighs the benefit for v1. | 0017 |
-| D15 | Minimum OS versions | **Android minSdk 24**, targetSdk and compileSdk **36**. iOS 15.0 when iOS ships (v1.1). | These are Flutter 3.50's own minimums; Play requires API 36 since 31 Aug 2026. | 0017 |
+| D15 | Minimum OS versions | **Android minSdk 24**, targetSdk and compileSdk **36**. iOS 15.0 when iOS ships (v1.1). minSdk 24 is kept on purpose to reach older phones; raising it needs the owner's approval. | These are Flutter 3.50's own minimums; Play requires API 36 since 31 Aug 2026. | 0017, 0026 |
 | D16 | Build and release | v1: **GitHub Actions only**. v1.1: Codemagic for iOS builds. | No iOS in v1, so no macOS minutes. | 0007 |
 | D17 | Generated code | **Commit** generated files. CI re-runs code generation and fails on any difference. Generated files are marked `linguist-generated`. | A fresh clone or session builds immediately, and drift is still caught. | 0008 |
 | D18 | Apple sign-in on Android | Confirmed: not offered. In v1.1 it is iOS only, and "add a password" covers moving devices. | — | 0017 |
@@ -62,6 +62,7 @@ Contents: 2 Decisions · 3 Architecture · 4 Tech stack · 5 Folder structure ·
 | 0013 | The privacy policy discloses that deleted data can remain in backups for up to 60 days. |
 | 0014 | Dependency and native-library policy: no QuestPDF or ImageSharp; Polly only through Microsoft packages; a pinned, compatible code-generation set; a CI check for 16 KB page alignment. |
 | 0015 | Urdu typeface is Noto Nastaliq Urdu. Phase 1 benchmarks it on the reference phone; if it's too slow, dense screens use Noto Naskh Arabic. |
+| 0026 | Device reach (owner, Phase 1): minSdk 24 kept; native code for armeabi-v7a, arm64-v8a and x86_64, checked in CI; no required hardware features; designed for 1–2 GB RAM phones with a memory budget (§3.4). |
 
 ### 2.3 Decided in the Phase 0 review (owner, 2026-12-02)
 
@@ -288,6 +289,78 @@ job, the outbox dispatcher** (owner, Phase 1 plan); Phase 1 doesn't wire it. The
   with its own database connection.
 - A lease row in the local database (`sync_lease`, 2-minute expiry) keeps a foreground sync and a
   background sync from running at the same time.
+
+**Device reach (ADR-0026).**
+- minSdk 24, targetSdk and compileSdk 36. Flutter's Gradle plugin limits native code to armeabi-v7a,
+  arm64-v8a and x86_64. 32-bit x86 isn't supported by Flutter.
+- `android/app/src/main/AndroidManifest.xml` declares these features with `android:required="false"`:
+  - `camera`, `camera.any`, `camera.autofocus`, `camera.flash`
+  - `fingerprint`, `biometrics.face`, `biometrics.iris`
+  - `telephony`, `wifi`, `touchscreen`, `screen.portrait`
+- Code checks for the hardware before offering a feature:
+  - no camera: "Take photo" is hidden, and gallery or file is offered
+  - no enrolled biometrics: PIN only
+  - no telephony: SMS auto-entry is hidden [v1.1]
+- CI checks on the built APK and AAB (`mobile.yml`):
+  - `mobile/tool/check_apk_abis.sh`: all three ABIs present, the same `.so` set in each, no other ABI,
+    and `libflutter.so` and `libapp.so` present
+  - `aapt2 dump badging`: no required feature, apart from `mobile/tool/allowed-required-features.txt`
+    (only `android.hardware.faketouch`, which Android implies for every app)
+  - the merged manifest's `minSdkVersion` is 24
+  - 16 KB alignment of the 64-bit libraries (ADR-0014)
+
+**Memory budget (1–2 GB RAM phones, ADR-0026).**
+
+On a 1 GB phone, Android leaves a foreground app a few hundred MB before it starts killing processes.
+So the budget is set well below that.
+
+| Measure (profile build, `adb shell dumpsys meminfo <app id>`) | Budget |
+|---|---|
+| Total PSS on Home after a cold start | ≤ 110 MB |
+| Peak total PSS during the memory scenario | ≤ 150 MB |
+| Peak Dart heap (used, from the VM service) during the scenario | ≤ 40 MB |
+| Process peak RSS (`ProcessInfo.maxRss`, checked inside the test) | ≤ 220 MB |
+| Image cache (`PaintingBinding.imageCache.maximumSizeBytes`) | 24 MB; **12 MB** on a low-RAM device (`isLowRamDevice`, or ≤ 2 GB total RAM) |
+| SQLite page cache per connection (`PRAGMA cache_size`) | 2 MB; `mmap_size = 0`; at most 2 connections (UI database isolate and the background-sync isolate) |
+
+These are starting targets. Phase 1 measures the skeleton. If its baseline already uses most of the
+budget, Claude stops and asks before changing the numbers or the design.
+
+Rules that keep the app inside the budget:
+- **Lists** are paged: 50 rows per query, `ListView.builder`. Nothing loads a whole table into Dart.
+- **Reports and totals** aggregate in SQL and return small result sets. A chart has at most 366 points.
+- **Images** are always decoded at display size (`cacheWidth` and `cacheHeight`, `ResizeImage`).
+  Receipt thumbnails (≤ 256 px) are made when the receipt is saved. Full-size images appear only in the
+  viewer and are evicted when it closes.
+- **Exports and backups stream** rows and files in chunks to disk. A whole export is never built in
+  memory.
+- **Memory pressure**: `didHaveMemoryPressure` (Android's `onTrimMemory`) clears the image cache and
+  drops cached report results.
+- **Isolates**: one long-lived extra isolate (the database), plus short `Isolate.run` jobs for CPU work.
+  Background sync runs in WorkManager's isolate with its own connection, under the sync lease (above).
+- **Fonts**: only the weights the type scale uses are bundled (§12.2).
+- **No `android:largeHeap`.** It hides problems on the phones we care about.
+- **Process death**: low-RAM phones kill background apps often. Every flow that leaves the app (camera,
+  file picker, share sheet, Google sign-in) survives it. The entry draft is saved, and image_picker's
+  lost-data recovery is used (Phase 4).
+
+**How it's tested**:
+- An integration test, `integration_test/memory_scenario_test.dart`:
+  - runs a scripted scenario with a fixed data set and checks peak RSS inside the app
+  - Phase 1: cold start, the five tabs, Urdu and RTL, dark mode, and the component gallery
+  - it grows each phase: 10,000 transactions with scrolling, search and an attachment (Phase 4); five
+    years of reports, CSV export and backup (Phase 6)
+- `mobile/tool/memory_check.ps1 -Device <serial>`:
+  - builds and installs the dev profile APK, then runs the scenario
+  - samples `dumpsys meminfo` every second
+  - writes the peaks to `build/memory/<device>-<date>.md`
+  - exits with a failure if a budget is exceeded
+- **Where**, first at Phase 1 stop point 2 (Android Studio), then at every phase review, with the results
+  in PROGRESS.md:
+  - AVD `kitaab_api24_1gb`: Android 7.0, x86_64, `hw.ramSize=1024`. The floor for both RAM and OS
+    version.
+  - AVD `kitaab_api36_2gb`: Android 16, x86_64, `hw.ramSize=2048`.
+  - The reference phone.
 
 **Errors.**
 - `FlutterError.onError` and `PlatformDispatcher.onError` go to the crash wrapper.
@@ -1968,6 +2041,10 @@ Because the app works offline, a short server outage doesn't stop anyone using i
 - **End to end** (from Phase 3): the Dart sync engine against the real API in docker compose, in CI.
 - **Performance** (profile builds on the reference phone): startup, entry open and save, 10,000-row
   scrolling, reports, search. Results go in PROGRESS.md each phase.
+- **Memory** (ADR-0026): the memory scenario and `mobile/tool/memory_check.ps1` (§3.4) on the 1 GB API 24
+  emulator, the 2 GB API 36 emulator and the reference phone, every phase. Results go in PROGRESS.md.
+- **Device reach** (ADR-0026): CI checks the APK and AAB for the three ABIs, required features and
+  minSdk (§3.4).
 
 ### 17.2 Shared test vectors (`contracts/test-vectors/`)
 
@@ -2018,7 +2095,7 @@ Errors are written `"expected": { "error": "<code>" }`. The codes are listed in
 | R3 | Play closed-test rules (12 testers × 14 days) or policy reviews delay launch | High | Medium | Recruit testers from Phase 5; store assets and declarations first in Phase 7; no SMS permissions in v1 |
 | R4 | Solo bandwidth and scope creep | High | High | v1 scope fixed by this plan; vertical slices; each phase ends with a review and a stop |
 | R5 | Nastaliq too slow or cramped on low-end phones | Medium | Medium | Phase 1 benchmark; Naskh for dense screens (ADR-0015) |
-| R6 | Low-end phone performance (2–4 GB RAM) | Medium | High | §15 budgets measured every phase on the reference phone; deferred startup; paged lists |
+| R6 | Low-end phone performance and memory (designed for 1–2 GB RAM, ADR-0026) | Medium | High | §15 budgets measured every phase on the reference phone; the memory budget (§3.4) measured every phase on a 1 GB API 24 emulator too; deferred startup; paged lists; SQL aggregation; process-death-safe flows |
 | R7 | Pakistan passes a data-localization law | Low–Medium | High | Portable stack (container, plain PostgreSQL, S3 API); lawyer review before launch |
 | R8 | Another dependency changes license or goes unmaintained (MinIO, Phosphor and FluentAssertions already have) | Medium | Medium | License gate in CI, pins, ADR-0014, prefer few dependencies |
 | R9 | Code-generation version conflicts block upgrades | Medium | Low | One compatible set, upgraded together (ADR-0014) |
@@ -2031,6 +2108,8 @@ Errors are written `"expected": { "error": "<code>" }`. The codes are listed in
 | R16 | The dev machine stays on a 2021 pre-release Windows build (21996), and the repo stays at `E:\C Work\GitHub\Budget-Tracker` (a path with a space; about 18 GB free on E:), by the owner's choice | Medium | Medium | Install and check tools at the start of Phase 1. **If Docker Desktop/WSL 2 won't install on this build, or the space in the path breaks a build tool (Gradle, CMake/NDK, a Flutter or .NET tool), Claude stops and reports it, and the owner decides then.** Always quote paths in scripts and CI. Keep SDKs and caches on C: (defaults), except the Flutter SDK, which is at `E:\FLutterSDK\flutter` (owner, 2026-12-02) |
 | R17 | The final app ID isn't known when Phase 1 starts | Medium | Low | Placeholder ID until it's decided, which must happen before any OAuth client or Play upload (Phase 2) |
 | R18 | Someone who can unlock the phone (screen lock, or an enrolled fingerprint or face) resets the app PIN (ADR-0024) | Medium (shared family phones) | Medium | The user decides when turning on app lock: asked once, with the warning shown, default Allow, changeable in Settings > App lock. Offered only with a secure screen lock. A reset is noticeable because the old PIN stops working. With reset off, recovery is sign-in, a backup restore, or erasing (§15.4). **Limit:** if the phone's Google account is shared, or someone can read the account's email, "sign in again" lets that person in too. App lock protects against casual access, not against someone who controls the phone and its Google account; the help page says so |
+| R19 | A Flutter release or a dependency drops armeabi-v7a or x86_64, ships native code for only some ABIs, or raises minSdk above 24 (ADR-0026) | Low–Medium | High | The CI ABI check and the manifest merge fail the build. The dependency review checks ABIs first (ADR-0014). Claude stops and asks the owner; no ABI or minSdk is dropped without an ADR |
+| R20 | Android 7.0 (API 24) lacks newer root certificates (ISRG Root X1 arrived in 7.1.1), so TLS to the API, Sentry or PostHog fails on the oldest phones | Medium | High | TLS to every endpoint checked on the API 24 emulator (Phase 4 for staging; Phase 2 for Sentry and PostHog). If one fails, its root is bundled for Dart's `SecurityContext` and the network security config |
 
 ## 19. Phases and acceptance criteria
 
@@ -2046,7 +2125,9 @@ Feature IDs refer to the spec.
    - builds with warnings as errors, `dotnet format` and `dart format` checks, a clean `flutter analyze`
    - all tests and coverage gates (.NET: ≥ 90% line coverage of Domain and Application only)
    - license gates, `dotnet list package --vulnerable`, OSV-Scanner, gitleaks
-   - the code-generation diff check (D17) and 16 KB alignment of the dev APK
+   - the code-generation diff check (D17) and 16 KB alignment of the dev APK's 64-bit libraries
+   - the device-reach checks (ADR-0026, §3.4): the dev APK and AAB contain armeabi-v7a, arm64-v8a and
+     x86_64 with the same native libraries and no other ABI; no hardware feature is required; minSdk is 24
 3. **Backend skeleton:**
    - the 4 projects and module folders, with the architecture tests from §3.3
    - ProblemDetails with `code` and `correlationId`
@@ -2083,6 +2164,10 @@ Feature IDs refer to the spec.
    - a test that re-checks the contrast pairs
 9. Money, time, ID and normalization primitives pass the Phase 1 vector suites in both stacks (§17.2).
 10. CLAUDE.md Commands are filled in. PROGRESS.md lists every dependency with version, license and reason.
+11. **Memory and old phones** (ADR-0026):
+    - the memory scenario and `mobile/tool/memory_check.ps1` exist (§3.4)
+    - the app runs on the 1 GB API 24 emulator, the 2 GB API 36 emulator and the reference phone
+    - the measured numbers are recorded in PROGRESS.md against the §3.4 budget
 
 ### Phase 2: Identity and onboarding (F1, F2 without Apple, F3 local part, F4, F36 entitlements, F37 deletion, consent, analytics)
 
@@ -2185,7 +2270,7 @@ Feature IDs refer to the spec.
 6. 60 fps scrolling through 10,000 transactions on the reference phone.
 7. **Staging is deployed after you approve the cost** (§16.6): API, database, Spaces with versioning,
    registry, the deploy pipeline with pre-deploy migrations, and smoke tests. The staging flavor syncs
-   on your phone.
+   on your phone, and on the 1 GB API 24 emulator over TLS (R20).
 8. `reports/counting` passes (Dart).
 9. You confirm you're using it daily.
 
@@ -2235,7 +2320,8 @@ Feature IDs refer to the spec.
 3. A security review against ASVS L2 and MASVS (L1 + L2 storage and authentication). Every finding is
    fixed, or accepted with an ADR.
 4. The §15 performance targets are met on the reference phone: cold start ≤ 4 s, entry ≤ 300 ms,
-   save ≤ 100 ms, 60 fps with 10,000 rows, reports ≤ 500 ms, download ≤ 30 MB.
+   save ≤ 100 ms, 60 fps with 10,000 rows, reports ≤ 500 ms, download ≤ 30 MB. The full memory scenario
+   stays within the §3.4 budget on the 1 GB API 24 emulator and the reference phone (ADR-0026).
 5. **Accessibility** (TalkBack labels, 200% text, contrast, 48 dp targets) and **RTL** QA pass, and a
    native speaker has reviewed the Urdu.
 6. **Operations:**
@@ -2276,6 +2362,7 @@ CLAUDE.md's default order, with team books first:
 |---|---|---|
 | Before Phase 1 | Install the tools from the Phase 0 list (on the current Windows build; the repo stays at `E:\C Work\GitHub\Budget-Tracker`) · send the reference phone model. The GitHub repo exists, and you push with GitHub Desktop. The app ID uses a placeholder until Phase 2 | $0 |
 | During Phase 1 | Sentry account in the EU region (free Developer plan). Optional until staging | $0 |
+| Phase 1, stop point 2 | Android Studio with SDK 36 and two emulators for the memory test (ADR-0026): Android 7.0 (API 24) x86_64 with 1 GB RAM, and Android 16 (API 36) x86_64 with 2 GB RAM. Claude gives the exact steps then. Plus the reference phone with USB debugging | $0 |
 | Before Phase 2 | Buy the domain and put DNS on Cloudflare · Google Cloud project with OAuth clients (web, plus Android dev/staging with debug SHA-1) · PostHog Cloud EU project (free) | Domain about $10–40/yr |
 | Phase 3 | Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
 | Phase 4 | DigitalOcean account with a billing alert · approve the staging cost · Postmark account when real email is needed | §16.6 |
@@ -2304,6 +2391,9 @@ New questions start in each phase's plan.
   - every build tool works with the repo path `E:\C Work\GitHub\Budget-Tracker`: dotnet, Flutter,
     Gradle, CMake/NDK, build_runner, docker compose (R16; if not, stop and ask the owner)
   - SQLite3MultipleCiphers: FTS5, 16 KB alignment, license, open time
+  - device reach (ADR-0026): the three ABIs in the real APK and AAB, the `aapt2` feature list, minSdk 24;
+    the app starts and runs on the 1 GB API 24 emulator; the first memory measurement against §3.4.
+    armeabi-v7a runs on no emulator, so it stays unverified until a 32-bit phone is tested
   - `material_ui` bridging for fl_chart, table_calendar, go_router and sentry_flutter
   - oasdiff support for OpenAPI 3.1 (otherwise emit 3.0)
   - Drift's `make-migrations` command

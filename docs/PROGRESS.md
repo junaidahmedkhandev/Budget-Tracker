@@ -26,9 +26,10 @@ owner installs tools.
 | 7 | Integration tests with Testcontainers | Docker (CI only for now) | written; **not run yet** (no Docker here). 16 tests: migrations on an empty database, revert and re-apply, the currency rows and their check constraint, the EF remote-config store, readiness and `/v1/config` against real services, SeaweedFS presigned PUT/GET (ADR-0018), and the API image's NFKC self-test. Locally they skip; with `CI=true` they fail without Docker (checked). Images come from `infra/docker-compose.yml`; a test checks every image is pinned by digest. 342 tests: 326 pass, 16 skipped here |
 | 8 | CI: `backend.yml`, `security.yml`. **Push point 1** (GitHub CLI if set up, otherwise the owner pushes) | GitHub CLI | workflows written. `backend.yml`: build, format, the `openapi.json` check, unit tests with the coverage gate, architecture tests, image build, integration tests (Testcontainers, incl. the image), Trivy, `docker compose --profile api up` with readiness and `/v1/config`, the bundle re-run and the currency count, and oasdiff. `security.yml`: gitleaks over the full history, vulnerable packages, the license allowlist (`backend/allowed-licenses.json`, checked locally: 155 packages pass), and a weekly run. GitHub CLI isn't installed, so **the owner pushes** (2026-12-02). **First CI run** (PR #1, 2026-12-02): security, oasdiff and every backend step up to Trivy passed, including all 16 Docker tests. Only `docker compose up` failed: the migrations image's bundle build had no `linux-x64` restore (NETSDK1047, reproduced and fixed locally). Workflows now run on pull requests and on pushes to `main` only, so a commit isn't checked twice. **Done**: with the fix, CI was green and the owner merged PR #1 into `main` (2026-12-02) |
 | — | **STOP: Flutter.** Give the owner the full Part B install list, including the C/C++ compiler the encrypted-database tests on this PC need | — | list given (2026-12-02): Flutter 3.50.1 stable (Dart 3.14.0, zip SHA-256 `33c1e3d4…e140eb`) in `E:\FLutterSDK\flutter` (no spaces; the owner's existing SDK folder, upgraded in place), the VS Code Flutter and Dart extensions, `git config --global core.longpaths true`. **No C/C++ compiler needed**: `sqlite3` 3.9.2 with `source: sqlite3mc` downloads prebuilt, SHA-256-checked SQLite3MultipleCiphers binaries, Windows x64 included. Visual Studio Build Tools ("Desktop development with C++") only if the spike falls back to compiling from source (ADR-0002 fallback 1). **Checked 2026-12-02 (`flutter doctor -v`)**: the Flutter on PATH is **3.32.4 (Dart 3.8.1) at `E:\FLutterSDK\flutter`**, not 3.50.1. 3.32 predates the `material_ui` split (3.47) and the Dart 3.14 the pins need. **Done (owner's choice, 2026-12-02): that SDK was upgraded in place, with no separate install.** It had no local changes. Its 53 "ahead" commits were all upstream 3.32 release-branch commits (HEAD = tag `3.32.4`, `6fba244`), so nothing was lost. Then `git fetch origin stable --tags` and `git reset --hard 3.50.1` (pinned to the tag, `ae9b586`, matching Google's release list), and `flutter --version` reports **Flutter 3.50.1, Dart 3.14.0**. Flutter and Dart analytics are off (`reporting=0`). `git config --global core.longpaths true` is set. `flutter doctor -v` is clean except Android toolchain and Android Studio (next stop point) and the Visual Studio C++ workload (not needed, see above). VS Code Flutter extension 3.148.0 found |
-| 9–14 | Flutter: app project, primitives, skeleton, encrypted-DB host tests, design system A, `mobile.yml`. **Push point 2** | Flutter | |
-| — | **STOP: Android Studio** and the phone | — | |
-| 15–18 | Run on the phone, encrypted-DB spike (open time, APK size), Urdu font benchmark, wrap-up. **Push point 3**, report | Android Studio, phone | |
+| — | **New requirement: device reach** (owner, 2026-12-02): install on as many Android phones as possible, designed for 1–2 GB RAM | — | done: ADR-0026; SPEC §2.2, §11, §15, §18 D15; PLAN §2, §3.4 (device reach, memory budget), §17.1, R6, R19, R20, §19 Phases 1, 4 and 7, §20, §21.2; ADR-0014 and ADR-0017 amended. Checked first: Flutter 3.50.1, `sqlite3` 3.9.2 (sqlite3mc) and `sentry_flutter` 10.7.0 (Sentry NDK 0.17.6) all ship armeabi-v7a, arm64-v8a and x86_64, so nothing blocks it |
+| 9–14 | Flutter: app project (with the ADR-0026 Android settings and `tool/check_apk_abis.sh`), primitives, skeleton (plus the memory scenario test and `tool/memory_check.ps1`), encrypted-DB host tests, design system A, `mobile.yml` (with the ABI, required-feature and minSdk checks). **Push point 2** | Flutter | |
+| — | **STOP: Android Studio** and the phone, plus two emulators for the memory test: API 24 x86_64 with 1 GB RAM and API 36 x86_64 with 2 GB RAM (ADR-0026) | — | |
+| 15–18 | Run on the phone and both emulators, encrypted-DB spike (open time, APK size), Urdu font benchmark, the first memory measurement against PLAN §3.4, wrap-up. **Push point 3**, report | Android Studio, phone | |
 
 **Decisions in the approved plan** (recorded in PLAN):
 - Placeholder app IDs `com.example.kitaab` (`.dev`, `.staging`); Kotlin/Gradle namespace `kitaab.app`
@@ -124,6 +125,7 @@ proposals, including D1–D19 and the six Section 4 proposals.
 | 0023 | Naming budget and report periods | Accepted (review) |
 | 0024 | Reset a forgotten app PIN with the phone's screen lock (asked once, default on) | Accepted (review; consent step added at approval) |
 | 0025 | Visual direction: A, Sukoon | Accepted (approval) |
+| 0026 | Install on as many Android phones as possible (minSdk 24, three ABIs, no required hardware, 1–2 GB RAM) | Accepted (owner, Phase 1); amends 0014 and 0017 |
 
 ### SPEC.md changes made in Phase 0 (owner-approved)
 
@@ -150,6 +152,12 @@ proposals, including D1–D19 and the six Section 4 proposals.
 | §2.7 (approval) | Direction A, Sukoon, chosen | 0025 |
 | F4 (approval) | Forgotten PIN: one-time, default-on reset with the phone's screen lock, and what happens without it | 0024 |
 | §14 Retention (approval) | Security audit events: 12 months, pseudonymized on account purge | 0020 |
+
+### SPEC.md changes made in Phase 1 (owner-requested)
+
+| Section | Change | ADR |
+|---|---|---|
+| Status line, §2.2, §11 Android, §15 Memory and Size, §18 D15 | Device reach: 1–4 GB typical, designed for 1–2 GB; minSdk 24 kept; three ABIs checked in CI; no required hardware; memory budget; download size is per device; 16 KB check on 64-bit libraries | 0026 |
 
 ### CLAUDE.md changes (owner-approved in review; nothing else changed)
 
@@ -217,6 +225,8 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 ## Reference device
 
 - Model: **TBD** (the owner will send it). Low-end Android, 2–4 GB RAM. It's the §15 reference.
+- Emulators for the memory budget (ADR-0026), created at stop point 2: `kitaab_api24_1gb` (Android 7.0,
+  x86_64, 1 GB) and `kitaab_api36_2gb` (Android 16, x86_64, 2 GB).
 
 ## Development machine (checked 2026-12-02)
 
@@ -286,3 +296,7 @@ checked. Verified during the review (2026-12-02):
       choice, instead of a new install in `C:\dev\flutter`). Flutter and Dart analytics turned off;
       `core.longpaths` set. Docs updated to the new SDK location. Stopped so the owner can restart
       VS Code.
+  - **New requirement: device reach** (owner): checked that Flutter 3.50.1 (`DEFAULT_PLATFORMS`,
+    `minSdkVersion` 24), `sqlite3` 3.9.2 (prebuilt sqlite3mc for Android arm, arm64, x64) and
+    `sentry_flutter` 10.7.0 (Sentry NDK 0.17.6 AAR: armeabi-v7a, arm64-v8a, x86, x86_64) support all three
+    ABIs. Wrote ADR-0026; updated SPEC, PLAN, ADR-0014 and ADR-0017.

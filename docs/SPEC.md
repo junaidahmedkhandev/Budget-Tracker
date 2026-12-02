@@ -1,6 +1,6 @@
 # Kitaab (codename): Product & Technical Spec
 
-Status: Phase 0 approved; its changes are applied (ADRs 0001–0025) · Last updated: 2026-12-02
+Status: Phase 0 approved; its changes are applied (ADRs 0001–0025). Phase 1: device reach (ADR-0026) · Last updated: 2026-12-02
 
 ## 1. How to Use This Spec
 - This file is the source of truth for what we build. The owner approves every
@@ -33,8 +33,9 @@ bank login, and keeps core features free.
 - **Flatmates and friends** splitting shared costs [v1.1].
 - **Side-business owners** keeping a separate business book.
 
-Typical device: a low- or mid-range Android phone (2–4 GB RAM) on prepaid data
-with patchy connectivity. iPhone is a smaller share. iOS ships in v1.1, and v1
+Typical device: a low- or mid-range Android phone (1–4 GB RAM) on prepaid data
+with patchy connectivity. The app is designed for phones with 1–2 GB of RAM and
+installs on as many Android phones as possible (ADR-0026). iPhone is a smaller share. iOS ships in v1.1, and v1
 code stays cross-platform so iOS needs no rework (ADR-0001).
 
 ### 2.3 Principles
@@ -989,8 +990,15 @@ is used) Firebase project (`--dart-define-from-file`).
 
 **Android**
 - Target the API level Google Play currently requires; minSdk per §18 D15.
-- Every native library must support 16 KB page sizes. CI checks the alignment
-  of every native library (ADR-0014).
+- Reach as many phones as possible (ADR-0026):
+  - Keep minSdk 24. Raising it needs the owner's approval.
+  - Ship native code for armeabi-v7a, arm64-v8a and x86_64. CI checks that the
+    APK contains all three, with the same native libraries in each.
+  - Declare camera, biometrics, telephony, Wi-Fi and other hardware as not
+    required, so Play doesn't hide the app from phones without them. The app
+    checks for each one at runtime and offers an alternative.
+- Every 64-bit native library must support 16 KB page sizes. CI checks their
+  alignment (ADR-0014, ADR-0026).
 - Edge-to-edge and predictive back.
 - R8 with obfuscation and split debug info; publish as an App Bundle.
 
@@ -1117,8 +1125,13 @@ of RAM; its model is recorded in `docs/PROGRESS.md`)
 - Reports over 5 years of data in ≤ 500 ms.
 - Server sync at p95: a push of 100 changes ≤ 1 s; a pull page ≤ 500 ms.
 
+**Memory** (ADR-0026)
+- Designed for phones with 1–2 GB of RAM. The memory budget is in
+  `docs/PLAN.md` §3.4. It's tested on a 1 GB Android 7.0 emulator, a 2 GB
+  emulator on the current Android version, and the reference device.
+
 **Size and data**
-- Android download ≤ 30 MB.
+- Android download ≤ 30 MB (per device, from the App Bundle).
 - Initial sync of a typical year (about 4,000 transactions) ≤ 2 MB compressed.
 - Receipts upload over Wi-Fi only when the user chooses that.
 
@@ -1235,7 +1248,7 @@ below. The reasons are in `docs/PLAN.md` §2 and the linked ADRs.
 | D12 | Hosting | DigitalOcean Frankfurt: App Platform, Managed PostgreSQL 18, and Spaces. Only staging runs during development; production is created in Phase 7; costs are approved before anything is created (ADR-0005). |
 | D13 | Email provider | Postmark over SMTP; paid only once staging needs real email (ADR-0006). |
 | D14 | Certificate pinning | Not in v1 (outage risk); revisit during hardening (ADR-0017). |
-| D15 | Minimum OS versions | Android minSdk 24 and target/compile SDK 36; iOS 15.0 when iOS ships (ADR-0017). |
+| D15 | Minimum OS versions | Android minSdk 24 (kept to reach older phones) and target/compile SDK 36; iOS 15.0 when iOS ships (ADR-0017, ADR-0026). |
 | D16 | Build and release tooling | v1: GitHub Actions only. v1.1: Codemagic for iOS builds (ADR-0007). |
 | D17 | Generated code | Committed. CI regenerates it and fails on any difference (ADR-0008). |
 | D18 | Apple sign-in on Android | Not offered. Sign in with Apple is iOS-only, from v1.1 (ADR-0017). |
