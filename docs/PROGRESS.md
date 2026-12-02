@@ -18,7 +18,7 @@ owner installs tools.
 | 3 | .NET solution; domain primitives test-first against the vectors; vector runners and catalog test | .NET SDK | done: 250 tests, Domain line coverage 99.4% |
 | 4 | API skeleton (pipeline, errors, logging, health, options, NFKC self-test, OpenAPI) and architecture tests. `/v1/config` and `/health/ready` moved to step 5, because they need the store and the database | .NET SDK | done: 284 tests |
 | 5 | Database: `KitaabDbContext`, first migration (all module schemas, `reference.currencies` with 155 rows, `admin.remote_config`), migration bundle; `/v1/config` with ETag; `/health/ready` (database and bucket) | .NET SDK | done: 322 tests; the bundle builds |
-| 6 | **STOP: Docker.** Give the owner the exact WSL and Docker Desktop commands for build 21996. Then docker-compose, `.env.example`, Dockerfile | Docker | |
+| 6 | **STOP: Docker.** Give the owner the exact WSL and Docker Desktop commands for build 21996. Then docker-compose, `.env.example`, Dockerfile | Docker | **waiting for the owner** (2026-12-02): commands given: DISM features, WSL 3.0.5 MSI, Docker Desktop per-user with `--backend=wsl-2`. Next: check `wsl --version` and `docker version` |
 | 7 | Integration tests with Testcontainers | Docker | |
 | 8 | CI: `backend.yml`, `security.yml`. **Push point 1** (GitHub CLI if set up, otherwise the owner pushes) | GitHub CLI | |
 | — | **STOP: Flutter.** Give the owner the full Part B install list, including the C/C++ compiler the encrypted-database tests on this PC need | — | |
