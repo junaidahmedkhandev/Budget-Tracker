@@ -1,6 +1,6 @@
 # Kitaab (codename): Product & Technical Spec
 
-Status: Phase 0 changes applied (ADRs 0001–0017) · Last updated: 2026-12-02
+Status: Phase 0 changes applied (ADRs 0001–0018) · Last updated: 2026-12-02
 
 ## 1. How to Use This Spec
 - This file is the source of truth for what we build. The owner approves every
@@ -1118,7 +1118,8 @@ No continuous background work; periodic sync at most once an hour.
 
 ## 16. Environments, DevOps & Operations
 **Environments**
-Local (docker-compose: API, PostgreSQL, MinIO, Mailpit), staging, and
+Local (docker-compose: API, PostgreSQL, SeaweedFS as the S3-compatible store
+(ADR-0018; RustFS is the fallback), Mailpit), staging, and
 production. Each has its own bucket, keys, subdomain, and (when Firebase is
 used) Firebase project. During development only staging runs in the cloud. It
 is created when first needed (Phase 4), and production is created in Phase 7.

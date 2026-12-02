@@ -29,7 +29,8 @@ and supported 16 KB pages. Checked in Phase 0 (2026-12-02):
    - An unreadable database is never deleted silently.
 5. **The Phase 1 spike must show:**
    - FTS5 works: `PRAGMA compile_options` includes `ENABLE_FTS5`, and an FTS5 table can be created and
-     queried.
+     queried. The bundled SQLite is 3.43.0 or later, so a `contentless_delete=1` table works (PLAN §8):
+     a DELETE and a full-row UPDATE both change search results.
    - Every `.so` in the APK is 16 KB-aligned.
    - The open time on the reference phone is acceptable for the §15 startup budget.
    - The APK size increase.

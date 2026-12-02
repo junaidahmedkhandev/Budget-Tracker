@@ -1,6 +1,6 @@
 # 0018. Local S3-compatible store: SeaweedFS instead of MinIO
 
-Status: **Proposed, needs owner approval** · Would change: SPEC §16 (local environment)
+Status: Accepted (owner, 2026-12-02, Phase 0 review) · Changes: SPEC §16 (local environment), CLAUDE.md Commands
 
 ## Context
 SPEC §16 lists the local stack as API, PostgreSQL, **MinIO** and Mailpit. Checked on 2026-12-02:
@@ -21,7 +21,7 @@ Options:
 | Adobe S3Mock | Apache-2.0, 5.2.3 | Designed for tests; less like a real server |
 | Old MinIO image | — | Unmaintained, AGPL, could disappear |
 
-## Decision (proposed)
+## Decision
 - Use **SeaweedFS** in `infra/docker-compose.yml`, and as a generic Testcontainers container in the
   integration tests, pinned to an exact image tag in Phase 1.
 - Keep RustFS as the fallback if SeaweedFS's presigned-URL behavior differs from Spaces in a way that
@@ -29,6 +29,7 @@ Options:
 - `Testcontainers.Minio` isn't used.
 
 ## Consequences
-- If approved: SPEC §16 is updated to name SeaweedFS (or "an S3-compatible store") for local
-  development, and this ADR becomes Accepted.
-- If rejected: Phase 1 needs another choice before docker-compose can be written.
+- SPEC §16 names SeaweedFS for local development, and the Commands section of CLAUDE.md lists it as a
+  local service.
+- Phase 1 pins the image tag and checks that SigV4 presigned PUT and GET behave like Spaces (PLAN §21.2).
+  If they differ in a way that matters, Phase 1 switches to RustFS and records it here.

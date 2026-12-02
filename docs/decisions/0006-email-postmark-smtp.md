@@ -20,6 +20,6 @@ Postmark's free Developer plan allows 100 emails a month; Basic is $15/month for
 ## Consequences
 - Postmark-specific features (bounce webhooks, templates hosted at Postmark) aren't used in v1. Bounce
   rates are watched in Postmark's dashboard.
-- Registering with Apple's private email relay moves to v1.1.0 (ADR-0001).
+- Registering with Apple's private email relay moves to the v1.1 iOS sub-phase (ADR-0001).
 - To verify in Phase 2: the SMTP header that selects the message stream, and Postmark's retention of
   sent messages (for the privacy policy).

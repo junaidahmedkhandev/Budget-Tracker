@@ -1,6 +1,6 @@
 # 0016. Owner decisions from Phase 0 (D20 and the open questions)
 
-Status: Accepted (owner, 2026-12-02) · Changes: SPEC header, §3, §2.7, F25, F36, §14, §17, §18 D20, §19
+Status: Accepted (owner, 2026-12-02; amended in the Phase 0 review the same day) · Changes: SPEC header, §3, §2.7, F25, F36, §14, §17, §18 D20, §19
 
 ## Context
 SPEC D20 and the `[bracket]` placeholders were left for the owner. These answers were given on
@@ -10,8 +10,8 @@ SPEC D20 and the `[bracket]` placeholders were left for the owner. These answers
 
 | Topic | Decision |
 |---|---|
-| App name | Not decided. A codename is used until then: **Kitaab**, for documents (and, if approved, code identifiers; PLAN §2.3). Never user-facing |
-| Android application ID / iOS bundle ID | Chosen once the domain is chosen, and before any Google OAuth client or Play upload (before Phase 2). Same ID on both platforms, with `.dev` and `.staging` suffixes for the other flavors. A placeholder may be used in Phase 1 |
+| App name | Not decided. **Kitaab** is the permanent internal name, used in documents and code identifiers (ADR-0019). Never user-facing |
+| Android application ID / iOS bundle ID | Chosen once the domain is chosen. Same ID on both platforms, with `.dev` and `.staging` suffixes for the other flavors. Phase 1 uses a placeholder; the real ID is set before Phase 2, before any Google OAuth client or Play upload (confirmed in the Phase 0 review) |
 | Domain | Not bought yet. Bought before Phase 2, with DNS on Cloudflare |
 | Owner name | Left out of the spec for now |
 | Team | Solo developer |

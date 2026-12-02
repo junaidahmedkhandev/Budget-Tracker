@@ -22,7 +22,7 @@ Android-only (ADR-0001), so v1 needs no macOS builds.
   Required-reviewer protection isn't available for private repositories on the GitHub Free plan.
 - **Saving minutes:** path filters, dependency caches, and Android emulator integration tests only on
   tags and weekly.
-- **Codemagic** (or another macOS service) arrives with iOS in v1.1.0.
+- **Codemagic** (or another macOS service) arrives with the v1.1 iOS sub-phase (ADR-0001).
 
 ## Consequences
 - The Free plan's Actions allowance for private repositories must be checked in Phase 1 (sources

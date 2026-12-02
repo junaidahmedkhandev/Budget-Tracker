@@ -9,7 +9,8 @@ abstraction for its own sake), and you flag risks instead of hiding them.
 ## Project
 A production-ready, offline-first personal finance app built first for
 Pakistan: a Flutter app (Android + iOS) and an ASP.NET Core (.NET 10 LTS) API
-on PostgreSQL. It ships to the App Store and Play Store. It is not a demo.
+on PostgreSQL. It ships to the Play Store in v1 and the App Store in v1.1. It
+is not a demo.
 
 The owner is a [solo developer]. Optimize for one person running it: simple
 operations, managed services, few moving parts.
@@ -47,7 +48,8 @@ otherwise.
 ## Commands
 Replace these placeholders with the real commands in Phase 1, and keep them
 current.
-- Local services: `docker compose -f infra/docker-compose.yml up -d`
+- Local services (PostgreSQL, SeaweedFS as the local S3 store, Mailpit):
+  `docker compose -f infra/docker-compose.yml up -d`
 - Backend: build / test / run / add migration / apply migration: TBD
 - Mobile: get packages / code generation / analyze / test / run each flavor: TBD
 - Format: `dotnet format` · `dart format .`
@@ -99,7 +101,7 @@ choice must leave room for [v1.1] and [later] features.
      vectors.
 2. **Identity & onboarding**
    - Auth: email/password, verification, reset, refresh rotation, sessions,
-     Google and Apple sign-in (plus adding a password to any account),
+     Google sign-in (plus adding a password to any account),
      new-sign-in alert emails.
    - Onboarding (including the analytics consent step), guest mode, app lock,
      basic account deletion.
@@ -152,6 +154,10 @@ choice must leave room for [v1.1] and [later] features.
    9. split books + settle-up
    10. subscriptions
    11. cash-flow forecast
+
+   **iOS release** (App Store, Sign in with Apple, iOS build tooling) is its
+   own sub-phase. It starts once I have an iPhone, and I'll choose its position
+   then. Team books stay first.
 9. **Later**: [later] features, prioritized with me.
 
 ## How Each Phase Runs (Phase 1 onward)

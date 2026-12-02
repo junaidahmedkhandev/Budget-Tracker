@@ -2,25 +2,32 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state**: Phase 0 (discovery and design) is **complete and waiting for the owner's review**.
-  - Branch: `phase-0-discovery`. Not pushed yet, because no GitHub remote exists.
-  - `main` holds only the original CLAUDE.md and SPEC.md (commit `f5c59af`).
-  - There is **no app code** yet.
-- **Next action**: the owner reviews `docs/PLAN.md`, `contracts/sync-protocol.md`, `docs/decisions/`
-  and the SPEC.md diff on this branch, then answers PLAN §21.1. After approval, Phase 1 starts the way
-  CLAUDE.md "How Each Phase Runs" describes: resume, then plan in plan mode, then wait for the OK.
+- **Current state**: Phase 0 (discovery and design) is complete. The owner's review answers from
+  2026-12-02 are applied. **Waiting for**:
+  - the owner's choice of visual direction
+  - the remaining items in PLAN §21.1
+  - final approval
+
+  Branch `phase-0-discovery` is not pushed yet, because no GitHub remote exists. `main` still holds
+  only the original CLAUDE.md and SPEC.md (commit `f5c59af`); don't merge until the owner asks. There
+  is **no app code** yet.
+- **Next action**:
+  1. The owner opens `docs/design/visual-directions.html`, picks A, B or C, and answers PLAN §21.1.
+  2. Record the direction in PLAN §12 and here.
+  3. After approval, Phase 1 starts the way CLAUDE.md "How Each Phase Runs" describes: resume, plan in
+     plan mode, then wait for the OK.
 - **Phase 1 can't start until the owner has:**
   1. Upgraded the dev machine to Windows 11 (it runs pre-release build 21996, "Dev").
   2. Moved the repository to `C:\dev\budget-tracker`.
   3. Installed the tools listed below.
-  4. Created the private GitHub repo and sent the URL (then: `git remote add origin <url>`, push
-     `main` and `phase-0-discovery`).
-  5. Picked the visual direction (PLAN §12: A Sukoon, B Siyahi or C Bahaar).
-  6. Answered PLAN §2.3 and §21.1 (ADR-0018 SeaweedFS, codename in code, iOS as v1.1.0, audit
-     retention, Hangfire.PostgreSql, the C# vector-runner timing, CLAUDE.md wording).
+  4. Created the private GitHub repo and sent the URL. Then: `git remote add origin <url>`, and push
+     `main` and `phase-0-discovery`.
+  5. Picked the visual direction (PLAN §12; preview in `docs/design/visual-directions.html`).
+  6. Answered PLAN §21.1: the PIN-reset option (ADR-0024) and, optionally, one SPEC §14 retention line.
   7. Sent the reference phone's model.
-  8. Chosen the domain name, which fixes the app ID. Otherwise Phase 1 uses a placeholder until
-     Phase 2.
+
+  The app ID is a placeholder in Phase 1. The domain, and with it the real app ID, is needed before
+  Phase 2.
 
 ## Phase 0 summary (2026-12-02)
 
@@ -34,21 +41,41 @@ proposals, including D1–D19 and the six Section 4 proposals.
   acceptance criteria per phase, the owner's timeline, open items.
 - `contracts/sync-protocol.md`: protocol v1, message formats, merge rules, the device engine, sequence
   diagrams, 35 required scenarios.
-- `docs/decisions/0001`–`0018`: ADRs (0018 is *Proposed*).
-- `docs/SPEC.md`: approved changes applied (list below).
+- `docs/decisions/0001`–`0018`: ADRs.
+- `docs/SPEC.md`: the approved changes (list below).
 - `.gitattributes`: LF line endings; generated files marked `linguist-generated` (ADR-0008).
+
+**Review** (owner's answers, the same day; this branch):
+- **Approved**:
+  - ADR-0018: SeaweedFS
+  - permanent internal name Kitaab
+  - 12-month audit retention
+  - Hangfire.PostgreSql
+  - the C# vector-runner rule
+  - the CLAUDE.md update
+  - a placeholder app ID in Phase 1
+  - every §2.4 design choice
+- **Changed**:
+  - iOS isn't the first v1.1 sub-phase. It's its own sub-phase once the owner has an iPhone.
+  - Period names now depend on the start day: 1–15 or 16–31 (ADR-0023).
+  - A forgotten PIN can be reset with the phone's screen lock (ADR-0024).
+- **Technical fixes**:
+  - the `-extra` chiseled image, plus an NFKC startup self-test
+  - FTS5 `contentless_delete=1`
+  - EXIF orientation test photos in Phase 4
+- **New**: `docs/design/visual-directions.html` previews the three directions as real screens.
 
 ### ADRs
 
 | ADR | Title | Status |
 |---|---|---|
-| 0001 | v1 ships on Android only | Accepted |
-| 0002 | Local DB encryption: SQLite3MultipleCiphers | Accepted (Phase 1 spike pending) |
+| 0001 | v1 ships on Android only | Accepted (amended in review: iOS is its own v1.1 sub-phase) |
+| 0002 | Local DB encryption: SQLite3MultipleCiphers | Accepted (Phase 1 spike pending; now also checks `contentless_delete`) |
 | 0003 | Crash reporting: Sentry, on by default | Accepted |
 | 0004 | Product analytics: PostHog Cloud EU | Accepted |
 | 0005 | Hosting: DigitalOcean fra1; staging only during development | Accepted |
-| 0006 | Transactional email: Postmark over SMTP | Accepted |
-| 0007 | Build and release: GitHub Actions only in v1 | Accepted |
+| 0006 | Transactional email: Postmark over SMTP | Accepted (iOS reference updated) |
+| 0007 | Build and release: GitHub Actions only in v1 | Accepted (iOS reference updated) |
 | 0008 | Generated code is committed and verified in CI | Accepted |
 | 0009 | Deterministic ID rules | Accepted |
 | 0010 | Merge rules for collections, and what `baseVersion` is for | Accepted |
@@ -57,9 +84,15 @@ proposals, including D1–D19 and the six Section 4 proposals.
 | 0013 | Deleted data can remain in backups for up to 60 days (disclosed) | Accepted |
 | 0014 | Dependency and native-library policy | Accepted |
 | 0015 | Urdu typeface: Noto Nastaliq Urdu, Naskh fallback | Accepted (Phase 1 benchmark pending) |
-| 0016 | Owner decisions from Phase 0 (D20) | Accepted |
+| 0016 | Owner decisions from Phase 0 (D20) | Accepted (amended in review: internal name, app ID timing) |
 | 0017 | SPEC §18 defaults confirmed | Accepted |
-| 0018 | Local S3 store: SeaweedFS instead of MinIO | **Proposed, needs owner approval** |
+| 0018 | Local S3 store: SeaweedFS instead of MinIO (RustFS fallback) | Accepted (review) |
+| 0019 | "Kitaab" is the permanent internal name | Accepted (review) |
+| 0020 | Security audit log: 12 months, pseudonymized on account purge | Accepted (review) |
+| 0021 | Hangfire.PostgreSql under the Hangfire LGPL exception | Accepted (review) |
+| 0022 | Shared test vectors: each stack runs a suite once it uses the rule | Accepted (review) |
+| 0023 | Naming budget and report periods | Accepted (review) |
+| 0024 | Reset a forgotten app PIN with the phone's screen lock | Accepted (review); one follow-up option open (PLAN §21.1) |
 
 ### SPEC.md changes made in Phase 0 (owner-approved)
 
@@ -80,11 +113,19 @@ proposals, including D1–D19 and the six Section 4 proposals.
 | §14 | Minimum age 16+; backups up to 60 days disclosed | 0016, 0013 |
 | §15 | Reference device = the owner's low-end phone | 0016 |
 | §16 environments | Staging only during development; production in Phase 7; costs approved first | 0005 |
+| §16 environments (review) | Local S3 store is SeaweedFS; RustFS is the fallback | 0018 |
 | §18 | Decision column replaced with Phase 0 results | 0002–0008, 0016, 0017 |
 
-**Not changed, pending owner approval:**
-- SPEC §16 still names MinIO (ADR-0018 proposes SeaweedFS).
-- CLAUDE.md still says "App Store and Play Store", and lists Apple sign-in in Phase 2 (PLAN §21.1).
+**Not changed, waiting for the owner:** SPEC §14 Retention has no line for the audit log. PLAN §21.1
+item 3 proposes adding it.
+
+### CLAUDE.md changes (owner-approved in review; nothing else changed)
+
+- Project: "ships to the Play Store in v1 and the App Store in v1.1" (ADR-0001).
+- Commands: the local services line names PostgreSQL, SeaweedFS (local S3) and Mailpit (ADR-0018).
+- Phase 2: Google sign-in only. Apple moves with iOS (ADR-0001).
+- v1.1: the iOS release is its own sub-phase, starting once the owner has an iPhone, with its position
+  chosen then. Team books stay first.
 
 ## Dependencies added
 
@@ -94,11 +135,18 @@ dependency is added to this table when it's introduced:
 | Package | Version | License | Reason | Phase |
 |---|---|---|---|---|
 
+The design preview isn't app code and adds no dependency. It embeds 33 Lucide icons (lucide-static
+1.73.0, ISC) and loads fonts from Google Fonts (OFL).
+
 ## Machine-drafted Urdu awaiting native review
 
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
-- PLAN §12.1: the direction names (Sukoon, Siyahi, Bahaar). These are design labels only and aren't shipped.
+- PLAN §12.1: the direction names (Sukoon, Siyahi, Bahaar). These are design labels only and aren't
+  shipped.
+- `docs/design/visual-directions.html`: preview-only strings for the Home and Add transaction screens
+  (navigation, net worth, budget, bills and entry labels; the `T.ur` table in the file). They become the
+  first draft for the Phase 1–5 ARB files, where they'll be listed again.
 
 ## Reference device
 
@@ -113,6 +161,7 @@ dependency is added to this table when it's introduced:
 | Git | 2.56.0 ✓ (set `core.longpaths true`) |
 | .NET SDK | 10.0.401 ✓ (update to the latest 10.0.4xx patch); 11.0.100 is also installed, so the repo pins 10.0 with `global.json` |
 | Node.js | v26.12.0 (not required) |
+| Python | Not installed (not required) |
 | Missing | GitHub CLI, Docker Desktop (WSL 2), WSL status unknown, Flutter 3.50.1, Android Studio + SDK 36 / NDK / cmdline-tools, VS Code Dart + Flutter extensions |
 
 ## Setup required from the owner
@@ -122,7 +171,11 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
 ## Unverified items
 
 PLAN §21.2 lists everything that couldn't be verified in Phase 0, and the phase in which each gets
-checked.
+checked. Verified during the review (2026-12-02):
+- `aspnet:10.0-noble-chiseled-extra` tags exist on MCR (`resolute` variants exist too).
+- FTS5 `contentless_delete=1` semantics, from the SQLite documentation.
+- local_auth 3.0.2 `authenticate` has no credential-only mode.
+- flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
 
@@ -130,5 +183,11 @@ checked.
   - Phase 0 step 1: read CLAUDE.md and SPEC.md; checked the package status and costs; sent the
     questions; the owner answered.
   - Phase 0 step 2: `git init`; committed the original files on `main`; wrote the Phase 0 documents on
-    `phase-0-discovery`; committed them.
-  - Stopped for the owner's review.
+    `phase-0-discovery`; committed them. Stopped for the owner's review.
+  - Phase 0 review:
+    - applied the owner's answers: ADRs 0019–0024 added; 0001, 0002, 0006, 0007, 0016 and 0018 amended
+    - updated SPEC §16 and CLAUDE.md
+    - updated PLAN §2, §4, §6.3, §7, §8, §11, §15, §17–§21
+    - added `docs/design/visual-directions.html`, checked with headless Chrome screenshots of all
+      three directions in light and dark, English and Urdu
+    - committed; stopped again for the owner's decision on the direction

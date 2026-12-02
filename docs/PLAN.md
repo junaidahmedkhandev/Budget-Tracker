@@ -1,9 +1,12 @@
 # Kitaab: Phase 0 Plan
 
-Status: **proposed, awaiting owner review** · Date: 2026-12-02 · Branch: `phase-0-discovery`
+Status: **Phase 0 review answers applied; waiting for the visual direction and final approval** ·
+Date: 2026-12-02 · Branch: `phase-0-discovery`
 
-**Kitaab** is a codename used in these documents and in code identifiers (.NET namespaces, the Dart
-package name). It is never shown to users. The product name is decided later (SPEC §3, ADR-0016).
+**Kitaab** is the permanent internal name, used in these documents and in code identifiers (.NET
+namespaces, the Dart package name). It is never shown to users, and it doesn't change when the product
+name is chosen. The product name appears only in display strings, the store listing and the app ID
+(ADR-0019).
 
 ## 1. How to use this plan
 
@@ -46,13 +49,13 @@ Contents: 2 Decisions · 3 Architecture · 4 Tech stack · 5 Folder structure ·
 | D17 | Generated code | **Commit** generated files. CI re-runs code generation and fails on any difference. Generated files are marked `linguist-generated`. | A fresh clone or session builds immediately, and drift is still caught. | 0008 |
 | D18 | Apple sign-in on Android | Confirmed: not offered. In v1.1 it is iOS only, and "add a password" covers moving devices. | — | 0017 |
 | D19 | Sharing granularity [v1.1] | Confirmed: whole books. | — | 0017 |
-| D20 | Owner decisions | Codename for now; bundle ID chosen once the domain is chosen; domain bought before Phase 2 (Cloudflare DNS); solo developer; free v1, freemium v1.1; **no ads**; SMS exception pursued after v1.1.4; no brand inputs; individual store accounts; minimum age 16+ (to be confirmed by a lawyer). | Owner answers, 2026-12-02. | 0016 |
+| D20 | Owner decisions | Permanent internal name Kitaab (ADR-0019); app ID chosen with the domain (placeholder in Phase 1, real ID before Phase 2); domain bought before Phase 2 (Cloudflare DNS); solo developer; free v1, freemium v1.1; **no ads**; SMS exception pursued after v1.1.4; no brand inputs; individual store accounts; minimum age 16+ (to be confirmed by a lawyer). | Owner answers, 2026-12-02. | 0016 |
 
 ### 2.2 Other approved decisions
 
 | ADR | Decision |
 |---|---|
-| 0001 | v1 is Android-only. iOS, Sign in with Apple, the Apple developer account, Apple's private email relay and Codemagic move to v1.1. All code stays cross-platform. |
+| 0001 | v1 is Android-only. iOS, Sign in with Apple, the Apple developer account, Apple's private email relay and Codemagic move to v1.1, as their own sub-phase. It starts once the owner has an iPhone, and the owner chooses its position then. All code stays cross-platform. |
 | 0009 | Deterministic-ID rules: book-scoped UUIDv5 namespaces, IDs derived only at creation, behavior on rename and recreate, ID remapping when merging guest data. |
 | 0010 | Collection merges: sets merge as adds and removes, keyed maps merge per key, split shares merge as one unit. Defines what `baseVersion` is for. |
 | 0011 | A book's local data is deleted only on a `book_access_revoked` error that `GET /v1/books` confirms. |
@@ -61,23 +64,31 @@ Contents: 2 Decisions · 3 Architecture · 4 Tech stack · 5 Folder structure ·
 | 0014 | Dependency and native-library policy: no QuestPDF or ImageSharp; Polly only through Microsoft packages; a pinned, compatible code-generation set; a CI check for 16 KB page alignment. |
 | 0015 | Urdu typeface is Noto Nastaliq Urdu. Phase 1 benchmarks it on the reference phone; if it's too slow, dense screens use Noto Naskh Arabic. |
 
-### 2.3 Proposed here, needing owner approval
+### 2.3 Decided in the Phase 0 review (owner, 2026-12-02)
 
-| Item | Proposal | Why it needs you |
+| Item | Decision | ADR |
 |---|---|---|
-| ADR-0018 | Replace MinIO with **SeaweedFS** (Apache-2.0) as the local S3-compatible store. | SPEC §16 names MinIO. MinIO's repository was archived in April 2026 and its Docker Hub images are gone. |
-| Codename in code | Use `Kitaab` in namespaces and as the Dart package name. | Renaming after Phase 1 is costly. |
-| v1.1 order | Make iOS the first v1.1 sub-phase, before team books. | CLAUDE.md's default order has no iOS entry. |
-| Audit-log retention | Keep security audit events for 12 months, and pseudonymize them when the account is purged. | The spec sets no audit retention, and it goes into the privacy policy. |
-| Hangfire.PostgreSql | Use it (LGPL-3.0) under the Hangfire license exception in §10. | The spec names only Hangfire itself. |
+| Local S3 store | **SeaweedFS** (Apache-2.0) replaces MinIO, with RustFS as the fallback. SPEC §16 and CLAUDE.md updated. | 0018 |
+| Internal name | **Kitaab** is permanent, in namespaces and as the Dart package name. The product name appears only in display strings, the store listing and the app ID. | 0019 |
+| iOS | **Not** the first v1.1 sub-phase. Team books stay first. iOS is its own v1.1 sub-phase, starting once the owner has an iPhone; the owner chooses its position then. | 0001 |
+| Audit-log retention | 12 months; pseudonymized when the account is purged. | 0020 |
+| Hangfire.PostgreSql | Allowed under the Hangfire LGPL exception: unmodified NuGet packages, server-side only, never distributed. | 0021 |
+| C# test-vector runners | As proposed in §17.2: a stack gets a suite's runner when it first uses the rule. | 0022 |
+| CLAUDE.md | Updated: Play Store in v1 and App Store in v1.1; Google sign-in only in Phase 2; SeaweedFS as the local S3 store; the iOS sub-phase in the v1.1 list. Nothing else changed. | 0001, 0018 |
+| App ID | A placeholder in Phase 1; the real ID before Phase 2. | 0016 |
+| Period names | Start day 1–15: named after the month the period starts in. Start day 16–31: named after the following month. The date range is always shown (§6.3). | 0023 |
+| Forgotten PIN | Can also be reset after confirming the phone's own screen lock (§15.4). | 0024 |
+| Technical fixes | The `-extra` chiseled image plus an NFKC startup self-test (§4.4); FTS5 `contentless_delete=1` (§8); a test photo with an EXIF orientation tag in Phase 4 (§19). | — |
 
-### 2.4 Design choices made in this plan (you can override any of them)
+### 2.4 Design choices made in this plan (approved in the Phase 0 review, with the period-name change)
 
 - **Unverified email can still sync.** Sign-in works before the email is verified, so onboarding stays
   under 60 s, but a banner keeps asking. Changing the email, adding a password, exporting data and
   linking Google all need a verified email.
-- **Period labels.** A budget or report "month" is named after the month in which the period *starts*,
-  and the date range is always shown (e.g. "December: 25 Nov – 24 Dec").
+- **Period names** (ADR-0023). If a budget or report month starts on day 1–15, it's named after the month
+  in which it starts. If it starts on day 16–31, it's named after the following month. The date range is
+  always shown, e.g. "December 2026 · 25 Nov – 24 Dec" and "December 2026 · 1 Dec – 31 Dec". §6.3 has the
+  full rule, including years.
 - **Variable-amount recurring rules must be confirm-first**, because there's no amount to post automatically.
 - **Recurrence weeks are ISO weeks** (starting Monday), whatever the book's week-start day. Changing a
   book setting then never moves scheduled occurrences.
@@ -302,7 +313,11 @@ PostgreSQL storage in the `hangfire` schema:
    6. Release the lease.
 3. **Attachment**:
    1. Pick or capture the file.
-   2. Compress on device (longest side ≤ 2048 px, re-encoded JPEG, metadata dropped) and save it locally.
+   2. Compress on device and save it locally:
+      - longest side ≤ 2048 px
+      - the EXIF orientation applied to the pixels first, so the photo stays upright
+        (flutter_image_compress `autoCorrectionAngle: true`)
+      - re-encoded as JPEG with the metadata dropped (`keepExif: false`)
    3. Save the metadata in the transaction aggregate.
    4. After the server applies that change, request a presigned PUT.
    5. Upload (Wi-Fi only if the user chose that).
@@ -320,8 +335,9 @@ PROGRESS.md.
 
 - **Allowed**: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, PostgreSQL License, Zlib,
   Unicode-3.0, and OFL-1.1 (fonts only).
-- **LGPL-3.0**: allowed only for Hangfire (Hangfire.Core, Hangfire.AspNetCore and, if approved,
-  Hangfire.PostgreSql). We use the unmodified packages from NuGet.
+- **LGPL-3.0**: allowed only for Hangfire: Hangfire.Core, Hangfire.AspNetCore and Hangfire.PostgreSql
+  (ADR-0021). They must be the unmodified packages from NuGet, run server-side only, and never be
+  distributed.
 - **Anything else** needs the owner's approval first.
 - CI enforces this: `nuget-license` with an allowlist for .NET, and `very_good_cli packages check
   licenses` for Dart.
@@ -344,7 +360,7 @@ PROGRESS.md.
 | EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names |
 | FluentValidation (+ .DependencyInjectionExtensions) | 12.2.0 | Apache-2.0 | Validation |
 | Hangfire.Core / Hangfire.AspNetCore | 1.8.25 | LGPL-3.0 | Background jobs (§10 exception) |
-| Hangfire.PostgreSql | 1.21.1 | LGPL-3.0 | Hangfire storage (**owner to confirm**, §2.3) |
+| Hangfire.PostgreSql | 1.21.1 | LGPL-3.0 | Hangfire storage (approved under the Hangfire exception, ADR-0021) |
 | Serilog.AspNetCore | 10.0.0 | Apache-2.0 | Structured logging (the 10.x line matches .NET 10) |
 | Serilog.Formatting.Compact | 3.0.0 | Apache-2.0 | JSON log format |
 | Serilog.Sinks.OpenTelemetry | 4.3.0 | Apache-2.0 | Logs over OTLP |
@@ -445,8 +461,8 @@ go_router and sentry_flutter).
 |---|---|---|---|
 | PostgreSQL | 18 (image `postgres:18.7`) | PostgreSQL | Local and Testcontainers; DO Managed PostgreSQL 18 in the cloud |
 | Mailpit | `axllent/mailpit:v1.34.1` | MIT | Local email |
-| SeaweedFS (S3 gateway) | pinned in Phase 1 | Apache-2.0 | Local object storage (**proposed**, ADR-0018) |
-| ASP.NET runtime image | `mcr.microsoft.com/dotnet/aspnet:10.0` (chiseled variant) | MIT | API container |
+| SeaweedFS (S3 gateway) | pinned in Phase 1 | Apache-2.0 | Local object storage (ADR-0018). RustFS is the fallback |
+| ASP.NET runtime image | `mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra`, pinned by digest in Phase 1 (today's patch tag: `10.0.15-noble-chiseled-extra`) | MIT | API container. Must be the **`-extra`** variant, which includes ICU and tzdata. The plain chiseled image runs in invariant-globalization mode, which breaks NFKC (norm-v1, §6.12) |
 | Aspire dashboard (optional) | pinned in Phase 1 | MIT | Viewing OpenTelemetry data locally |
 | gitleaks | pinned in Phase 1 | MIT | Secret scanning (GitHub's own secret scanning is paid for private repos) |
 | OSV-Scanner | pinned in Phase 1 | Apache-2.0 | `pubspec.lock` vulnerabilities |
@@ -457,6 +473,14 @@ go_router and sentry_flutter).
 | k6 | pinned in Phase 7 | AGPL-3.0 | Sync load test. A standalone tool that is never shipped or linked; listed for transparency |
 
 GitHub Actions are pinned by commit SHA. Dependabot covers NuGet, pub, GitHub Actions and Docker.
+
+**NFKC startup self-test.**
+- The API project sets `InvariantGlobalization=false` explicitly.
+- At startup, before Kestrel accepts requests, the API runs a few norm-v1 checks: `ﬁ` → `fi`, `ﻻ`
+  (U+FEFB) → `لا`, and `ي` → `ی`.
+- If any check fails, it logs one clear error and exits with a non-zero code. App Platform then keeps
+  the previous deployment running, because the new one never becomes healthy.
+- An integration test runs the same checks in the built container image.
 
 ## 5. Folder structure
 
@@ -577,8 +601,20 @@ An aggregate is versioned and synced as one unit (SPEC §9). Its children travel
   2. Take the start as `clamp(S, month(D))`. If `D` is before that start, use `clamp(S, previous month)` instead.
   3. The period ends the day before the next period starts.
 - **Week period** for start day `W` (1 = Monday … 7 = Sunday): `start = D − ((isoWeekday(D) − W + 7) mod 7)` days.
-- **Year period**: the 12 month periods beginning with the period labelled January.
-- **Labels**: a period is named after the month in which it starts, and its date range is always shown.
+- **Year period**: the 12 month periods named January to December of one year.
+- **Names** (ADR-0023). Each name comes with the period's date range, which includes the year when the
+  range crosses a year boundary.
+  - **Month**: decided by the day of the month on which the period starts.
+    - Day 1–15: the month in which it starts.
+    - Day 16–31: the following month. A December start rolls over to January of the next year.
+    - Clamped start days (29–31 → 28–30) stay in the 16–31 group, so every month name is used exactly
+      once.
+    - Examples: start day 25 gives "December 2026 · 25 Nov – 24 Dec"; start day 10 gives
+      "December 2026 · 10 Dec – 9 Jan 2027".
+  - **Year**: named after the year of its month names. With start day 25, "2026" is 25 Dec 2025 –
+    24 Dec 2026.
+  - **Week**: no name; only the date range.
+  - Names are for display only. Budget amounts, rollover and alert-log keys use the period's start date.
 - **Calendar view** always uses calendar months (F21).
 
 ### 6.4 Transactions and their effects (F10, SPEC §8.4)
@@ -1052,8 +1088,8 @@ create table admin.exports (id uuid primary key, user_id uuid not null,
 | Expired refresh tokens | 30 days after expiry |
 | Exports | Files deleted 72 hours after `ready_at` |
 | Feedback | 12 months |
-| Audit events | 12 months (proposed, §2.3) |
-| Deleted accounts | Purged at `purge_after` (30 days); their audit events are pseudonymized |
+| Audit events | 12 months (ADR-0020) |
+| Deleted accounts | Purged at `purge_after` (30 days). In the same transaction, their `actor_id` / `target_id` in audit events are replaced with one new random UUID per account, and no mapping is kept (ADR-0020) |
 | Deleted books | Purged at `purge_after` (30 days) |
 
 ## 8. Drift schema (device)
@@ -1085,10 +1121,26 @@ local_files       attachment_id TEXT PK, local_path, state (queued|uploading|upl
 kv_settings       key TEXT PK, value TEXT                             -- device-local settings (list below)
 notification_schedule  id INT PK, kind, ref_id, fire_at              -- to cancel and reschedule
 insight_dismissals     insight_key TEXT PK, dismissed_at
-transactions_fts  FTS5 (note, payee, tags, category, account), contentless (content=''), tokenizer
-                  'unicode61 remove_diacritics 2', rowid = transactions.rowid; holds norm-v1 text; written in the
-                  same local transaction as the transaction row
+transactions_fts  FTS5 (note, payee, tags, category, account), contentless-delete
+                  (content='', contentless_delete=1), tokenizer 'unicode61 remove_diacritics 2',
+                  rowid = transactions.rowid; holds norm-v1 text; written in the same local transaction
+                  as the transaction row
 ```
+
+**Keeping `transactions_fts` in step.** A plain contentless table (`content=''`) doesn't support UPDATE
+or DELETE; it would need the FTS5 `'delete'` command with the exact old values. So the table uses
+`contentless_delete=1` (SQLite 3.43.0 or later; checked in the Phase 1 spike, ADR-0002):
+- **Create** (locally or pulled by sync): `INSERT` with the transaction's rowid.
+- **Edit**: one `UPDATE … SET` that supplies **all five** columns, which the table requires; or `INSERT
+  OR REPLACE`.
+- **Delete, tombstone or purge**: `DELETE … WHERE rowid = ?`.
+- **Renaming** an account, category or tag rewrites the affected rows in the same local transaction.
+- Column values can't be read back from the table. Search joins `transactions_fts.rowid` to
+  `transactions.rowid`.
+- FTS5 removes deleted entries lazily (tombstones that automerge cleans up). After bulk operations such
+  as a restore or a large sync, the app runs `INSERT INTO transactions_fts(transactions_fts)
+  VALUES('optimize')`.
+- A Drift test edits and deletes a transaction, and checks that the old words no longer match.
 
 **Device-local settings** (never synced):
 - Security: app-lock mode and timeout, screenshot blocking.
@@ -1425,7 +1477,9 @@ Debts use the same screen. "Lend to Ali" opens a transfer from Cash to the "Ali 
 **5. Create a budget (F16)**
 ```
  Name       [ Monthly spending ]
- Period     ( Weekly ) (● Monthly ) ( Yearly )      December: 25 Nov – 24 Dec
+ Period     ( Weekly ) (● Monthly ) ( Yearly )
+            This period: December 2026 · 25 Nov – 24 Dec       (book's month starts on the 25th)
+                         (start day 1–15 → named after the start month; 16–31 → the next month)
  Amount     Rs [ 50,000 ]
  Covers     (● Everything ) ( Chosen categories → tree with checkboxes )
  Rollover   (● None ) ( Unspent ) ( Unspent and overspent )
@@ -1492,7 +1546,9 @@ Debts use the same screen. "Lend to Ali" opens a transfer from Cash to the "Ali 
 
 Shared by all three: calm and uncluttered, one job per screen, amounts as the most prominent text,
 tabular figures, never color alone (signs and icons too), a designed dark theme, subtle motion, and a
-single icon set (Lucide, 24 px grid, 2 px stroke). **Pick one in your review.** My recommendation is
+single icon set (Lucide, 24 px grid, 2 px stroke). **Pick one in your review.** All three are shown as
+real screens (Home and Add transaction; light and dark; English and Urdu) in
+`docs/design/visual-directions.html`. My recommendation is
 **A**: it reads as the most trustworthy, and its green accent carries the "money" meaning without
 relying on red and green.
 
@@ -1714,7 +1770,7 @@ Phase 7 builds a PostHog dashboard with these, plus the Sentry and Play Console 
 | Email, password hash, Google ID | Server (identity) | Account, sign-in | Until deletion + 30 days | DigitalOcean |
 | Financial records (books, accounts, transactions, notes, payees, receipts) | Device; server for signed-in users | The service itself (sync, backup) | Until deleted (tombstones 180 days; account purge 30 days; backups up to 60 days after deletion, ADR-0013) | DigitalOcean |
 | Device name, platform, app version | Server (sessions) | Session list, security alerts | Session lifetime + 30 days | DigitalOcean |
-| Security audit events (no PII in `details`) | Server | Security investigations | 12 months (proposed) | DigitalOcean |
+| Security audit events (no PII in `details`) | Server | Security investigations | 12 months; pseudonymized when the account is purged (ADR-0020) | DigitalOcean |
 | Emails sent (address, template) | Postmark | Verification, reset, security alerts | Postmark's retention (check in Phase 2) | Postmark |
 | Crash reports (stack traces, device model, OS, app version; scrubbed) | Sentry EU | Fixing crashes | Sentry plan retention (30–90 days) | Sentry |
 | Analytics events (§14, anonymous) | PostHog EU | Product improvement | ≤ 12 months | PostHog |
@@ -1725,9 +1781,17 @@ Phase 7 builds a PostHog dashboard with these, plus the Sentry and Play Console 
 - **PIN.** 4–6 digits. Stored as PBKDF2-HMAC-SHA256 with a per-install salt. The iteration count is
   tuned in Phase 2 to about 250 ms on the reference phone. The hash is kept in secure storage.
 - **Wrong PINs.** 5 attempts are free. After that, waits of 30 s, 1 min, 5 min, 15 min and then 1 h
-  each. Data is never wiped. "Forgot PIN":
-  - Signed in: sign in again, then the local data is resynced.
-  - Guest: restore from a backup file.
+  each. Data is never wiped.
+- **"Forgot PIN"** (ADR-0024), offered in this order:
+  1. **Use the phone's screen lock.** Shown when `isDeviceSupported()` is true.
+     - local_auth `authenticate(biometricOnly: false)`.
+     - On success, the user sets a new PIN at once, the attempt counter and backoff reset, and the data
+       stays as it is.
+     - Works offline, for guests and for signed-in users.
+     - The system prompt also accepts the phone's enrolled biometrics, because local_auth has no
+       credential-only mode (risk R18).
+  2. Signed in: sign in again, then the local data is resynced.
+  3. Guest: restore from a backup file.
 - **Biometrics** through `local_auth`, with the PIN as fallback.
 - **Auto-lock** timeout: immediately, 1, 5 or 15 min.
 - **Content in the app switcher** is hidden on Android 13+. Screenshot blocking is optional and also
@@ -1864,15 +1928,15 @@ Because the app works offline, a short server outage doesn't stop anyone using i
 - C#: xUnit `[Theory]` with `MemberData`. Dart: `test` loops. Both read the files from the repo root.
 - A catalog test fails if a suite has no runner in a stack it's marked for.
 
-**Rule for the C# column:** a suite whose only server-side consumer arrives in v1.1 (the AI tools)
-gets its C# runner in v1.1. "Both stacks pass every vector" (Definition of Done) applies to the
-stacks marked for that phase. (**Owner to confirm**; §21.)
+**Rule for the C# column (approved, ADR-0022):** a suite whose only server-side consumer arrives in v1.1
+(the AI tools, the backstop generator) gets its C# runner in v1.1. "Both stacks pass every vector"
+(Definition of Done) applies to the stacks marked for that phase.
 
 | Suite | Covers | C# | Dart | From phase |
 |---|---|---|---|---|
 | `money/rounding`, `money/conversion`, `money/allocation`, `money/limits` | §6.2 rules, exponents 0/2/3, ties, negatives, bounds | ✓ | ✓ | 1 |
 | `money/format` | Grouping, decimals on/off, symbols, signs, RTL isolation | — | ✓ | 1 |
-| `time/local_date`, `time/periods` | Offsets, month start 1–31 clamping, week starts, year periods, labels | ✓ | ✓ | 1 |
+| `time/local_date`, `time/periods` | Offsets, month start 1–31 clamping, week starts, year periods. **Names** (ADR-0023): start day 15 vs 16, December → January of the next year, clamped start days 29–31 including 29 Feb, years with start day 16–31 beginning in December, unnamed weeks. Seeded from the table in ADR-0023 | ✓ | ✓ | 1 |
 | `ids/uuidv5`, `ids/deterministic` | RFC 9562 vectors, byte order, every deterministic ID kind | ✓ | ✓ | 1 |
 | `text/normalize` | norm-v1, including Urdu letter variants and diacritics | ✓ | ✓ | 1 |
 | `auth/password_policy` | Length, common-list samples | ✓ | length only | 2 |
@@ -1906,6 +1970,7 @@ stacks marked for that phase. (**Owner to confirm**; §21.)
 | R15 | Material decoupling breaks third-party widgets | Medium | Low | `MaterialUiCompatibilityBridge`; checked in Phase 1 |
 | R16 | Dev machine isn't ready (pre-release Windows build, missing tools) | High now | Medium | Upgrade to Windows 11 and install tools before Phase 1 (in progress) |
 | R17 | The final app ID isn't known when Phase 1 starts | Medium | Low | Placeholder ID until it's decided, which must happen before any OAuth client or Play upload (Phase 2) |
+| R18 | Someone who can unlock the phone (screen lock, or an enrolled fingerprint or face) resets the app PIN (ADR-0024) | Medium (shared family phones) | Medium | Offered only when the phone has a secure lock screen; the reset is noticeable because the old PIN stops working; options for the owner in §21.1 |
 
 ## 19. Phases and acceptance criteria
 
@@ -1929,6 +1994,7 @@ Feature IDs refer to the spec.
    - OpenTelemetry wiring (exporter off by default)
    - `/health/live` and `/health/ready`
    - options validated at startup (a test shows missing config fails fast)
+   - the NFKC startup self-test (§4.4), passing in the `-extra` container image in CI
    - **`GET /v1/config`** served from `admin.remote_config`, with an ETag
    - `contracts/openapi.json` generated on build; Scalar in Development only
 4. The initial migration creates the schemas, `reference.currencies` and `admin.remote_config`. The
@@ -1941,8 +2007,9 @@ Feature IDs refer to the spec.
    - Drift v1 with a schema snapshot and migration test
    - global error handling and the crash wrapper
    - the **forced-update screen**, driven by `/v1/config` (widget test plus a manual check)
-6. D1 spike results (FTS5, cipher active, 16 KB alignment, open time on the reference phone, APK size
-   change) are recorded in ADR-0002, and the decision is final.
+6. D1 spike results are recorded in ADR-0002, and the decision is final. The spike covers: FTS5 with
+   `contentless_delete=1`, the cipher being active, 16 KB alignment, the open time on the reference phone,
+   and the change in APK size.
 7. The Urdu typeface benchmark is recorded in ADR-0015, with a decision for dense screens.
 8. **Design system** for the chosen direction:
    - tokens (light and dark) and the type scale
@@ -1972,7 +2039,10 @@ Feature IDs refer to the spec.
 6. **Guest mode:**
    - the "Not backed up" indicator and reminders (after 7 days and 20 entries, then every 14 days)
    - guests make only `GET /v1/config` calls, which an interceptor test verifies
-7. **App lock** (§15.4): PIN, biometrics, timeout, hidden in the switcher, optional screenshot blocking.
+7. **App lock** (§15.4):
+   - PIN, biometrics, timeout, hidden in the switcher, optional screenshot blocking
+   - "Forgot PIN" through the phone's screen lock (ADR-0024), tested with a fake `LocalAuthentication`
+     (success, cancel, exception, unsupported device) and checked on the reference phone
 8. **Entitlements**: the free plan is seeded; `GET /v1/entitlements` works; the client caches it.
 9. **Consent and analytics:**
    - consent records and user settings are written locally with sync-queue entries (pushed once
@@ -2032,8 +2102,12 @@ Feature IDs refer to the spec.
    - the entry screen opens in < 300 ms and saves in < 100 ms on the reference phone
 4. **Search** (FTS5) and every filter in F10. Results in < 200 ms over 10,000 transactions on the
    reference phone.
-5. **Attachments** end to end (§3.5): a test fixture with GPS EXIF comes out clean; server validation
-   and orphan cleanup work; limits are 5 per transaction and 10 MB each.
+5. **Attachments** end to end (§3.5):
+   - a test fixture with GPS EXIF comes out clean
+   - test photos with EXIF orientation tags 3, 6 and 8 come out **upright** with no metadata, so
+     stripping metadata never leaves a receipt sideways (pixel dimensions and a corner-color check)
+   - server validation and orphan cleanup work
+   - limits are 5 per transaction and 10 MB each
 6. 60 fps scrolling through 10,000 transactions on the reference phone.
 7. **Staging is deployed after you approve the cost** (§16.6): API, database, Spaces with versioning,
    registry, the deploy pipeline with pre-deploy migrations, and smoke tests. The staging flavor syncs
@@ -2103,12 +2177,13 @@ Feature IDs refer to the spec.
 
 ### v1.1 (each sub-phase gets its own plan, tests and release)
 
-Proposed order (§2.3); CLAUDE.md's numbering is kept for the existing items:
+CLAUDE.md's default order, with team books first:
 
-- **v1.1.0 iOS**: Apple developer account, Codemagic, Sign in with Apple (plus token revocation),
-  Apple's private email relay, the privacy manifest, App Store listing, TestFlight, and the iOS
-  64-notification limit (F32).
-- Then CLAUDE.md's items 1–11 in its default order:
+- **iOS** is its own sub-phase (ADR-0001). It starts once the owner has an iPhone, and the owner
+  chooses its position then. It covers: the Apple developer account, Codemagic, Sign in with Apple (plus
+  token revocation), Apple's private email relay, the privacy manifest, the App Store listing,
+  TestFlight, and the iOS 64-notification limit (F32).
+- Items 1–11:
   1. team books
   2. multi-currency
   3. XLSX and PDF export
@@ -2125,28 +2200,31 @@ Proposed order (§2.3); CLAUDE.md's numbering is kept for the existing items:
 
 | When | What you need to do | Cost |
 |---|---|---|
-| Before Phase 1 | Upgrade to Windows 11 · move the repo to `C:\dev\budget-tracker` · install the tools from the Phase 0 list · create the private GitHub repo and send me the URL · pick the visual direction (§12) · answer §2.3, §2.4 and §21 · send the reference phone model · pick the domain name (which fixes the app ID), or accept a placeholder until Phase 2 | $0 |
+| Before Phase 1 | Upgrade to Windows 11 · move the repo to `C:\dev\budget-tracker` · install the tools from the Phase 0 list · create the private GitHub repo and send me the URL · pick the visual direction (§12; preview in `docs/design/visual-directions.html`) · answer §21.1 · send the reference phone model. The app ID uses a placeholder until Phase 2 | $0 |
 | During Phase 1 | Sentry account in the EU region (free Developer plan). Optional until staging | $0 |
 | Before Phase 2 | Buy the domain and put DNS on Cloudflare · Google Cloud project with OAuth clients (web, plus Android dev/staging with debug SHA-1) · PostHog Cloud EU project (free) | Domain about $10–40/yr |
 | Phase 3 | Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
 | Phase 4 | DigitalOcean account with a billing alert · approve the staging cost · Postmark account when real email is needed | §16.6 |
 | Phase 5 | Start recruiting 12+ closed testers | $0 |
 | Phase 7 | Approve the production cost · lawyer review of the privacy policy and terms · native Urdu reviewer · a support inbox (e.g. Cloudflare Email Routing to your Gmail) | §16.6, plus legal fees |
-| v1.1 | Apple Developer Program, an iPhone, Codemagic, Firebase projects (FCM), Anthropic API key, RevenueCat | Decided per sub-phase |
+| Before Phase 2 (again) | Choose the domain, which fixes the real app ID | — |
+| v1.1 | Firebase projects (FCM), Anthropic API key, RevenueCat. For the iOS sub-phase, when you have an iPhone: Apple Developer Program, Codemagic | Decided per sub-phase |
 
 ## 21. Open items
 
-### 21.1 For you to answer in the Phase 0 review
+### 21.1 Still open after the Phase 0 review
 
-1. The approvals in §2.3: ADR-0018 SeaweedFS, the codename in code, iOS as v1.1.0, 12-month audit
-   retention, Hangfire.PostgreSql.
-2. Any design choice in §2.4 you want changed.
-3. The rule that suites whose server consumer arrives in v1.1 get their C# runners in v1.1 (§17.2).
-4. **The visual direction: A, B or C** (§12).
-5. A CLAUDE.md update, which I haven't made because you only cleared SPEC.md edits:
-   - "ships to the App Store and Play Store" → Play Store in v1, App Store in v1.1
-   - Phase 2's "Google and Apple sign-in" → Google sign-in; Apple moves to v1.1.0
-   - v1.1 list: add "0. iOS release"
+The review answers (2026-12-02) are recorded in §2.3. Still open:
+
+1. **The visual direction: A, B or C** (§12). Preview: `docs/design/visual-directions.html`.
+2. **PIN reset through the screen lock** (ADR-0024, R18). The system prompt also accepts enrolled
+   fingerprints and faces. Choose one:
+   - accept as is
+   - add an app-lock setting to turn the reset off (default on) — **recommended**: small, and it lets
+     people on shared phones opt out
+   - device credential only, through our own Kotlin
+3. Optional: add one line to SPEC §14 Retention, "Security audit events: 12 months, pseudonymized
+   on account purge (ADR-0020)". The SPEC is silent on it today, and I edit the SPEC only with your OK.
 
 ### 21.2 To verify, by phase
 
@@ -2155,11 +2233,12 @@ Proposed order (§2.3); CLAUDE.md's numbering is kept for the existing items:
   - `material_ui` bridging for fl_chart, table_calendar, go_router and sentry_flutter
   - oasdiff support for OpenAPI 3.1 (otherwise emit 3.0)
   - Drift's `make-migrations` command
-  - the chiseled `-extra` ASP.NET image (ICU for NFKC)
+  - the NFKC self-test passes in `aspnet:10.0-noble-chiseled-extra` (tags confirmed on MCR in Phase 0)
+  - FTS5 `contentless_delete=1` in the sqlite3mc build (SQLite ≥ 3.43.0)
   - `swagger_parser` models-only output
   - current GitHub Actions free allowance for private repos
   - Sentry EU region at sign-up
-  - SeaweedFS presigned URLs (if ADR-0018 is approved)
+  - SeaweedFS SigV4 presigned PUT and GET behave like Spaces (otherwise RustFS, ADR-0018)
 - **Phase 2:**
   - posthog_flutter 6.x stability and stripping default properties; PostHog retention setting
   - Postmark SMTP message streams and retention
@@ -2171,6 +2250,7 @@ Proposed order (§2.3); CLAUDE.md's numbering is kept for the existing items:
   - DOCR free tier; the dev database's PostgreSQL version
   - DO encryption at rest
   - Lucide icon names (§6.9)
+  - flutter_image_compress EXIF auto-rotation on the reference phone (the orientation fixtures)
 - **Phase 7:**
   - DigitalOcean uptime checks' free allowance
   - Play Console requirements for individual accounts at that time
