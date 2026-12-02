@@ -2401,7 +2401,8 @@ New questions start in each phase's plan.
     owner)
   - every build tool works with the repo path `E:\C Work\GitHub\Budget-Tracker`: dotnet, Flutter,
     Gradle, CMake/NDK, build_runner, docker compose (R16; if not, stop and ask the owner)
-  - SQLite3MultipleCiphers: FTS5, 16 KB alignment, license, open time
+  - SQLite3MultipleCiphers: FTS5, license (**host part verified in step 12**, ADR-0002); 16 KB alignment,
+    open time on the phone (stop point 2)
   - device reach (ADR-0026): the three ABIs in the real APK and AAB, the `aapt2` feature list, minSdk 24;
     the app starts and runs on the 1 GB API 24 emulator; the first memory measurement against §3.4.
     armeabi-v7a runs on no emulator, so it stays unverified until a 32-bit phone is tested

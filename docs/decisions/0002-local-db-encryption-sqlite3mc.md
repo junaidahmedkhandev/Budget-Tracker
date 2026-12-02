@@ -47,3 +47,27 @@ and supported 16 KB pages. Checked in Phase 0 (2026-12-02):
   derived from the user's password. That avoids a separate crypto library. Fallback 2 would need the
   `cryptography` package for backups instead.
 - Phase 1 appends the spike results to this ADR.
+
+## Phase 1 spike results
+
+### Host part (step 12, 2026-12-02, Windows x64, `flutter test`)
+The `sqlite3` 3.9.2 hook with `source: sqlite3mc` downloaded the prebuilt library; nothing was compiled.
+
+| Check | Result |
+|---|---|
+| Versions | SQLite **3.54.1**, SQLite3 Multiple Ciphers **2.7.1** (`sqlite3mc_version()`) |
+| FTS5 | `ENABLE_FTS5` in `PRAGMA compile_options`. A `contentless_delete=1` table with the PLAN §8 tokenizer works: a full-row `UPDATE` and a `DELETE` both change the results |
+| Raw key | `PRAGMA key = 'raw:<64 hex digits>'` uses the 32-byte key as is, so the default 64,007 PBKDF2 rounds never run. The docs list raw keys as supported for the default cipher, ChaCha20 (config_sql_pragmas page) |
+| Encryption proof | `PRAGMA key` always answers "ok", so the app reads `sqlite_master` (fails on a wrong key) and `PRAGMA cipher_salt` (fails on an unencrypted file). The file header isn't `SQLite format 3`, and a marker string written to the database never appears in the file's bytes. No key and a wrong key both fail. An unencrypted file is refused |
+| Temporary files | `TEMP_STORE=2` (memory) is compiled in, and `temp_store` stays at that default (owner, after step 11). Sorting about 9 MB of rows on an unindexed column, against the 2 MB page cache, wrote nothing to `sqlite3.tempDirectory` and nothing next to the database but its journal. The docs say temp files are encrypted (ChaCha20, random keys) since 2.6.0 when the main database is encrypted, but none are written anyway |
+| Open time | Open plus a first read: 22 ms on the development PC. Not meaningful for a phone (below) |
+| License | MIT, per the license page (https://utelle.github.io/SQLite3MultipleCiphers/docs/license/license_overview/). Bundled third-party parts are ISC, CC0-1.0, Apache-2.0, BSD-3-Clause and public domain, listed in the project's `THIRD_PARTY_NOTICES.md` (not read yet; checked before release, with the store's open-source notices) |
+| Tests | 14 in `mobile/test/core/db/encrypted_database_test.dart`. With the `PRAGMA key` line removed, 11 of them fail |
+
+**Key handling as built** (decision points 2–4):
+- The key is created and saved in `flutter_secure_storage` **before** the database file exists.
+- The database lives in `files/db/kitaab.db`. `data_extraction_rules.xml` (API 31+, cloud backup and device transfer) and `backup_rules.xml` (API 24–30) exclude the `db` folder and flutter_secure_storage's `FlutterSecureStorage.xml` and `FlutterSecureKeyStorage.xml`. A test keeps the rules in step with the code.
+- A missing, damaged or wrong key: the database and its journal are renamed to `kitaab.db.unreadable-<UTC time>` (never deleted), a new database starts, and the file name is saved in `kv_settings` (`db.unreadable_file`). **Phase 2** adds the choice ADR-0002 describes: restore from a backup file or start fresh for a guest, resync for a signed-in user. In Phase 1 the database holds only device settings, so nothing is lost meanwhile.
+
+### Phone part (stop point 2, pending)
+The open time on the reference phone and the 1 GB emulator, 16 KB alignment of `libsqlite3mc.so` (arm64-v8a, x86_64), the APK size change, and the Android build's `compile_options` (`ENABLE_FTS5`, `TEMP_STORE=2`).

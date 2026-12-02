@@ -8,17 +8,20 @@ part of 'database_connection.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The app database. Tests override it with an in-memory one.
+/// The app database, opened encrypted in `main` before the first frame
+/// (`openEncryptedDatabase`). Tests override it with an in-memory one.
 
 @ProviderFor(appDatabase)
 final appDatabaseProvider = AppDatabaseProvider._();
 
-/// The app database. Tests override it with an in-memory one.
+/// The app database, opened encrypted in `main` before the first frame
+/// (`openEncryptedDatabase`). Tests override it with an in-memory one.
 
 final class AppDatabaseProvider
     extends $FunctionalProvider<AppDatabase, AppDatabase, AppDatabase>
     with $Provider<AppDatabase> {
-  /// The app database. Tests override it with an in-memory one.
+  /// The app database, opened encrypted in `main` before the first frame
+  /// (`openEncryptedDatabase`). Tests override it with an in-memory one.
   AppDatabaseProvider._()
     : super(
         from: null,
@@ -52,4 +55,4 @@ final class AppDatabaseProvider
   }
 }
 
-String _$appDatabaseHash() => r'70c3dbadb2ffa5347d5e7a99875b56e51b8511d8';
+String _$appDatabaseHash() => r'db80e3ea0f2f465808b9bb5a4f7a8e2e4a965265';

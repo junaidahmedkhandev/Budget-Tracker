@@ -10,10 +10,13 @@ import 'package:kitaab/core/crash/crash_reporting.dart';
 import 'package:kitaab/core/crash/error_handlers.dart';
 import 'package:kitaab/core/db/app_database.dart';
 import 'package:kitaab/core/db/database_connection.dart';
+import 'package:kitaab/core/db/database_key.dart';
+import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/platform/memory_policy.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
@@ -21,10 +24,23 @@ Future<void> main() async {
   applyDefaultMemoryLimits();
   binding.addObserver(MemoryPressureObserver());
 
-  // Before the first frame, only: open the database, read the local settings
-  // and the app's own version (PLAN §3.4). Everything else waits.
-  final database = AppDatabase(openAppDatabase());
-  final settings = await LocalSettingsStore(database).readAll();
+  // Before the first frame, only: open the encrypted database, read the local
+  // settings and the app's own version (PLAN §3.4). Everything else waits.
+  final opened = await openEncryptedDatabase(
+    filesDirectory: await getApplicationSupportDirectory(),
+    keys: SecureKeyStore(),
+  );
+  final database = AppDatabase(opened.executor);
+  final store = LocalSettingsStore(database);
+  final movedAside = opened.movedAside;
+  if (movedAside != null) {
+    // Kept for the recovery choice that arrives in Phase 2 (ADR-0002).
+    await store.write(
+      SettingsKeys.unreadableDatabase,
+      movedAside.uri.pathSegments.last,
+    );
+  }
+  final settings = await store.readAll();
   final package = await PackageInfo.fromPlatform();
 
   final container = ProviderContainer(

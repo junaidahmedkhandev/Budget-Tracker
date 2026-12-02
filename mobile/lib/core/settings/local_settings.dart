@@ -14,6 +14,10 @@ abstract final class SettingsKeys {
 
   /// The last `/v1/config` response and its ETag, as JSON.
   static const remoteConfig = 'config.remote_cache';
+
+  /// The file name of an unreadable database that was renamed aside
+  /// (ADR-0002); Phase 2 offers the recovery choice for it.
+  static const unreadableDatabase = 'db.unreadable_file';
 }
 
 /// Reads and writes the device-local settings.

@@ -1,26 +1,12 @@
-import 'dart:io';
-
-import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
 import 'package:kitaab/core/db/app_database.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 part 'database_connection.g.dart';
 
-/// The database file's name in the app's support directory (which Android
-/// Auto Backup excludes, step 12).
+/// The database file's name, in the `db` folder of the app's files directory
+/// (`encrypted_database.dart`).
 const databaseFileName = 'kitaab.db';
-
-/// Opens the app database on a background isolate (PLAN §3.4), on first use.
-QueryExecutor openAppDatabase() => LazyDatabase(() async {
-  final directory = await getApplicationSupportDirectory();
-  final file = File(
-    '${directory.path}${Platform.pathSeparator}$databaseFileName',
-  );
-  return NativeDatabase.createInBackground(file, setup: configureConnection);
-});
 
 /// Per-connection settings from the memory budget (PLAN §3.4), so a 1 GB
 /// phone isn't asked for more: a 2 MB page cache and no memory-mapped I/O.
@@ -37,10 +23,10 @@ void configureConnection(Database database) {
     ..execute('PRAGMA mmap_size = 0');
 }
 
-/// The app database. Tests override it with an in-memory one.
+/// The app database, opened encrypted in `main` before the first frame
+/// (`openEncryptedDatabase`). Tests override it with an in-memory one.
 @Riverpod(keepAlive: true)
-AppDatabase appDatabase(Ref ref) {
-  final database = AppDatabase(openAppDatabase());
-  ref.onDispose(database.close);
-  return database;
-}
+AppDatabase appDatabase(Ref ref) => throw StateError(
+  'appDatabaseProvider is opened in main() before runApp and must be '
+  'overridden.',
+);
