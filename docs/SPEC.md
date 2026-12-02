@@ -1,6 +1,6 @@
 # Kitaab (codename): Product & Technical Spec
 
-Status: Phase 0 changes applied (ADRs 0001–0018) · Last updated: 2026-12-02
+Status: Phase 0 approved; its changes are applied (ADRs 0001–0025) · Last updated: 2026-12-02
 
 ## 1. How to Use This Spec
 - This file is the source of truth for what we build. The owner approves every
@@ -122,8 +122,8 @@ How it's measured:
   is calculated.
 
 ### 2.7 Look & Feel
-- **Owner inputs**: none were given in Phase 0, so `docs/PLAN.md` §12 proposes
-  three visual directions to choose from.
+- **Owner inputs**: none were given in Phase 0, so `docs/PLAN.md` §12 proposed
+  three visual directions. The owner chose **A, Sukoon** (ADR-0025).
 - **Direction**: calm, clean, and trustworthy. Each screen has one clear job
   and no clutter (one review summary calls the competitor's interface dated
   and cluttered).
@@ -257,6 +257,17 @@ Permissions are requested in context, never at launch.
 PIN (4–6 digits, salted hash, attempt limits with backoff) and/or biometrics;
 auto-lock timeout; content hidden in the app switcher; optional screenshot
 blocking.
+- **Forgotten PIN** (ADR-0024):
+  - If the phone has a screen lock, turning on app lock asks once whether a
+    forgotten PIN may be reset with the phone's screen lock, fingerprint or
+    face. A one-line note says that anyone who can unlock the phone could
+    then reset it.
+  - Default: yes. Changeable in Settings > App lock. Not asked if the phone
+    has no screen lock.
+  - With reset off or unavailable: signed-in users sign in again and keep
+    their local data; guests restore a backup file. Anyone can erase this
+    phone's data and start again, after two confirmations. Data is never
+    wiped automatically.
 
 ### 5.2 Books & Sharing
 **F5. Books [v1]**
@@ -1080,6 +1091,8 @@ accuracy target before launch. CI uses recorded responses.
 - Import files: deleted after processing.
 - AI inputs: not stored.
 - Analytics events: kept 12 months at most.
+- Security audit events: 12 months; pseudonymized when the account is purged
+  (ADR-0020).
 
 **Legal review**
 Claude drafts the privacy policy and terms. The owner gets a legal review

@@ -1,6 +1,6 @@
 # 0020. Security audit log: 12 months, pseudonymized on account purge
 
-Status: Accepted (owner, 2026-12-02, Phase 0 review) · Changes: PLAN §7 (retention jobs), §15.3
+Status: Accepted (owner, 2026-12-02, Phase 0 review) · Changes: SPEC §14 (Retention, added at Phase 0 approval), PLAN §7 (retention jobs), §15.3
 
 ## Context
 SPEC §13 requires an audit log of security events: sign-ins, password and email changes, member

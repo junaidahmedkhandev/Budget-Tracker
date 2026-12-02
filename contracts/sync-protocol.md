@@ -1,6 +1,6 @@
 # Sync protocol, version 1
 
-Status: **proposed** (Phase 0) · Implemented in Phase 3 · Source requirements: SPEC §8.6–§8.9 and §9 ·
+Status: **accepted** (owner, 2026-12-02, Phase 0) · Implemented in Phase 3 · Source requirements: SPEC §8.6–§8.9 and §9 ·
 Decisions: ADR-0009 (deterministic IDs), ADR-0010 (collection merges and `baseVersion`), ADR-0011
 (access revocation), ADR-0012 (refresh grace).
 

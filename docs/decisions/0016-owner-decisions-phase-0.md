@@ -19,7 +19,7 @@ SPEC D20 and the `[bracket]` placeholders were left for the owner. These answers
 | Monetization | Free in v1 (entitlements exist, free plan only). Freemium from v1.1 |
 | Ads | **None** |
 | SMS exception (F25) | Pursued later: after notification auto-entry (v1.1.4) is live |
-| Brand inputs | None. PLAN §12 proposes three visual directions |
+| Brand inputs | None. PLAN §12 proposed three visual directions; A, Sukoon, was chosen (ADR-0025) |
 | AI provider | Claude API; final choice at v1.1.6 |
 | Urdu font | Noto Nastaliq Urdu (ADR-0015) |
 | Crash reporting | On by default, PII scrubbed, disclosed, can be turned off (ADR-0003) |

@@ -1,7 +1,6 @@
 # Kitaab: Phase 0 Plan
 
-Status: **Phase 0 review answers applied; waiting for the visual direction and final approval** ·
-Date: 2026-12-02 · Branch: `phase-0-discovery`
+Status: **Accepted** (owner, 2026-12-02; Phase 0 approved) · Visual direction: A, Sukoon (ADR-0025)
 
 **Kitaab** is the permanent internal name, used in these documents and in code identifiers (.NET
 namespaces, the Dart package name). It is never shown to users, and it doesn't change when the product
@@ -77,7 +76,10 @@ Contents: 2 Decisions · 3 Architecture · 4 Tech stack · 5 Folder structure ·
 | CLAUDE.md | Updated: Play Store in v1 and App Store in v1.1; Google sign-in only in Phase 2; SeaweedFS as the local S3 store; the iOS sub-phase in the v1.1 list. Nothing else changed. | 0001, 0018 |
 | App ID | A placeholder in Phase 1; the real ID before Phase 2. | 0016 |
 | Period names | Start day 1–15: named after the month the period starts in. Start day 16–31: named after the following month. The date range is always shown (§6.3). | 0023 |
-| Forgotten PIN | Can also be reset after confirming the phone's own screen lock (§15.4). | 0024 |
+| Forgotten PIN | Can be reset after confirming the phone's screen lock, fingerprint or face, if the user allowed it. They're asked once when they turn on app lock: default Allow, with a one-line warning, changeable in Settings > App lock, not asked without a screen lock. §15.4 covers what happens when reset is off. | 0024 |
+| Visual direction | **A, Sukoon.** Phase 1 builds A's tokens only (§12). | 0025 |
+| SPEC §14 | Retention line added: security audit events 12 months, pseudonymized on account purge. | 0020 |
+| Phase 0 | Approved. PLAN and `contracts/sync-protocol.md` are accepted. | — |
 | Technical fixes | The `-extra` chiseled image plus an NFKC startup self-test (§4.4); FTS5 `contentless_delete=1` (§8); a test photo with an EXIF orientation tag in Phase 4 (§19). | — |
 
 ### 2.4 Design choices made in this plan (approved in the Phase 0 review, with the period-name change)
@@ -1143,7 +1145,8 @@ or DELETE; it would need the FTS5 `'delete'` command with the exact old values. 
 - A Drift test edits and deletes a transaction, and checks that the old words no longer match.
 
 **Device-local settings** (never synced):
-- Security: app-lock mode and timeout, screenshot blocking.
+- Security: app-lock mode and timeout, screenshot blocking, PIN reset with the screen lock
+  (`app_lock.pin_reset_with_screen_lock`, ADR-0024).
 - Privacy: privacy mode.
 - Telemetry: crash reporting on/off, analytics consent state, analytics install ID, install date.
 - Sync: Wi-Fi-only uploads.
@@ -1546,11 +1549,12 @@ Debts use the same screen. "Lend to Ali" opens a transfer from Cash to the "Ali 
 
 Shared by all three: calm and uncluttered, one job per screen, amounts as the most prominent text,
 tabular figures, never color alone (signs and icons too), a designed dark theme, subtle motion, and a
-single icon set (Lucide, 24 px grid, 2 px stroke). **Pick one in your review.** All three are shown as
-real screens (Home and Add transaction; light and dark; English and Urdu) in
-`docs/design/visual-directions.html`. My recommendation is
-**A**: it reads as the most trustworthy, and its green accent carries the "money" meaning without
-relying on red and green.
+single icon set (Lucide, 24 px grid, 2 px stroke).
+
+**Decided: A, Sukoon** (ADR-0025, owner, 2026-12-02). Phase 1 builds the design system from **A's
+tokens only**: the "A light" and "A dark" columns below, Inter, radius 12 / 16, and soft shadows in
+light mode with tonal steps in dark mode. B and C stay here as a record of the comparison, which is in
+`docs/design/visual-directions.html`, and aren't built.
 
 ### 12.1 The three directions
 
@@ -1782,16 +1786,27 @@ Phase 7 builds a PostHog dashboard with these, plus the Sentry and Play Console 
   tuned in Phase 2 to about 250 ms on the reference phone. The hash is kept in secure storage.
 - **Wrong PINs.** 5 attempts are free. After that, waits of 30 s, 1 min, 5 min, 15 min and then 1 h
   each. Data is never wiped.
-- **"Forgot PIN"** (ADR-0024), offered in this order:
-  1. **Use the phone's screen lock.** Shown when `isDeviceSupported()` is true.
-     - local_auth `authenticate(biometricOnly: false)`.
+- **PIN reset with the phone's screen lock** (ADR-0024; no custom Kotlin).
+  - When the user turns on app lock, and only if the phone has a screen lock (`isDeviceSupported()`),
+    the app asks once: "If you forget your PIN, allow resetting it with this phone's screen lock,
+    fingerprint or face?", with the note "Anyone who can unlock this phone could then reset your app
+    PIN."
+  - **Allow** is the default, and dismissing the question keeps it.
+  - It can be changed later in Settings > App lock. Without a screen lock, the question isn't asked
+    and the switch is disabled.
+- **"Forgot PIN"** offers, in this order:
+  1. **Reset is on and the phone has a screen lock**: "Use your phone's screen lock".
+     - local_auth `authenticate(biometricOnly: false)`; the system prompt also accepts enrolled
+       fingerprints and faces (R18).
      - On success, the user sets a new PIN at once, the attempt counter and backoff reset, and the data
-       stays as it is.
-     - Works offline, for guests and for signed-in users.
-     - The system prompt also accepts the phone's enrolled biometrics, because local_auth has no
-       credential-only mode (risk R18).
-  2. Signed in: sign in again, then the local data is resynced.
-  3. Guest: restore from a backup file.
+       stays as it is. Works offline.
+  2. **Reset is off, or there's no screen lock:**
+     - **Signed in**: sign in again to the same account (online). Then a new PIN is set, and local data,
+       including unsynced changes, is kept.
+     - **Guest**: restore from a backup file (F31), then set a new PIN.
+     - **Anyone**, as the last resort: "Erase this phone's data and start again", behind two
+       confirmations that say what will be lost. Synced data stays in the account.
+     - Or keep trying PINs with the waits above. Data is never wiped automatically.
 - **Biometrics** through `local_auth`, with the PIN as fallback.
 - **Auto-lock** timeout: immediately, 1, 5 or 15 min.
 - **Content in the app switcher** is hidden on Android 13+. Screenshot blocking is optional and also
@@ -1970,7 +1985,7 @@ Because the app works offline, a short server outage doesn't stop anyone using i
 | R15 | Material decoupling breaks third-party widgets | Medium | Low | `MaterialUiCompatibilityBridge`; checked in Phase 1 |
 | R16 | Dev machine isn't ready (pre-release Windows build, missing tools) | High now | Medium | Upgrade to Windows 11 and install tools before Phase 1 (in progress) |
 | R17 | The final app ID isn't known when Phase 1 starts | Medium | Low | Placeholder ID until it's decided, which must happen before any OAuth client or Play upload (Phase 2) |
-| R18 | Someone who can unlock the phone (screen lock, or an enrolled fingerprint or face) resets the app PIN (ADR-0024) | Medium (shared family phones) | Medium | Offered only when the phone has a secure lock screen; the reset is noticeable because the old PIN stops working; options for the owner in §21.1 |
+| R18 | Someone who can unlock the phone (screen lock, or an enrolled fingerprint or face) resets the app PIN (ADR-0024) | Medium (shared family phones) | Medium | The user decides when turning on app lock: asked once, with the warning shown, default Allow, changeable in Settings > App lock. Offered only with a secure screen lock. A reset is noticeable because the old PIN stops working. With reset off, recovery is sign-in, a backup restore, or erasing (§15.4) |
 
 ## 19. Phases and acceptance criteria
 
@@ -2011,7 +2026,7 @@ Feature IDs refer to the spec.
    `contentless_delete=1`, the cipher being active, 16 KB alignment, the open time on the reference phone,
    and the change in APK size.
 7. The Urdu typeface benchmark is recorded in ADR-0015, with a decision for dense screens.
-8. **Design system** for the chosen direction:
+8. **Design system** for direction A, Sukoon (ADR-0025):
    - tokens (light and dark) and the type scale
    - the components needed by Phases 1–2 (at least AmountText, AmountKeypad, CategoryTile,
      TransactionRow, BudgetBar, StatTile, Empty/Error/Skeleton, SyncStatusIndicator, BottomNav,
@@ -2041,8 +2056,13 @@ Feature IDs refer to the spec.
    - guests make only `GET /v1/config` calls, which an interceptor test verifies
 7. **App lock** (§15.4):
    - PIN, biometrics, timeout, hidden in the switcher, optional screenshot blocking
-   - "Forgot PIN" through the phone's screen lock (ADR-0024), tested with a fake `LocalAuthentication`
-     (success, cancel, exception, unsupported device) and checked on the reference phone
+   - PIN reset with the screen lock (ADR-0024):
+     - the one-time question, default Allow, asked only with a screen lock
+     - the Settings > App lock switch
+     - every "Forgot PIN" branch (reset on, reset off, no screen lock, sign-in keeping unsynced
+       changes, guest restore, erase)
+     - tested with a fake `LocalAuthentication` and checked on the reference phone, including that
+       `isDeviceSupported()` is false without a screen lock
 8. **Entitlements**: the free plan is seeded; `GET /v1/entitlements` works; the client caches it.
 9. **Consent and analytics:**
    - consent records and user settings are written locally with sync-queue entries (pushed once
@@ -2200,7 +2220,7 @@ CLAUDE.md's default order, with team books first:
 
 | When | What you need to do | Cost |
 |---|---|---|
-| Before Phase 1 | Upgrade to Windows 11 · move the repo to `C:\dev\budget-tracker` · install the tools from the Phase 0 list · create the private GitHub repo and send me the URL · pick the visual direction (§12; preview in `docs/design/visual-directions.html`) · answer §21.1 · send the reference phone model. The app ID uses a placeholder until Phase 2 | $0 |
+| Before Phase 1 | Upgrade to Windows 11 · move the repo to `C:\dev\budget-tracker` · install the tools from the Phase 0 list · create the private GitHub repo and send me the URL · send the reference phone model. The app ID uses a placeholder until Phase 2 | $0 |
 | During Phase 1 | Sentry account in the EU region (free Developer plan). Optional until staging | $0 |
 | Before Phase 2 | Buy the domain and put DNS on Cloudflare · Google Cloud project with OAuth clients (web, plus Android dev/staging with debug SHA-1) · PostHog Cloud EU project (free) | Domain about $10–40/yr |
 | Phase 3 | Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
@@ -2212,19 +2232,15 @@ CLAUDE.md's default order, with team books first:
 
 ## 21. Open items
 
-### 21.1 Still open after the Phase 0 review
+### 21.1 Owner questions
 
-The review answers (2026-12-02) are recorded in §2.3. Still open:
+All closed. Phase 0 was approved on 2026-12-02, and every answer is recorded in §2.3:
+- visual direction A (ADR-0025)
+- PIN reset as a one-time, default-on choice (ADR-0024)
+- the SPEC §14 audit-retention line (ADR-0020)
+- the three review interpretations: year names, the CLAUDE.md wording, the `noble` `-extra` image
 
-1. **The visual direction: A, B or C** (§12). Preview: `docs/design/visual-directions.html`.
-2. **PIN reset through the screen lock** (ADR-0024, R18). The system prompt also accepts enrolled
-   fingerprints and faces. Choose one:
-   - accept as is
-   - add an app-lock setting to turn the reset off (default on) — **recommended**: small, and it lets
-     people on shared phones opt out
-   - device credential only, through our own Kotlin
-3. Optional: add one line to SPEC §14 Retention, "Security audit events: 12 months, pseudonymized
-   on account purge (ADR-0020)". The SPEC is silent on it today, and I edit the SPEC only with your OK.
+New questions start in each phase's plan.
 
 ### 21.2 To verify, by phase
 

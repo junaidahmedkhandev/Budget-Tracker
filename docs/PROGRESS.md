@@ -2,29 +2,25 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state**: Phase 0 (discovery and design) is complete. The owner's review answers from
-  2026-12-02 are applied. **Waiting for**:
-  - the owner's choice of visual direction
-  - the remaining items in PLAN §21.1
-  - final approval
-
-  Branch `phase-0-discovery` is not pushed yet, because no GitHub remote exists. `main` still holds
-  only the original CLAUDE.md and SPEC.md (commit `f5c59af`); don't merge until the owner asks. There
-  is **no app code** yet.
-- **Next action**:
-  1. The owner opens `docs/design/visual-directions.html`, picks A, B or C, and answers PLAN §21.1.
-  2. Record the direction in PLAN §12 and here.
-  3. After approval, Phase 1 starts the way CLAUDE.md "How Each Phase Runs" describes: resume, plan in
-     plan mode, then wait for the OK.
+- **Current state**: **Phase 0 is approved** (owner, 2026-12-02) and merged into `main` by fast-forward.
+  - PLAN.md and `contracts/sync-protocol.md` are accepted.
+  - The visual direction is **A, Sukoon** (ADR-0025).
+  - Every owner question is closed (PLAN §21.1).
+  - Nothing is pushed yet, because no GitHub remote exists.
+  - There is **no app code** yet.
+- **Next action**: Phase 1 (Foundations), once the prerequisites below are done. Follow CLAUDE.md
+  "How Each Phase Runs":
+  1. Read this file, PLAN §19 Phase 1 and the spec sections it cites.
+  2. Plan in plan mode on a new branch, `phase-1-foundations`.
+  3. Wait for the OK.
 - **Phase 1 can't start until the owner has:**
   1. Upgraded the dev machine to Windows 11 (it runs pre-release build 21996, "Dev").
   2. Moved the repository to `C:\dev\budget-tracker`.
   3. Installed the tools listed below.
   4. Created the private GitHub repo and sent the URL. Then: `git remote add origin <url>`, and push
-     `main` and `phase-0-discovery`.
-  5. Picked the visual direction (PLAN §12; preview in `docs/design/visual-directions.html`).
-  6. Answered PLAN §21.1: the PIN-reset option (ADR-0024) and, optionally, one SPEC §14 retention line.
-  7. Sent the reference phone's model.
+     `main` (it contains all of Phase 0). Also push `phase-0-discovery` if the branch should exist on
+     GitHub.
+  5. Sent the reference phone's model.
 
   The app ID is a placeholder in Phase 1. The domain, and with it the real app ID, is needed before
   Phase 2.
@@ -92,7 +88,8 @@ proposals, including D1–D19 and the six Section 4 proposals.
 | 0021 | Hangfire.PostgreSql under the Hangfire LGPL exception | Accepted (review) |
 | 0022 | Shared test vectors: each stack runs a suite once it uses the rule | Accepted (review) |
 | 0023 | Naming budget and report periods | Accepted (review) |
-| 0024 | Reset a forgotten app PIN with the phone's screen lock | Accepted (review); one follow-up option open (PLAN §21.1) |
+| 0024 | Reset a forgotten app PIN with the phone's screen lock (asked once, default on) | Accepted (review; consent step added at approval) |
+| 0025 | Visual direction: A, Sukoon | Accepted (approval) |
 
 ### SPEC.md changes made in Phase 0 (owner-approved)
 
@@ -115,9 +112,10 @@ proposals, including D1–D19 and the six Section 4 proposals.
 | §16 environments | Staging only during development; production in Phase 7; costs approved first | 0005 |
 | §16 environments (review) | Local S3 store is SeaweedFS; RustFS is the fallback | 0018 |
 | §18 | Decision column replaced with Phase 0 results | 0002–0008, 0016, 0017 |
-
-**Not changed, waiting for the owner:** SPEC §14 Retention has no line for the audit log. PLAN §21.1
-item 3 proposes adding it.
+| Status line (approval) | Phase 0 approved; ADRs 0001–0025 | — |
+| §2.7 (approval) | Direction A, Sukoon, chosen | 0025 |
+| F4 (approval) | Forgotten PIN: one-time, default-on reset with the phone's screen lock, and what happens without it | 0024 |
+| §14 Retention (approval) | Security audit events: 12 months, pseudonymized on account purge | 0020 |
 
 ### CLAUDE.md changes (owner-approved in review; nothing else changed)
 
@@ -191,3 +189,10 @@ checked. Verified during the review (2026-12-02):
     - added `docs/design/visual-directions.html`, checked with headless Chrome screenshots of all
       three directions in light and dark, English and Urdu
     - committed; stopped again for the owner's decision on the direction
+  - **Phase 0 approved.**
+    - Direction A, Sukoon (ADR-0025); PLAN §12 marked as decided.
+    - PIN reset made a one-time, default-on choice when app lock is turned on. ADR-0024 rewritten,
+      including what happens when reset is off. Updated SPEC F4, PLAN §8, §15.4, §19 and R18.
+    - SPEC §14 audit-retention line.
+    - PLAN and the sync protocol marked accepted; PLAN §21.1 closed.
+    - Committed, then merged `phase-0-discovery` into `main` by fast-forward.
