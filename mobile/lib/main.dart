@@ -10,13 +10,16 @@ import 'package:kitaab/core/crash/crash_reporting.dart';
 import 'package:kitaab/core/crash/error_handlers.dart';
 import 'package:kitaab/core/db/app_database.dart';
 import 'package:kitaab/core/db/database_connection.dart';
+import 'package:kitaab/core/platform/memory_policy.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
   installErrorHandlers();
+  applyDefaultMemoryLimits();
+  binding.addObserver(MemoryPressureObserver());
 
   // Before the first frame, only: open the database, read the local settings
   // and the app's own version (PLAN §3.4). Everything else waits.
@@ -48,8 +51,13 @@ Future<void> main() async {
 /// The deferred startup work, in order (PLAN §3.4).
 Future<void> _afterFirstFrame(ProviderContainer container) async {
   final crash = container.read(crashReportingProvider.notifier);
-  // 1. Crash reporting, if it's on.
+  // 1. Crash reporting, if it's on. Then the low-RAM limits (PLAN §3.4).
   await crash.start();
+  try {
+    await applyDeviceMemoryLimits();
+  } on Object catch (error, stackTrace) {
+    await crash.record(error, stackTrace);
+  }
   // 2. Analytics (Phase 2). 3. Remote config: offline keeps the cached
   // forced-update decision; anything else unexpected is reported.
   try {

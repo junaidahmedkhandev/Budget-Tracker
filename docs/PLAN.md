@@ -320,7 +320,7 @@ So the budget is set well below that.
 |---|---|
 | Total PSS on Home after a cold start | ≤ 110 MB |
 | Peak total PSS during the memory scenario | ≤ 150 MB |
-| Peak Dart heap (used, from the VM service) during the scenario | ≤ 40 MB |
+| Peak Dart heap (used, read in DevTools' Memory view during the scenario; not automated) | ≤ 40 MB |
 | Process peak RSS (`ProcessInfo.maxRss`, checked inside the test) | ≤ 220 MB |
 | Image cache (`PaintingBinding.imageCache.maximumSizeBytes`) | 24 MB; **12 MB** on a low-RAM device (`isLowRamDevice`, or ≤ 2 GB total RAM) |
 | SQLite per connection (`configureConnection`) | `cache_size` 2 MB; `mmap_size = 0`; `temp_store = FILE`, because the sqlite3mc build keeps temporary tables and large sorts in memory by default (`TEMP_STORE=2`, found in Phase 1); at most 2 connections (UI database isolate and the background-sync isolate) |
@@ -353,7 +353,9 @@ Rules that keep the app inside the budget:
   - it grows each phase: 10,000 transactions with scrolling, search and an attachment (Phase 4); five
     years of reports, CSV export and backup (Phase 6)
 - `mobile/tool/memory_check.ps1 -Device <serial>`:
-  - builds and installs the dev profile APK, then runs the scenario
+  - builds and installs the dev profile APK, measures Home after a cold start, then runs the scenario
+    with `flutter drive --profile` (`test_driver/integration_test.dart`), because memory in debug mode
+    means little
   - samples `dumpsys meminfo` every second
   - writes the peaks to `build/memory/<device>-<date>.md`
   - exits with a failure if a budget is exceeded

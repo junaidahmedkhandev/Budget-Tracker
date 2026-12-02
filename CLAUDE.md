@@ -72,6 +72,9 @@ current.
     `flutter gen-l10n` · `dart run swagger_parser` (DTOs from `contracts/openapi.json`)
   - Drift schema change: bump `schemaVersion`, then `dart run drift_dev make-migrations` (snapshot,
     steps and tests)
+  - memory budget on a device (PLAN §3.4): `powershell -File tool/memory_check.ps1 -Device <serial>`
+    (profile build, `dumpsys meminfo` PSS, and the scenario test's peak RSS); its parser test:
+    `powershell -File tool/test/memory_check_parser_test.ps1`
   - APK and AAB checks (ADR-0026): `tool/check_apk_abis.sh --require libflutter.so --require
   libapp.so <apk|aab>`, `tool/check_manifest_reach.sh <apk>` (needs aapt2; minSdk, INTERNET, required features); their tests:
   `bash tool/test/check_scripts_test.sh`
