@@ -1,0 +1,12 @@
+# DTOs generated from the server's OpenAPI document (SPEC §18 D6, ADR-0017): models only, with plain
+# Dart codecs (no serializer package). The API and sync clients are hand-written on Dio.
+# Regenerate: dart run swagger_parser (CI fails if the output differs, ADR-0008).
+swagger_parser:
+  schema_path: ../contracts/openapi.json
+  output_directory: lib/core/api/generated
+  generation:
+    serializer: plain
+    generate_docs: true
+    page_width: 80
+    operation_filters:
+      include_paths: []

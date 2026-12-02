@@ -7,7 +7,7 @@
   brought level with `main`. Part B (Flutter) continues on the same branch; **open a new PR at push
   point 2** (owner, 2026-12-02). Phase 0 is approved and on `main`.
 - **Next action**: continue with the first step below that isn't marked done. Commit after each step.
-  Right now: step 11. Flutter 3.50.1 is installed at `E:\FLutterSDK\flutter` (see the Flutter stop
+  Right now: step 11.2 (11.1 is done). Flutter 3.50.1 is installed at `E:\FLutterSDK\flutter` (see the Flutter stop
   row). The owner restarts VS Code and then says "continue".
 
 ### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
@@ -29,7 +29,8 @@ owner installs tools.
 | — | **New requirement: device reach** (owner, 2026-12-02): install on as many Android phones as possible, designed for 1–2 GB RAM | — | done: ADR-0026; SPEC §2.2, §11, §15, §18 D15; PLAN §2, §3.4 (device reach, memory budget), §17.1, R6, R19, R20, §19 Phases 1, 4 and 7, §20, §21.2; ADR-0014 and ADR-0017 amended. Checked first: Flutter 3.50.1, `sqlite3` 3.9.2 (sqlite3mc) and `sentry_flutter` 10.7.0 (Sentry NDK 0.17.6) all ship armeabi-v7a, arm64-v8a and x86_64, so nothing blocks it |
 | 9 | Flutter app project in `mobile/` (ADR-0026 Android settings, the ABI and manifest check scripts) | Flutter | done: `flutter create` worked with the path's space. Package `kitaab`, namespace and Kotlin package `kitaab.app`, flavors dev/staging/prod (`com.example.kitaab` + `.dev`/`.staging`, `default-flavor: dev`), minSdk 24 / target and compile 36 set explicitly, 11 hardware features `required="false"`, very_good_analysis, exact pins, Dependabot for pub (code-generation set grouped). `tool/check_apk_abis.sh` (APK and AAB) and `tool/check_manifest_reach.sh` (aapt2 badging: minSdk, the `INTERNET` permission, required features, allowlist `tool/allowed-required-features.txt`), with `tool/test/check_scripts_test.sh`: 27 pass. `INTERNET` added to the main manifest after the owner's review. Analyze clean, 1 widget test passes. No APK built yet (no Android SDK here until stop point 2), so the scripts run on real APKs first in CI (step 14) |
 | 10 | Dart primitives against the shared vectors | Flutter | done: `lib/core/` money (Money, CurrencyTable, ExchangeRate, conversion, allocation, rounding, formatting), time (LocalDate, LocalTime, `localDateTimeAt`, Periods), ids (UUIDv5, deterministic IDs), text (norm-v1), errors (DomainRuleException with the shared codes). All 10 Dart suites pass (267 cases); the catalog test also checks the schema rules, that the runner registry matches the catalog, and that `assets/seed/currencies.json` is byte-identical to the contract. Mutation checks: breaking the minus sign or the U+0130 rule fails the vectors. 295 tests; `lib/core` line coverage 100% (352/352). `flutter analyze` clean |
-| 11–14 | Flutter: skeleton (plus the memory scenario test and `tool/memory_check.ps1`), encrypted-DB host tests, design system A, `mobile.yml` (with the ABI, required-feature and minSdk checks). **Push point 2** | Flutter | |
+| 11 | Flutter skeleton, in parts: **11.1** packages, code generation, flavor config, English/Urdu with RTL, the 5-tab router · 11.2 Drift v1 (`kv_settings`) with snapshot and migration test, saved language · 11.3 remote config, forced update, dev network security config · 11.4 crash reporting and global errors · 11.5 memory rules, memory scenario test, `tool/memory_check.ps1` | Flutter | **11.1 done**: config/{dev,staging,prod}.json checked against `--flavor` at startup (staging and prod refuse to start until the domain exists); gen-l10n with 22 English keys and machine-drafted Urdu; go_router `StatefulShellRoute` with Home, Transactions, Add (opens over the tabs), Reports, More, and an ordered guard list; the More tab switches language at runtime (RTL checked in widget tests); DTOs from `openapi.json` by swagger_parser (plain codecs, models only). 312 tests, analyze clean. **Server fix found on the way** (own commit): numbers sent as strings are rejected, and response schemas stay open so new server fields can't break older apps |
+| 12–14 | Flutter: skeleton (plus the memory scenario test and `tool/memory_check.ps1`), encrypted-DB host tests, design system A, `mobile.yml` (with the ABI, required-feature and minSdk checks). **Push point 2** | Flutter | |
 | — | **STOP: Android Studio** and the phone, plus two emulators for the memory test: API 24 x86_64 with 1 GB RAM and API 36 x86_64 with 2 GB RAM (ADR-0026) | — | |
 | 15–18 | Run on the phone and both emulators, encrypted-DB spike (open time, APK size), Urdu font benchmark, the first memory measurement against PLAN §3.4, wrap-up. **Push point 3**, report | Android Studio, phone | |
 
@@ -234,6 +235,21 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | uuid | 4.6.0 | MIT (dependencies: crypto 3.0.8, fixnum 1.1.1, both BSD-3-Clause) | UUIDv5 now (it hashes `utf8.encode(name)`, checked in its source); UUIDv7 from Phase 3 | 1 |
 | unorm_dart | 0.3.4 | MIT | NFKC for norm-v1 (Unicode 18 data) | 1 |
 | meta | 1.19.0 | BSD-3-Clause | `@immutable` for pure-Dart value types; the version Flutter pins | 1 |
+| flutter_riverpod / riverpod_annotation | 3.5.0 / 4.0.8 | MIT | State and dependency injection | 1 |
+| go_router | 18.1.5 | BSD-3-Clause | Routing (no `package:flutter/material.dart` import, so no compatibility bridge; R15) | 1 |
+| flutter_localizations (SDK) / intl | SDK / 0.20.3 | BSD-3-Clause | gen-l10n output (Material's own localizations now come from `material_ui`) | 1 |
+| dio | 5.11.1 | MIT | HTTP (remote config in 11.3) | 1 |
+| drift / sqlite3 | 2.35.4 / 3.9.2 | MIT / MIT | Local database (11.2); sqlite3 with `source: sqlite3mc` (D1) | 1 |
+| path_provider | 2.1.6 | BSD-3-Clause | Database file location | 1 |
+| clock | 1.1.3 | Apache-2.0 | Injected clock | 1 |
+| package_info_plus / device_info_plus | 10.2.2 / 13.3.0 | BSD-3-Clause | App version for forced update; `isLowRamDevice` and total RAM for the memory rules (no Kotlin channel needed) | 1 |
+| url_launcher | 6.3.3 | BSD-3-Clause | Opens the store page from the forced-update screen | 1 |
+| sentry_flutter | 10.7.0 | MIT | Crash reporting (11.4; ADR-0003) | 1 |
+| build_runner / riverpod_generator / drift_dev (dev) | 2.17.1 / 4.0.10 / 2.35.3 | BSD-3-Clause / MIT / MIT | Code generation; the set resolves with analyzer 14.7.0, build 5.0.0, source_gen 4.3.1, dart_style 3.1.14, as PLAN §4.3 expects | 1 |
+| swagger_parser (dev) | 2.4.0 | MIT | DTOs from `openapi.json` (D6) | 1 |
+| mocktail (dev) | 1.0.5 | MIT | Test doubles | 1 |
+| riverpod_lint (analyzer plugin) | 3.2.0 | MIT | Riverpod lints through `plugins:` in `analysis_options.yaml` | 1 |
+| integration_test (SDK, dev) | SDK | BSD-3-Clause | The memory scenario (11.5) | 1 |
 | Images: `postgres:18.7`, `chrislusf/seaweedfs:4.56`, `axllent/mailpit:v1.34.1`, `dotnet/sdk:10.0.404-noble`, `dotnet/aspnet:10.0.15-noble-chiseled-extra` | by digest | PostgreSQL, Apache-2.0, MIT, MIT, MIT | Local services, tests and the API image (Testcontainers also pulls its `testcontainers/ryuk` cleanup image, MIT) | 1 |
 | CI: actions/checkout 7.0.1, actions/setup-dotnet 6.1.0 | by SHA | MIT | Workflows | 1 |
 | CI tools: gitleaks 8.30.1, Trivy 0.77.0, oasdiff 1.41.0 | by SHA-256 | MIT, Apache-2.0, Apache-2.0 | Secret scan, image scan, OpenAPI breaking changes. Not updated by Dependabot | 1 |
@@ -254,6 +270,9 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
+- `mobile/l10n/app_ur.arb` (Phase 1, step 11): navigation (ہوم، لین دین، شامل کریں، رپورٹس، مزید, from the
+  design preview), the add-transaction title, close, the empty state, the language and crash-report
+  settings, and the forced-update screen. The app name بجٹ ٹریکر is a placeholder like the English one.
 - PLAN §12.1: the direction names (Sukoon, Siyahi, Bahaar). These are design labels only and aren't
   shipped.
 - `docs/design/visual-directions.html`: preview-only strings for the Home and Add transaction screens
@@ -340,6 +359,8 @@ checked. Verified during the review (2026-12-02):
     ABIs. Wrote ADR-0026; updated SPEC, PLAN, ADR-0014 and ADR-0017.
   - Step 9: created the Flutter project in `mobile/` with the device-reach settings and check scripts.
   - Step 10: Dart money, time, ID and text primitives; every Dart vector suite passes.
+  - Step 11.1: skeleton shell. On the way, fixed the API: strict JSON numbers, and open response
+    schemas so the generated DTOs tolerate new server fields.
   - Owner additions after step 10:
     - `.github/scripts/check_invisible_chars.pl` fails on raw U+00A0, U+00AD, U+200B–U+200F,
       U+202A–U+202E, U+2066–U+2069 and U+FEFF (except a BOM at the very start) in tracked .dart .cs .kt

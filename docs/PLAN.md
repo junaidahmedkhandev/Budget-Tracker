@@ -476,13 +476,13 @@ test-vector catalog test checks the `schema.json` rules itself.
 | Flutter / Dart | 3.50.1 / 3.14.0 | BSD-3-Clause | SDK |
 | material_ui | 1.12.0 | BSD-3-Clause | Material widgets, now a standalone package (since Flutter 3.47); our design system is built on it |
 | flutter_riverpod / riverpod_annotation | 3.5.0 / 4.0.8 | MIT | State and dependency injection |
-| riverpod_generator / riverpod_lint (dev) | 4.0.10 / 3.2.0 | MIT | Code generation and lints |
+| riverpod_generator (dev) / riverpod_lint | 4.0.10 / 3.2.0 | MIT | Code generation and lints. riverpod_lint is an analyzer plugin, enabled under `plugins:` in `analysis_options.yaml`, not a pub dependency (Phase 1) |
 | go_router | 18.1.5 | BSD-3-Clause | Routing, deep links |
 | dio | 5.11.1 | MIT | HTTP |
 | drift / drift_dev (dev) | 2.35.4 / 2.35.3 | MIT | Local database, migrations, FTS5 |
 | sqlite3 | 3.9.2 | MIT | SQLite3MultipleCiphers through the build hook (D1); the SQLite3MultipleCiphers license is checked in the Phase 1 spike |
 | freezed (dev) / freezed_annotation | 4.0.3 / 3.1.0 | MIT | Immutable models |
-| json_serializable (dev) / json_annotation | 6.15.2 / 4.12.0 | BSD-3-Clause | JSON |
+| json_serializable (dev) / json_annotation | — | — | **Not used** (Phase 1): swagger_parser 2.4.0 generates plain Dart codecs (`serializer: plain`), so DTOs need no serializer package. Hand-written models parse JSON by hand |
 | build_runner (dev) | 2.17.1 | BSD-3-Clause | Code generation |
 | swagger_parser (dev) | 2.4.0 | MIT | DTOs from OpenAPI (D6) |
 | flutter_secure_storage | 11.2.0 | BSD-3-Clause | Keystore-backed secrets (DB key, tokens, PIN hash) |
@@ -1327,7 +1327,10 @@ The PIN hash, database key and tokens live in `flutter_secure_storage`, never in
 ### 10.1 Conventions
 
 - **Base URL**: `https://api.<domain>/v1` (staging: `https://api.staging.<domain>/v1`). JSON is
-  camelCase. Unknown request fields are rejected.
+  camelCase. Unknown request fields are rejected, and numbers must be JSON numbers (`"12345"` is
+  rejected; Phase 1). **Response schemas stay open** in `openapi.json`: the server may add response
+  fields at any time, and the app ignores fields it doesn't know (the generated DTOs keep them in
+  `additionalProperties`). Request schemas stay closed (Phase 1, `OpenResponseSchemas`).
 - **Data formats.**
   - Money is `{ "amountMinor": 12345, "currency": "PKR" }`.
   - Rates are decimal strings.
@@ -1750,8 +1753,9 @@ The app icon, store screenshots and feature graphic follow the chosen direction 
 ## 13. Localization and RTL (F34)
 
 - **Strings.**
-  - gen-l10n with `app_en.arb` and `app_ur.arb`; keys are namespaced (`entry.save`,
-    `error.book_access_revoked`, `category.expense.groceries`).
+  - gen-l10n with `app_en.arb` and `app_ur.arb`. Keys are namespaced with a camelCase prefix
+    (`entrySave`, `errorBookAccessRevoked`, `navHome`), because gen-l10n accepts only Dart identifiers
+    as keys (Phase 1). Every key has a description (`required-resource-attributes`).
   - ICU plurals and selects; strings are never concatenated.
   - Machine-drafted Urdu is listed in PROGRESS.md per phase for review by a native speaker.
 - **Numbers and money** go through our own formatter (§6.2), not `intl`'s currency format, so lakh

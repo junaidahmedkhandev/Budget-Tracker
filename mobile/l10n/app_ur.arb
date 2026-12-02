@@ -1,0 +1,21 @@
+{
+  "@@locale": "ur",
+  "appName": "بجٹ ٹریکر",
+  "navHome": "ہوم",
+  "navTransactions": "لین دین",
+  "navAdd": "شامل کریں",
+  "navReports": "رپورٹس",
+  "navMore": "مزید",
+  "addTransactionTitle": "لین دین شامل کریں",
+  "actionClose": "بند کریں",
+  "emptyNothingHereYet": "یہاں ابھی کچھ نہیں ہے",
+  "settingsLanguage": "زبان",
+  "languageEnglish": "English",
+  "languageUrdu": "اردو",
+  "settingsCrashReports": "کریش رپورٹس بھیجیں",
+  "settingsCrashReportsDetail": "اس سے مسائل حل کرنے میں مدد ملتی ہے۔ رپورٹس میں رقم، نام یا نوٹس کبھی شامل نہیں ہوتے۔",
+  "forcedUpdateTitle": "اپ ڈیٹ ضروری ہے",
+  "forcedUpdateBody": "یہ ورژن اب کام نہیں کرتا۔ ایپ استعمال کرتے رہنے کے لیے اسے اپ ڈیٹ کریں۔ آپ کا ڈیٹا اسی فون پر محفوظ رہتا ہے۔",
+  "forcedUpdateAction": "اپ ڈیٹ کریں",
+  "forcedUpdateStoreUnavailable": "اسٹور نہیں کھل سکا۔ ایپ کو Google Play سے اپ ڈیٹ کریں۔"
+}
