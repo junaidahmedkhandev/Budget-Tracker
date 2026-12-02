@@ -14,6 +14,7 @@ abstract final class Routes {
   static const add = '/add';
   static const reports = '/reports';
   static const more = '/more';
+  static const update = '/update';
 }
 
 /// The redirect guards, in order (PLAN §3.4): forced update, then onboarding

@@ -1,18 +1,41 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kitaab/app/routes.dart';
+import 'package:kitaab/core/config/forced_update.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
+import 'package:kitaab/features/app_update/presentation/forced_update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'app.g.dart';
 
-/// The app's router, with the redirect guards (PLAN §3.4).
+/// The app's router, with the redirect guards in order (PLAN §3.4): forced
+/// update first. Onboarding and app lock join in Phase 2.
 @Riverpod(keepAlive: true)
 GoRouter appRouter(Ref ref) {
+  final refresh = ValueNotifier<int>(0);
+  ref
+    ..listen(forcedUpdateProvider, (_, _) => refresh.value++)
+    ..onDispose(refresh.dispose);
+
+  String? forcedUpdateGuard(GoRouterState state) {
+    if (ref.read(forcedUpdateProvider)) {
+      return Routes.update;
+    }
+    return state.matchedLocation == Routes.update ? Routes.home : null;
+  }
+
   final router = buildRouter(
     rootNavigatorKey: GlobalKey<NavigatorState>(debugLabel: 'root'),
+    guards: [forcedUpdateGuard],
+    refreshListenable: refresh,
+    extraRoutes: [
+      GoRoute(
+        path: Routes.update,
+        builder: (context, state) => const ForcedUpdateScreen(),
+      ),
+    ],
   );
   ref.onDispose(router.dispose);
   return router;

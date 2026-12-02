@@ -1,39 +1,12 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kitaab/app/app.dart';
 import 'package:kitaab/core/db/app_database.dart';
-import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Pumps the app on an in-memory database, as if [settings] had been saved.
-Future<ProviderContainer> pumpApp(
-  WidgetTester tester, {
-  AppDatabase? database,
-  Map<String, String> settings = const {},
-}) async {
-  final db = database ?? AppDatabase(NativeDatabase.memory());
-  final container = ProviderContainer(
-    overrides: [
-      appDatabaseProvider.overrideWithValue(db),
-      initialSettingsProvider.overrideWithValue(settings),
-    ],
-  );
-  addTearDown(() async {
-    container.dispose();
-    if (database == null) {
-      await db.close();
-    }
-  });
-  await tester.pumpWidget(
-    UncontrolledProviderScope(container: container, child: const KitaabApp()),
-  );
-  await tester.pumpAndSettle();
-  return container;
-}
+import '../helpers/test_app.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -157,8 +130,7 @@ void main() {
   });
 
   test('only English and Urdu can be chosen', () {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
+    final container = createTestContainer();
 
     expect(
       () =>

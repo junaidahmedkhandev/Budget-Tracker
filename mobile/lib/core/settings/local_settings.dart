@@ -11,6 +11,9 @@ abstract final class SettingsKeys {
 
   /// `true` or `false`; crash reporting is on unless turned off (ADR-0003).
   static const crashReporting = 'telemetry.crash_reporting';
+
+  /// The last `/v1/config` response and its ETag, as JSON.
+  static const remoteConfig = 'config.remote_cache';
 }
 
 /// Reads and writes the device-local settings.
