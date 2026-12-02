@@ -21,7 +21,7 @@
   3. Installed the tools listed below.
   4. Sent the reference phone's model.
 
-  Pushed `main` once from your own terminal (`git push -u origin main`). That lets Git Credential
+  Push `main` once from your own terminal (`git push -u origin main`). That lets Git Credential
   Manager open the GitHub sign-in. Installing GitHub CLI (`gh auth login`) also lets later sessions
   push without a prompt.
 
