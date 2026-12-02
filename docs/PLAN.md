@@ -202,8 +202,9 @@ job, the outbox dispatcher** (owner, Phase 1 plan); Phase 1 doesn't wire it. The
 - Payloads contain no secrets. Verification and reset tokens are generated at send time from the user ID.
 
 **Observability.**
-- Serilog writes compact JSON to stdout. A destructuring policy drops anything on the denylist, and
-  request and response bodies are never logged.
+- Serilog writes compact JSON to stdout. An enricher (`SensitiveDataEnricher`) runs on every event. It
+  drops denylisted properties at any depth, and redacts email addresses, JWTs and bearer tokens inside
+  string values. Request and response bodies are never logged.
 - OpenTelemetry traces, metrics and logs are exported over OTLP when `Otel__Endpoint` is set.
 - Sentry runs with `SendDefaultPii=false` and a scrubbing `SetBeforeSend`.
 - A correlation-ID middleware echoes `X-Correlation-Id`.
@@ -1389,6 +1390,7 @@ message along with the correlation ID.
 | 401 | `auth_token_missing`, `auth_token_invalid`, `auth_token_expired`, `auth_invalid_credentials`, `auth_social_token_invalid`, `auth_refresh_invalid`, `auth_refresh_reuse_detected`, `auth_session_revoked`, `auth_account_deactivated` (the device removes that account's data) |
 | 403 | `auth_reauth_required`, `auth_email_not_verified`, `book_access_revoked` (ADR-0011), `book_read_only`, `forbidden` |
 | 404 | `book_not_found` (also returned to non-members, so books can't be discovered), `attachment_not_found`, `export_not_found`, `not_found` |
+| 405 / 415 | `method_not_allowed`, `unsupported_media_type` (generic HTTP errors, added in Phase 1) |
 | 409 | `auth_link_requires_verification`, `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
 | 410 | `sync_cursor_expired` |
 | 413 | `payload_too_large`, `sync_batch_too_large` |

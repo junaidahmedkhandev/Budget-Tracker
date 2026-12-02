@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- EF Core, storage, email, jobs, identity, observability and time adapters (PLAN §3.3). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Sentry" />
+    <PackageReference Include="Serilog" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kitaab.Application\Kitaab.Application.csproj" />
+    <ProjectReference Include="..\Kitaab.Domain\Kitaab.Domain.csproj" />
+  </ItemGroup>
+</Project>

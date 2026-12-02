@@ -16,7 +16,7 @@ owner installs tools.
 | 1 | Branch and repo basics (`.gitignore`, `.editorconfig`, Dependabot); record the plan decisions | — | done |
 | 2 | Shared test vectors (money, time, IDs, text) with `schema.json` and a catalog | — | done |
 | 3 | .NET solution; domain primitives test-first against the vectors; vector runners and catalog test | .NET SDK | done: 250 tests, Domain line coverage 99.4% |
-| 4 | API skeleton (pipeline, errors, logging, health, options, NFKC self-test, `/v1/config`, OpenAPI) and architecture tests | .NET SDK | |
+| 4 | API skeleton (pipeline, errors, logging, health, options, NFKC self-test, OpenAPI) and architecture tests. `/v1/config` and `/health/ready` moved to step 5, because they need the store and the database | .NET SDK | done: 284 tests |
 | 5 | Database: `KitaabDbContext`, first migration, migration bundle | .NET SDK | |
 | 6 | **STOP: Docker.** Give the owner the exact WSL and Docker Desktop commands for build 21996. Then docker-compose, `.env.example`, Dockerfile | Docker | |
 | 7 | Integration tests with Testcontainers | Docker | |
@@ -34,6 +34,13 @@ owner installs tools.
 - The .NET coverage gate is ≥ 90% on Domain and Application only (PLAN §17.1).
 - Goldens are generated and compared on Linux only: CI, or Docker locally. There's an **Update
   goldens** workflow (PLAN §17.1).
+
+**Carried forward** (deliberately not in Phase 1):
+- The rate limiter, authentication and the `426 app_version_unsupported` middleware arrive in Phase 2,
+  with the first endpoints that need them. Their places in the pipeline are noted in `Program.cs`.
+- The 2 MB request-body limit is configured on Kestrel. It gets its test with the first endpoint that
+  accepts a body (Phase 2), against a real Kestrel server, because the in-memory test server doesn't
+  apply Kestrel limits.
 
 **Owner setup:**
 - The owner pushes with GitHub Desktop until GitHub CLI is set up, which they plan to do before push
@@ -152,6 +159,17 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | xunit.v3 | 4.0.3 | Apache-2.0 | Test framework, on the Microsoft Testing Platform | 1 |
 | Shouldly | 4.3.0 | BSD-3-Clause | Test assertions | 1 |
 | coverlet.MTP | 10.1.1 | MIT | Coverage and the ≥ 90% gate on Domain and Application | 1 |
+| Microsoft.AspNetCore.OpenApi | 10.0.15 | MIT | OpenAPI document | 1 |
+| Microsoft.Extensions.ApiDescription.Server | 10.0.15 | MIT | Writes `contracts/openapi.json` on every build | 1 |
+| Scalar.AspNetCore | 3.4.1 | MIT | API reference page, Development only | 1 |
+| Serilog | 4.3.0 | Apache-2.0 | The scrubbing enricher in Infrastructure | 1 |
+| Serilog.AspNetCore | 10.0.0 | Apache-2.0 | Logging host integration and request logging | 1 |
+| Serilog.Formatting.Compact | 3.0.0 | Apache-2.0 | Compact JSON logs to stdout | 1 |
+| Serilog.Sinks.OpenTelemetry | 4.3.0 | Apache-2.0 | Logs over OTLP when an endpoint is set | 1 |
+| OpenTelemetry.Extensions.Hosting, .Instrumentation.AspNetCore, .Instrumentation.Http, .Exporter.OpenTelemetryProtocol | 1.21.0 | Apache-2.0 | Traces and metrics; exported only when an endpoint is set | 1 |
+| Sentry, Sentry.AspNetCore | 7.1.0 | MIT | Error reporting, off without a DSN; events scrubbed (ADR-0003) | 1 |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | In-memory API host for tests | 1 |
+| TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests | 1 |
 
 **Rejected in Phase 1:** JsonSchema.Net 9.7.1. Its nuspec license is the Open Source Maintenance Fee EULA
 (`OSMFEULA.txt`), which isn't permissive. The catalog test checks the schema rules itself instead.
