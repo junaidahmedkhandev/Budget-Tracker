@@ -1,0 +1,33 @@
+{
+  "suite": "money.format",
+  "version": 1,
+  "description": "Display formatting, app only (PLAN §6.2, §13). Output: [sign] symbol U+00A0 number. The sign is U+2212 for a negative amount and '+' for a positive amount when sign = 'always'; zero has no sign. The sign is decided after display rounding. symbol is input.symbol, or the table symbol when it is null. Number: the integer part is grouped 'international' (groups of 3) or 'south_asian' (the last 3 digits, then groups of 2) with ','; with decimals = true and exponent > 0, '.' and exactly exponent digits follow; with decimals = false the amount is first rounded half away from zero to whole units. Digits are always ASCII. isolate = true wraps the result in U+2066 … U+2069 for use inside RTL text.",
+  "cases": [
+    {"name":"PKR whole rupees, decimals off","input":{"amountMinor":125000,"currency":"PKR","grouping":"international","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a01,250"}},
+    {"name":"PKR with decimals on","input":{"amountMinor":125050,"currency":"PKR","grouping":"international","symbol":null,"decimals":true,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a01,250.50"}},
+    {"name":"decimals off rounds half up","input":{"amountMinor":125050,"currency":"PKR","grouping":"international","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a01,251"}},
+    {"name":"decimals off rounds down","input":{"amountMinor":125049,"currency":"PKR","grouping":"international","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a01,250"}},
+    {"name":"negative uses the minus sign","input":{"amountMinor":-34000,"currency":"PKR","grouping":"international","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"−Rs\u00a0340"}},
+    {"name":"negative half rounds away from zero","input":{"amountMinor":-50,"currency":"PKR","grouping":"international","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"−Rs\u00a01"}},
+    {"name":"small negative rounds to unsigned zero","input":{"amountMinor":-49,"currency":"PKR","grouping":"international","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a00"}},
+    {"name":"zero","input":{"amountMinor":0,"currency":"PKR","grouping":"international","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a00"}},
+    {"name":"zero with sign always","input":{"amountMinor":0,"currency":"PKR","grouping":"international","symbol":null,"decimals":false,"sign":"always","isolate":false},"expected":{"text":"Rs\u00a00"}},
+    {"name":"positive with sign always","input":{"amountMinor":18500000,"currency":"PKR","grouping":"international","symbol":null,"decimals":false,"sign":"always","isolate":false},"expected":{"text":"+Rs\u00a0185,000"}},
+    {"name":"negative with sign always","input":{"amountMinor":-18500000,"currency":"PKR","grouping":"international","symbol":null,"decimals":false,"sign":"always","isolate":false},"expected":{"text":"−Rs\u00a0185,000"}},
+    {"name":"international grouping","input":{"amountMinor":123456700,"currency":"PKR","grouping":"international","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a01,234,567"}},
+    {"name":"south asian grouping, lakh","input":{"amountMinor":10000000,"currency":"PKR","grouping":"south_asian","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a01,00,000"}},
+    {"name":"south asian grouping, crore","input":{"amountMinor":1000000000,"currency":"PKR","grouping":"south_asian","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a01,00,00,000"}},
+    {"name":"south asian grouping, mixed","input":{"amountMinor":123456700,"currency":"PKR","grouping":"south_asian","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a012,34,567"}},
+    {"name":"south asian grouping, 4 digits","input":{"amountMinor":100000,"currency":"PKR","grouping":"south_asian","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a01,000"}},
+    {"name":"south asian grouping, 3 digits","input":{"amountMinor":99900,"currency":"PKR","grouping":"south_asian","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a0999"}},
+    {"name":"south asian with decimals","input":{"amountMinor":123456789,"currency":"PKR","grouping":"south_asian","symbol":null,"decimals":true,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a012,34,567.89"}},
+    {"name":"symbol PKR","input":{"amountMinor":125000,"currency":"PKR","grouping":"international","symbol":"PKR","decimals":false,"sign":"negative","isolate":false},"expected":{"text":"PKR\u00a01,250"}},
+    {"name":"symbol rupee sign","input":{"amountMinor":125000,"currency":"PKR","grouping":"international","symbol":"₨","decimals":false,"sign":"negative","isolate":false},"expected":{"text":"₨\u00a01,250"}},
+    {"name":"USD table symbol with cents","input":{"amountMinor":1999,"currency":"USD","grouping":"international","symbol":null,"decimals":true,"sign":"negative","isolate":false},"expected":{"text":"$\u00a019.99"}},
+    {"name":"JPY has no decimals","input":{"amountMinor":1999,"currency":"JPY","grouping":"international","symbol":null,"decimals":true,"sign":"negative","isolate":false},"expected":{"text":"¥\u00a01,999"}},
+    {"name":"KWD three decimals","input":{"amountMinor":1234567,"currency":"KWD","grouping":"international","symbol":null,"decimals":true,"sign":"negative","isolate":false},"expected":{"text":"KWD\u00a01,234.567"}},
+    {"name":"KWD decimals off","input":{"amountMinor":1234567,"currency":"KWD","grouping":"international","symbol":null,"decimals":false,"sign":"negative","isolate":false},"expected":{"text":"KWD\u00a01,235"}},
+    {"name":"isolated for RTL text","input":{"amountMinor":-125000,"currency":"PKR","grouping":"international","symbol":null,"decimals":false,"sign":"negative","isolate":true},"expected":{"text":"\u2066−Rs\u00a01,250\u2069"}},
+    {"name":"maximum amount","input":{"amountMinor":9007199254740991,"currency":"PKR","grouping":"south_asian","symbol":null,"decimals":true,"sign":"negative","isolate":false},"expected":{"text":"Rs\u00a09,00,71,99,25,47,409.91"}}
+  ]
+}

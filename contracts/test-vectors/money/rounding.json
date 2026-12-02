@@ -1,0 +1,31 @@
+{
+  "suite": "money.rounding",
+  "version": 1,
+  "description": "roundHalfAwayFromZero (PLAN §6.2). input.value is a decimal string: optional '-', digits, optional '.' and digits. expected.value is the nearest integer; an exact half rounds away from zero. A result outside ±(2^53 − 1) is the error money_out_of_range.",
+  "cases": [
+    {"name":"zero","input":{"value":"0"},"expected":{"value":0}},
+    {"name":"integer stays","input":{"value":"42"},"expected":{"value":42}},
+    {"name":"negative integer stays","input":{"value":"-42"},"expected":{"value":-42}},
+    {"name":"0.4 rounds down","input":{"value":"0.4"},"expected":{"value":0}},
+    {"name":"0.5 rounds away from zero","input":{"value":"0.5"},"expected":{"value":1}},
+    {"name":"0.6 rounds up","input":{"value":"0.6"},"expected":{"value":1}},
+    {"name":"1.5 rounds to 2","input":{"value":"1.5"},"expected":{"value":2}},
+    {"name":"2.5 rounds to 3 (not to even)","input":{"value":"2.5"},"expected":{"value":3}},
+    {"name":"-0.4 rounds to 0","input":{"value":"-0.4"},"expected":{"value":0}},
+    {"name":"-0.5 rounds away from zero","input":{"value":"-0.5"},"expected":{"value":-1}},
+    {"name":"-1.5 rounds to -2","input":{"value":"-1.5"},"expected":{"value":-2}},
+    {"name":"-2.5 rounds to -3 (not to even)","input":{"value":"-2.5"},"expected":{"value":-3}},
+    {"name":"just below a half","input":{"value":"2.4999999999"},"expected":{"value":2}},
+    {"name":"just above a half","input":{"value":"2.5000000001"},"expected":{"value":3}},
+    {"name":"tiny positive","input":{"value":"0.0000000001"},"expected":{"value":0}},
+    {"name":"tiny negative","input":{"value":"-0.0000000001"},"expected":{"value":0}},
+    {"name":"large half","input":{"value":"12345678.5"},"expected":{"value":12345679}},
+    {"name":"large negative half","input":{"value":"-12345678.5"},"expected":{"value":-12345679}},
+    {"name":"many decimal places","input":{"value":"99.99999999999999999999"},"expected":{"value":100}},
+    {"name":"largest in range after rounding","input":{"value":"9007199254740990.5"},"expected":{"value":9007199254740991}},
+    {"name":"smallest in range after rounding","input":{"value":"-9007199254740990.5"},"expected":{"value":-9007199254740991}},
+    {"name":"rounds past the maximum","input":{"value":"9007199254740991.5"},"expected":{"error":"money_out_of_range"}},
+    {"name":"rounds past the minimum","input":{"value":"-9007199254740991.5"},"expected":{"error":"money_out_of_range"}},
+    {"name":"beyond the maximum","input":{"value":"9007199254740992"},"expected":{"error":"money_out_of_range"}}
+  ]
+}

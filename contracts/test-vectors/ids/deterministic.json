@@ -1,0 +1,26 @@
+{
+  "suite": "ids.deterministic",
+  "version": 1,
+  "description": "Deterministic IDs (ADR-0009, PLAN §6.1). expected.name is the exact UUIDv5 name and expected.uuid = UUIDv5(namespace, name). Names: seededCategory 'category:<systemKey>' in the book; tag 'tag:<norm-v1 tag form>' in the book; keywordRule 'keyword:<norm-v1>' in the book; occurrence '<YYYY-MM-DD>' in the rule; userSettings 'user-settings' and notificationPreferences 'notification-preferences' in the user; budgetAlert 'alert:<userId>:<periodStart>:<threshold>' in the budget. UUIDs inside names are lowercase hyphenated whatever the input case. A tag or keyword that normalizes to empty is empty_name.",
+  "cases": [
+    {"name":"seeded category","input":{"kind":"seededCategory","bookId":"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","systemKey":"expense.groceries"},"expected":{"name":"category:expense.groceries","uuid":"e0d5a8f8-d8d3-5dc3-b396-4feda9655fb3"}},
+    {"name":"seeded subcategory","input":{"kind":"seededCategory","bookId":"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","systemKey":"expense.groceries.kiryana"},"expected":{"name":"category:expense.groceries.kiryana","uuid":"71319d3b-7ce4-5a29-ad05-643e3b042e46"}},
+    {"name":"seeded category in another book differs","input":{"kind":"seededCategory","bookId":"0193a1b2-c3d4-7a00-9b11-223344556677","systemKey":"expense.groceries"},"expected":{"name":"category:expense.groceries","uuid":"e434a06b-cdeb-5762-8dc6-33014cccc68d"}},
+    {"name":"tag, plain","input":{"kind":"tag","bookId":"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","name":"food"},"expected":{"name":"tag:food","uuid":"7354a27e-6429-58fd-97df-d2ea01d9c6b5"}},
+    {"name":"tag, hash and case and spaces give the same ID","input":{"kind":"tag","bookId":"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","name":"  #Food "},"expected":{"name":"tag:food","uuid":"7354a27e-6429-58fd-97df-d2ea01d9c6b5"}},
+    {"name":"tag, Urdu","input":{"kind":"tag","bookId":"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","name":"سبزی"},"expected":{"name":"tag:سبزی","uuid":"4a154404-ea26-5452-92a1-24adcc7df2a0"}},
+    {"name":"tag, Arabic yeh gives the same ID as Urdu","input":{"kind":"tag","bookId":"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","name":"سبزي"},"expected":{"name":"tag:سبزی","uuid":"4a154404-ea26-5452-92a1-24adcc7df2a0"}},
+    {"name":"tag, only a hash","input":{"kind":"tag","bookId":"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","name":" # "},"expected":{"error":"empty_name"}},
+    {"name":"keyword rule","input":{"kind":"keywordRule","bookId":"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","keyword":"Petrol"},"expected":{"name":"keyword:petrol","uuid":"10a15a6b-3b04-5193-a4a8-0e552b9d89c7"}},
+    {"name":"keyword rule keeps a hash","input":{"kind":"keywordRule","bookId":"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","keyword":"#1 Shop"},"expected":{"name":"keyword:#1 shop","uuid":"f5e33463-b567-5bfb-9c07-e03f9314258d"}},
+    {"name":"keyword rule, Urdu with diacritics","input":{"kind":"keywordRule","bookId":"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","keyword":"پٹرول\u064e"},"expected":{"name":"keyword:پٹرول","uuid":"5b0dd099-6102-5414-9bb3-81a564938aba"}},
+    {"name":"keyword rule, blank","input":{"kind":"keywordRule","bookId":"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","keyword":"\u200b "},"expected":{"error":"empty_name"}},
+    {"name":"recurring occurrence","input":{"kind":"occurrence","ruleId":"0193a1b2-c3d4-7a00-9b11-223344556677","date":"2026-12-01"},"expected":{"name":"2026-12-01","uuid":"5078fc28-ed07-5164-93d7-d5064c21886b"}},
+    {"name":"recurring occurrence on a leap day","input":{"kind":"occurrence","ruleId":"0193a1b2-c3d4-7a00-9b11-223344556677","date":"2028-02-29"},"expected":{"name":"2028-02-29","uuid":"20a932a0-f708-5c23-871d-73f4242529d6"}},
+    {"name":"user settings","input":{"kind":"userSettings","userId":"0193a1b2-c3d4-7cde-a012-fedcba987654"},"expected":{"name":"user-settings","uuid":"f156937f-f330-5f06-a219-518a31f06768"}},
+    {"name":"notification preferences","input":{"kind":"notificationPreferences","userId":"0193a1b2-c3d4-7cde-a012-fedcba987654"},"expected":{"name":"notification-preferences","uuid":"d8081a2b-9701-5309-b851-bd221c862e55"}},
+    {"name":"budget alert","input":{"kind":"budgetAlert","budgetId":"0193a1b2-c3d4-7f00-b0b0-0123456789ab","userId":"0193a1b2-c3d4-7cde-a012-fedcba987654","periodStart":"2026-11-25","threshold":80},"expected":{"name":"alert:0193a1b2-c3d4-7cde-a012-fedcba987654:2026-11-25:80","uuid":"c6c40154-b958-52ed-89f2-6aeb43974f09"}},
+    {"name":"budget alert, uppercase user ID is written lowercase","input":{"kind":"budgetAlert","budgetId":"0193a1b2-c3d4-7f00-b0b0-0123456789ab","userId":"0193A1B2-C3D4-7CDE-A012-FEDCBA987654","periodStart":"2026-11-25","threshold":100},"expected":{"name":"alert:0193a1b2-c3d4-7cde-a012-fedcba987654:2026-11-25:100","uuid":"071c7252-e0a1-5d55-93f9-6a97fac47a3a"}},
+    {"name":"uppercase namespace gives the same ID","input":{"kind":"userSettings","userId":"0193A1B2-C3D4-7CDE-A012-FEDCBA987654"},"expected":{"name":"user-settings","uuid":"f156937f-f330-5f06-a219-518a31f06768"}}
+  ]
+}

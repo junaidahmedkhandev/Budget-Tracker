@@ -569,8 +569,12 @@ An aggregate is versioned and synced as one unit (SPEC §9). Its children travel
 
 - **`Money`** is an `amountMinor` plus an ISO 4217 code. C# uses `long`; Dart uses `int`. Construction
   rejects |amount| > 2^53 − 1.
-- **Currency table.** Code, exponent, symbol and English name. Seeded on the server by migration and
-  bundled in the app (`assets/seed/currencies.json`). A test vector checks the two copies match.
+- **Currency table.** Code, exponent, symbol and English name.
+  - The source of truth is `contracts/reference/currencies.json`, 155 currencies. It's built from the
+    ISO 4217 list (without funds, metals and test codes) and CLDR English names and narrow symbols, so
+    PKR is `Rs`.
+  - The server seeds `reference.currencies` from it by migration. The app bundles a byte-identical
+    copy (`assets/seed/currencies.json`), and a test in each stack checks the copies match.
 - **Arithmetic.**
   - Add and subtract are allowed only within one currency; anything else throws.
   - Integer multiplication is allowed.
@@ -591,6 +595,11 @@ An aggregate is versioned and synced as one unit (SPEC §9). Its children travel
   - Decimals can be turned off per currency (off for PKR by default). With decimals off, amounts are
     rounded half away from zero for display only; totals are always computed in minor units.
   - Digits are Western in both English and Urdu.
+  - The layout is `[sign]symbol` + no-break space + number. The minus sign is U+2212 (`−Rs 340`).
+    A `+` appears only where a screen asks for it, such as income.
+  - The sign is decided after display rounding, so −0.49 shows as `Rs 0`.
+  - Inside Urdu text the whole amount is wrapped in an LTR isolate (U+2066 … U+2069).
+  - The exact rules are pinned by the `money.format` vectors.
 
 ### 6.3 Time (SPEC §8.2)
 
@@ -859,9 +868,14 @@ Dart validators (instant feedback) both run them.
   2. Remove U+200B, U+FEFF and U+00AD. ZWNJ and ZWJ are kept.
   3. Map Arabic letter variants to Urdu forms: ي and ى → ی, ك → ک, ه → ہ.
   4. Remove Arabic diacritics (U+064B–U+065F, U+0670).
-  5. Lowercase with locale-independent rules.
-  6. Trim, and collapse whitespace runs to one space.
-  7. For tags only: remove a leading `#`.
+  5. Lowercase with locale-independent rules: the Unicode **simple** case mapping, code point by code
+     point. So `İ` → `i`, and every `Σ` → `σ` (no final-sigma form).
+  6. Trim, and collapse whitespace runs to one space. Whitespace means the Unicode White_Space
+     characters.
+  7. For tags only: remove one leading `#`, then trim again. So `# Food` and `#Food` both become `food`.
+
+  Steps 5–7 were made precise while writing the `text.normalize` vectors in Phase 1, before any code
+  depended on them.
 
 ## 7. PostgreSQL schema
 
@@ -1953,12 +1967,17 @@ Because the app works offline, a short server outage doesn't stop anyone using i
 
 ```json
 { "suite": "money.rounding", "version": 1,
-  "cases": [ { "name": "0.5 rounds away from zero", "input": { "value": "0.5" }, "expected": { "minor": 1 } } ] }
+  "cases": [ { "name": "0.5 rounds away from zero", "input": { "value": "0.5" }, "expected": { "value": 1 } } ] }
 ```
+
+Errors are written `"expected": { "error": "<code>" }`. The codes are listed in
+`contracts/test-vectors/README.md`.
 
 **Runners.**
 - C#: xUnit `[Theory]` with `MemberData`. Dart: `test` loops. Both read the files from the repo root.
-- A catalog test fails if a suite has no runner in a stack it's marked for.
+- `contracts/test-vectors/catalog.json` lists every suite and the stacks that run it.
+- A catalog test fails if a suite has no runner in a stack it's marked for, or if a file isn't in the
+  catalog.
 
 **Rule for the C# column (approved, ADR-0022):** a suite whose only server-side consumer arrives in v1.1
 (the AI tools, the backstop generator) gets its C# runner in v1.1. "Both stacks pass every vector"
