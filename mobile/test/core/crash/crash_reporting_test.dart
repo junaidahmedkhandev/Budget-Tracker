@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/crash/crash_reporting.dart';
 import 'package:kitaab/core/crash/crash_scrubbing.dart';
 import 'package:kitaab/core/errors/domain_rule_exception.dart';
@@ -114,6 +115,32 @@ void main() {
     test('scrubBreadcrumb passes a null through', () {
       expect(scrubBreadcrumb(null, Hint()), isNull);
     });
+  });
+
+  test('the Sentry options send nothing personal, natively either', () {
+    final options = SentryFlutterOptions();
+    final config = AppConfig(
+      flavor: Flavor.staging,
+      apiBaseUrl: Uri.parse('https://api.staging.example.org'),
+      sentryDsn: 'https://key@o1.ingest.de.sentry.io/1',
+    );
+
+    configureSentry(options, config);
+
+    expect(options.dsn, config.sentryDsn);
+    expect(options.environment, 'staging');
+    expect(options.sendDefaultPii, isFalse);
+    expect(options.attachScreenshot, isFalse);
+    expect(options.attachViewHierarchy, isFalse);
+    expect(options.enableAutoNativeBreadcrumbs, isFalse);
+    expect(options.enableTombstone, isFalse);
+    expect(options.attachThreads, isFalse);
+    expect(options.enableAutoPerformanceTracing, isFalse);
+    expect(options.tracesSampleRate, isNull);
+    expect(options.replay.sessionSampleRate, isNull);
+    expect(options.replay.onErrorSampleRate, isNull);
+    expect(options.beforeSend, isNotNull);
+    expect(options.beforeBreadcrumb, isNotNull);
   });
 
   group('CrashReporting', () {

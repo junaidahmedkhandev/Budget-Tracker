@@ -57,7 +57,14 @@ void main() {
 
     expect(await pragma('cache_size'), -2048);
     expect(await pragma('mmap_size'), 0);
-    expect(await pragma('temp_store'), 1, reason: '1 = FILE');
+    // temp_store stays at the default (0), which this build compiles as
+    // memory: no temporary file is written (PLAN §3.4).
+    expect(await pragma('temp_store'), 0);
+    final options = await database.customSelect('PRAGMA compile_options').get();
+    expect(
+      options.map((row) => row.read<String>('compile_options')),
+      contains('TEMP_STORE=2'),
+    );
     expect(await pragma('foreign_keys'), 1);
   });
 }

@@ -323,7 +323,7 @@ So the budget is set well below that.
 | Peak Dart heap (used, read in DevTools' Memory view during the scenario; not automated) | ≤ 40 MB |
 | Process peak RSS (`ProcessInfo.maxRss`, checked inside the test) | ≤ 220 MB |
 | Image cache (`PaintingBinding.imageCache.maximumSizeBytes`) | 24 MB; **12 MB** on a low-RAM device (`isLowRamDevice`, or ≤ 2 GB total RAM) |
-| SQLite per connection (`configureConnection`) | `cache_size` 2 MB; `mmap_size = 0`; `temp_store = FILE`, because the sqlite3mc build keeps temporary tables and large sorts in memory by default (`TEMP_STORE=2`, found in Phase 1); at most 2 connections (UI database isolate and the background-sync isolate) |
+| SQLite per connection (`configureConnection`) | `cache_size` 2 MB; `mmap_size = 0`; `temp_store` left at the build's default, memory (`TEMP_STORE=2`), so no temporary file is written and `sqlite3.tempDirectory` needn't be set on Android. Temporary data stays small because queries are paged and reports aggregate in SQL. Moving temp data to files needs `tempDirectory` set to the app cache, proof that the temp files are encrypted, and an ADR (owner, Phase 1). At most 2 connections (UI database isolate and the background-sync isolate) |
 
 These are starting targets. Phase 1 measures the skeleton. If its baseline already uses most of the
 budget, Claude stops and asks before changing the numbers or the design.
@@ -2163,7 +2163,8 @@ Feature IDs refer to the spec.
    - the **forced-update screen**, driven by `/v1/config` (widget test plus a manual check)
 6. D1 spike results are recorded in ADR-0002, and the decision is final. The spike covers: FTS5 with
    `contentless_delete=1`, the cipher being active, 16 KB alignment, the open time on the reference phone,
-   and the change in APK size.
+   the change in APK size, and a large sort on the encrypted database that writes no plaintext temporary
+   file (with `TEMP_STORE=2` confirmed in the Android build too).
 7. The Urdu typeface benchmark is recorded in ADR-0015, with a decision for dense screens.
 8. **Design system** for direction A, Sukoon (ADR-0025):
    - tokens (light and dark) and the type scale

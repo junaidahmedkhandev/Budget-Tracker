@@ -20,6 +20,37 @@ abstract interface class CrashBackend {
   Future<void> capture(Object error, StackTrace? stackTrace);
 }
 
+/// The Sentry options (ADR-0003). Dart events and breadcrumbs are scrubbed by
+/// [scrubEvent] and [scrubBreadcrumb]. Native Android crashes and ANRs are
+/// sent by the Android SDK and never pass through them, so they rely on what
+/// the native side is given:
+/// - `sendDefaultPii` off (copied to the Android options by sentry_flutter);
+/// - no user on the scope: the app never calls `Sentry.configureScope` with a
+///   user, and the scope synced to native carries only scrubbed breadcrumbs;
+/// - no screenshots or view hierarchy (both default to off on Android too);
+/// - no native automatic breadcrumbs (activity, system events, taps), which
+///   would bypass [scrubBreadcrumb];
+/// - no tombstones, no thread dumps on events, no tracing, no replay.
+void configureSentry(SentryFlutterOptions options, AppConfig config) {
+  options
+    ..dsn = config.sentryDsn
+    ..environment = config.flavor.name
+    ..sendDefaultPii = false
+    ..attachScreenshot = false
+    ..attachViewHierarchy = false
+    ..enableAutoNativeBreadcrumbs = false
+    ..enableTombstone = false
+    ..attachThreads = false
+    ..enableAutoPerformanceTracing = false
+    ..tracesSampleRate = null
+    ..maxBreadcrumbs = 30
+    ..beforeSend = scrubEvent
+    ..beforeBreadcrumb = scrubBreadcrumb;
+  options.replay
+    ..sessionSampleRate = null
+    ..onErrorSampleRate = null;
+}
+
 /// Sentry, EU region (the DSN decides), with everything personal scrubbed
 /// before sending. Only crashes and errors: no performance tracing, no
 /// screenshots, no view hierarchy, no session replay.
@@ -40,18 +71,7 @@ class SentryCrashBackend implements CrashBackend {
     if (!available || _running) {
       return;
     }
-    await SentryFlutter.init((options) {
-      options
-        ..dsn = _config.sentryDsn
-        ..environment = _config.flavor.name
-        ..sendDefaultPii = false
-        ..attachScreenshot = false
-        ..attachViewHierarchy = false
-        ..enableAutoPerformanceTracing = false
-        ..maxBreadcrumbs = 30
-        ..beforeSend = scrubEvent
-        ..beforeBreadcrumb = scrubBreadcrumb;
-    });
+    await SentryFlutter.init((options) => configureSentry(options, _config));
     _running = true;
   }
 
