@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shared test-vector suite",
+  "description": "One suite of shared test vectors, run by the C# and Dart tests (PLAN §17.2). The file path is <area>/<name>.json and the suite name is <area>.<name>.",
+  "type": "object",
+  "required": ["suite", "version", "description", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "suite": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/case" }
+    }
+  },
+  "$defs": {
+    "case": {
+      "type": "object",
+      "required": ["name", "input", "expected"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "input": { "type": "object" },
+        "expected": {
+          "description": "Either the result fields, or exactly one field 'error' holding a stable error code.",
+          "type": "object",
+          "minProperties": 1,
+          "if": { "required": ["error"] },
+          "then": {
+            "additionalProperties": false,
+            "properties": { "error": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" } }
+          }
+        }
+      }
+    }
+  }
+}

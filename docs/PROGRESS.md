@@ -2,31 +2,60 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state**: **Phase 0 is approved** (owner, 2026-12-02) and merged into `main` by fast-forward.
-  - PLAN.md and `contracts/sync-protocol.md` are accepted.
-  - The visual direction is **A, Sukoon** (ADR-0025).
-  - Every owner question is closed (PLAN §21.1).
-  - `origin` is set (https://github.com/junaidahmedkhandev/budget-tracker.git), but `main` is **not
-    pushed yet**. The push from Claude's session failed because no GitHub credentials are available
-    there. The owner runs `git push -u origin main` once in their own terminal.
-  - There is **no app code** yet.
-- **Next action**: Phase 1 (Foundations), once the prerequisites below are done. Follow CLAUDE.md
-  "How Each Phase Runs":
-  1. Read this file, PLAN §19 Phase 1 and the spec sections it cites.
-  2. Plan in plan mode on a new branch, `phase-1-foundations`.
-  3. Wait for the OK.
-- **Phase 1 can't start until the owner has:**
-  1. Upgraded the dev machine to Windows 11 (it runs pre-release build 21996, "Dev").
-  2. Moved the repository to `C:\dev\budget-tracker`.
-  3. Installed the tools listed below.
-  4. Sent the reference phone's model.
+- **Current state**: **Phase 1 (Foundations) is in progress** on branch `phase-1-foundations`. It's
+  committed after every step, and not pushed yet. Phase 0 is approved and on `main`.
+- **Next action**: continue with the first step below that isn't marked done. Commit after each step.
+  Right now: push point 1. The owner pushes `phase-1-foundations` and sends the CI results; fix what
+  fails, then the Flutter stop point.
 
-  Push `main` once from your own terminal (`git push -u origin main`). That lets Git Credential
-  Manager open the GitHub sign-in. Installing GitHub CLI (`gh auth login`) also lets later sessions
-  push without a prompt.
+### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
 
-  The app ID is a placeholder in Phase 1. The domain, and with it the real app ID, is needed before
-  Phase 2.
+Order: work that needs neither Flutter nor Android first. There are three stop points where the
+owner installs tools.
+
+| # | Step | Needs | Status |
+|---|---|---|---|
+| 1 | Branch and repo basics (`.gitignore`, `.editorconfig`, Dependabot); record the plan decisions | — | done |
+| 2 | Shared test vectors (money, time, IDs, text) with `schema.json` and a catalog | — | done |
+| 3 | .NET solution; domain primitives test-first against the vectors; vector runners and catalog test | .NET SDK | done: 250 tests, Domain line coverage 99.4% |
+| 4 | API skeleton (pipeline, errors, logging, health, options, NFKC self-test, OpenAPI) and architecture tests. `/v1/config` and `/health/ready` moved to step 5, because they need the store and the database | .NET SDK | done: 284 tests |
+| 5 | Database: `KitaabDbContext`, first migration (all module schemas, `reference.currencies` with 155 rows, `admin.remote_config`), migration bundle; `/v1/config` with ETag; `/health/ready` (database and bucket) | .NET SDK | done: 322 tests; the bundle builds |
+| 6 | docker-compose, `.env.example`, Dockerfile, Dependabot docker and docker-compose | Docker (CI only for now) | files done. **Local Docker is postponed** (owner, 2026-12-02): WSL and Docker Desktop weren't installed when checked, so Docker-based checks run only in GitHub Actions until the owner installs Docker. The install commands were given on 2026-12-02 |
+| 7 | Integration tests with Testcontainers | Docker (CI only for now) | written; **not run yet** (no Docker here). 16 tests: migrations on an empty database, revert and re-apply, the currency rows and their check constraint, the EF remote-config store, readiness and `/v1/config` against real services, SeaweedFS presigned PUT/GET (ADR-0018), and the API image's NFKC self-test. Locally they skip; with `CI=true` they fail without Docker (checked). Images come from `infra/docker-compose.yml`; a test checks every image is pinned by digest. 342 tests: 326 pass, 16 skipped here |
+| 8 | CI: `backend.yml`, `security.yml`. **Push point 1** (GitHub CLI if set up, otherwise the owner pushes) | GitHub CLI | workflows written. `backend.yml`: build, format, the `openapi.json` check, unit tests with the coverage gate, architecture tests, image build, integration tests (Testcontainers, incl. the image), Trivy, `docker compose --profile api up` with readiness and `/v1/config`, the bundle re-run and the currency count, and oasdiff. `security.yml`: gitleaks over the full history, vulnerable packages, the license allowlist (`backend/allowed-licenses.json`, checked locally: 155 packages pass), and a weekly run. GitHub CLI isn't installed, so **the owner pushes** (2026-12-02). **First CI run** (PR #1, 2026-12-02): security, oasdiff and every backend step up to Trivy passed, including all 16 Docker tests. Only `docker compose up` failed: the migrations image's bundle build had no `linux-x64` restore (NETSDK1047, reproduced and fixed locally). Workflows now run on pull requests and on pushes to `main` only, so a commit isn't checked twice. **Next**: the owner pushes the fix; check the compose step |
+| — | **STOP: Flutter.** Give the owner the full Part B install list, including the C/C++ compiler the encrypted-database tests on this PC need | — | list given (2026-12-02): Flutter 3.50.1 stable (Dart 3.14.0, zip SHA-256 `33c1e3d4…e140eb`) in `C:\dev\flutter` (no spaces), the VS Code Flutter and Dart extensions, `git config --global core.longpaths true`. **No C/C++ compiler needed**: `sqlite3` 3.9.2 with `source: sqlite3mc` downloads prebuilt, SHA-256-checked SQLite3MultipleCiphers binaries, Windows x64 included. Visual Studio Build Tools ("Desktop development with C++") only if the spike falls back to compiling from source (ADR-0002 fallback 1). Waiting for the owner |
+| 9–14 | Flutter: app project, primitives, skeleton, encrypted-DB host tests, design system A, `mobile.yml`. **Push point 2** | Flutter | |
+| — | **STOP: Android Studio** and the phone | — | |
+| 15–18 | Run on the phone, encrypted-DB spike (open time, APK size), Urdu font benchmark, wrap-up. **Push point 3**, report | Android Studio, phone | |
+
+**Decisions in the approved plan** (recorded in PLAN):
+- Placeholder app IDs `com.example.kitaab` (`.dev`, `.staging`); Kotlin/Gradle namespace `kitaab.app`
+  (ADR-0019).
+- Hangfire arrives in Phase 2, with the outbox job (PLAN §3.3, §19 Phase 2).
+- `global.json` pins SDK 10.0.401 with `rollForward: latestPatch` (PLAN §4.2).
+- The .NET coverage gate is ≥ 90% on Domain and Application only (PLAN §17.1).
+- The norm-v1 details from step 2 (simple case mapping, Unicode White_Space, tag `#` then trim):
+  approved by the owner on 2026-12-02 (PLAN §6.12).
+- **Docker runs only in CI for now** (owner, 2026-12-02). Tests that need Docker skip on a machine
+  without it, and must run in CI. When the owner says Docker is installed, run them locally too:
+  `docker compose up`, the Testcontainers tests, and the image test.
+- Goldens are generated and compared on Linux only: CI, or Docker locally. There's an **Update
+  goldens** workflow (PLAN §17.1).
+
+**Carried forward** (deliberately not in Phase 1):
+- The rate limiter, authentication and the `426 app_version_unsupported` middleware arrive in Phase 2,
+  with the first endpoints that need them. Their places in the pipeline are noted in `Program.cs`.
+- The 2 MB request-body limit is configured on Kestrel. It gets its test with the first endpoint that
+  accepts a body (Phase 2), against a real Kestrel server, because the in-memory test server doesn't
+  apply Kestrel limits.
+
+**Owner setup:**
+- The owner pushes with GitHub Desktop until GitHub CLI is set up. At push point 1 (2026-12-02) `gh`
+  wasn't installed, so the owner pushes and pastes the CI errors. Claude's session has no GitHub
+  credentials.
+- The repo stays at `E:\C Work\GitHub\Budget-Tracker` on Windows build 21996 (PLAN R16).
+- The reference phone's model is still to be sent.
+- The app ID uses a placeholder until the domain is chosen, before Phase 2.
 
 ## Phase 0 summary (2026-12-02)
 
@@ -130,11 +159,45 @@ proposals, including D1–D19 and the six Section 4 proposals.
 
 ## Dependencies added
 
-None yet; Phase 0 is documents only. PLAN §4 lists the versions and licenses Phase 1 will pin. Each
-dependency is added to this table when it's introduced:
+Each dependency is added here when it's introduced. Licenses are read from the package's own metadata
+(the nuspec on nuget.org) at that time, not from memory.
 
 | Package | Version | License | Reason | Phase |
 |---|---|---|---|---|
+| xunit.v3 | 4.0.3 | Apache-2.0 | Test framework, on the Microsoft Testing Platform | 1 |
+| Shouldly | 4.3.0 | BSD-3-Clause | Test assertions | 1 |
+| coverlet.MTP | 10.1.1 | MIT | Coverage and the ≥ 90% gate on Domain and Application | 1 |
+| Microsoft.AspNetCore.OpenApi | 10.0.15 | MIT | OpenAPI document | 1 |
+| Microsoft.Extensions.ApiDescription.Server | 10.0.15 | MIT | Writes `contracts/openapi.json` on every build | 1 |
+| Scalar.AspNetCore | 3.4.1 | MIT | API reference page, Development only | 1 |
+| Serilog | 4.3.0 | Apache-2.0 | The scrubbing enricher in Infrastructure | 1 |
+| Serilog.AspNetCore | 10.0.0 | Apache-2.0 | Logging host integration and request logging | 1 |
+| Serilog.Formatting.Compact | 3.0.0 | Apache-2.0 | Compact JSON logs to stdout | 1 |
+| Serilog.Sinks.OpenTelemetry | 4.3.0 | Apache-2.0 | Logs over OTLP when an endpoint is set | 1 |
+| OpenTelemetry.Extensions.Hosting, .Instrumentation.AspNetCore, .Instrumentation.Http, .Exporter.OpenTelemetryProtocol | 1.21.0 | Apache-2.0 | Traces and metrics; exported only when an endpoint is set | 1 |
+| Sentry, Sentry.AspNetCore | 7.1.0 | MIT | Error reporting, off without a DSN; events scrubbed (ADR-0003) | 1 |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | In-memory API host for tests | 1 |
+| TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests | 1 |
+| Microsoft.EntityFrameworkCore, .Design | 10.0.15 | MIT | ORM and migrations (Design is build-time only) | 1 |
+| Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | PostgreSQL | EF Core provider | 1 |
+| Npgsql.OpenTelemetry | 10.0.4 | PostgreSQL | Database tracing | 1 |
+| EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names | 1 |
+| Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore | 10.0.15 | MIT | Database readiness check | 1 |
+| AWSSDK.S3 | 4.1.3.1 | Apache-2.0 | Object storage (bucket readiness now; attachments in Phase 4) | 1 |
+| Testcontainers, Testcontainers.PostgreSql | 4.17.0 | MIT (dependencies: Docker.DotNet.Enhanced, SSH.NET, SharpZipLib, BouncyCastle.Cryptography, all MIT) | PostgreSQL, SeaweedFS and the API image in integration tests | 1 |
+| dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and the migration bundle | 1 |
+| Images: `postgres:18.7`, `chrislusf/seaweedfs:4.56`, `axllent/mailpit:v1.34.1`, `dotnet/sdk:10.0.404-noble`, `dotnet/aspnet:10.0.15-noble-chiseled-extra` | by digest | PostgreSQL, Apache-2.0, MIT, MIT, MIT | Local services, tests and the API image (Testcontainers also pulls its `testcontainers/ryuk` cleanup image, MIT) | 1 |
+| CI: actions/checkout 7.0.1, actions/setup-dotnet 6.1.0 | by SHA | MIT | Workflows | 1 |
+| CI tools: gitleaks 8.30.1, Trivy 0.77.0, oasdiff 1.41.0 | by SHA-256 | MIT, Apache-2.0, Apache-2.0 | Secret scan, image scan, OpenAPI breaking changes. Not updated by Dependabot | 1 |
+| nuget-license (local tool) | 4.0.19 | Apache-2.0 | License gate in CI (step 8) | 1 |
+
+**Rejected in Phase 1:** JsonSchema.Net 9.7.1. Its nuspec license is the Open Source Maintenance Fee EULA
+(`OSMFEULA.txt`), which isn't permissive. The catalog test checks the schema rules itself instead.
+
+**Changed from PLAN §4.2 in Phase 1:** xunit.v3 4.x can't run through VSTest on the .NET 10 SDK, so
+`global.json` opts into the Microsoft Testing Platform. That drops Microsoft.NET.Test.Sdk and
+xunit.runner.visualstudio, and coverlet.MTP replaces coverlet.collector and ReportGenerator. PLAN §4.2 is
+updated.
 
 The design preview isn't app code and adds no dependency. It embeds 33 Lucide icons (lucide-static
 1.73.0, ISC) and loads fonts from Google Fonts (OFL).
@@ -157,8 +220,8 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 
 | Item | Status |
 |---|---|
-| OS | Windows "10 Pro", build **21996.1** (2021 pre-release "Dev" build) → upgrade to Windows 11 (the i7-8550U is supported; TPM 2.0 must be on) |
-| RAM / disk | 15.4 GB RAM; C: 132 GB free; E: 16 GB free → the repo moves to C: |
+| OS | Windows "10 Pro", build **21996.1** (2021 pre-release "Dev" build). **Kept** (owner, 2026-12-02); no upgrade for now. Docker Desktop and WSL 2 support on this build is unverified (PLAN R16) |
+| RAM / disk | 15.4 GB RAM; C: about 135 GB free; E: about 18 GB free. The repo **stays on E:** at `E:\C Work\GitHub\Budget-Tracker`, a path with a space. Keep SDKs, Gradle, pub, NuGet and Docker data in their default C: locations, so E: holds only the repo and its build outputs |
 | Git | 2.56.0 ✓ (set `core.longpaths true`) |
 | .NET SDK | 10.0.401 ✓ (update to the latest 10.0.4xx patch); 11.0.100 is also installed, so the repo pins 10.0 with `global.json` |
 | Node.js | v26.12.0 (not required) |
@@ -207,4 +270,10 @@ checked. Verified during the review (2026-12-02):
     - The shared-Google-account limit is stated.
   - Added `origin` (https://github.com/junaidahmedkhandev/budget-tracker.git). The push failed because
     there are no GitHub credentials in Claude's session (the sign-in dialog couldn't open); the owner
-    pushes from their own terminal.
+    pushed `main` with GitHub Desktop.
+  - Setup change (owner):
+    - The Windows upgrade and the move to `C:\dev\budget-tracker` are dropped. The repo stays at
+      `E:\C Work\GitHub\Budget-Tracker`.
+    - Updated PLAN R16, §20, §21.2 and ADR-0016.
+    - Docker Desktop and path-with-space problems get reported when they appear, and the owner decides
+      then.

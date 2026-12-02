@@ -13,8 +13,8 @@ Dart, because every `package:` import includes the package name.
   - .NET: `Kitaab.Domain`, `Kitaab.Application`, `Kitaab.Infrastructure`, `Kitaab.Api`, plus the test
     projects.
   - Dart: package `kitaab`.
-  - Android: the Gradle `namespace` and Kotlin package (chosen in Phase 1, independent of the
-    application ID).
+  - Android: the Gradle `namespace` and Kotlin package **`kitaab.app`** (chosen in Phase 1, independent
+    of the application ID; the placeholder application ID is `com.example.kitaab`).
   - Local infrastructure: the docker compose project and the local database name.
 - **The product name** appears only in:
   - display strings (the `appName` key in the ARB files, email templates, the website)

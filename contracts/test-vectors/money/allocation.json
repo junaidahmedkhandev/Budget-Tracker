@@ -1,0 +1,30 @@
+{
+  "suite": "money.allocation",
+  "version": 1,
+  "description": "Largest-remainder allocation (PLAN §6.2). weights are non-negative 32-bit integers with a positive sum (otherwise invalid_weights). Part i first gets floor(|total| × w_i / Σw); the leftover minor units go one each to the parts with the largest remainders, ties to the lower index. For a negative total, |total| is allocated and every part negated. Parts always sum to the total; a zero weight always gets 0.",
+  "cases": [
+    {"name":"three equal ways, one left over","input":{"totalMinor":100,"weights":[1,1,1]},"expected":{"parts":[34,33,33]}},
+    {"name":"three equal ways, two left over","input":{"totalMinor":101,"weights":[1,1,1]},"expected":{"parts":[34,34,33]}},
+    {"name":"negative total","input":{"totalMinor":-100,"weights":[1,1,1]},"expected":{"parts":[-34,-33,-33]}},
+    {"name":"exact proportions","input":{"totalMinor":1000,"weights":[1,2,3,4]},"expected":{"parts":[100,200,300,400]}},
+    {"name":"largest remainder wins","input":{"totalMinor":1001,"weights":[1,2,3,4]},"expected":{"parts":[100,200,300,401]}},
+    {"name":"three to one","input":{"totalMinor":5,"weights":[3,1]},"expected":{"parts":[4,1]}},
+    {"name":"one unit, tie goes to the first","input":{"totalMinor":1,"weights":[1,1]},"expected":{"parts":[1,0]}},
+    {"name":"one unit, three ways","input":{"totalMinor":1,"weights":[1,1,1]},"expected":{"parts":[1,0,0]}},
+    {"name":"zero total","input":{"totalMinor":0,"weights":[1,2]},"expected":{"parts":[0,0]}},
+    {"name":"zero weights get nothing","input":{"totalMinor":7,"weights":[0,1,0]},"expected":{"parts":[0,7,0]}},
+    {"name":"single part","input":{"totalMinor":10,"weights":[5]},"expected":{"parts":[10]}},
+    {"name":"percentages in basis points","input":{"totalMinor":10000,"weights":[3333,3333,3334]},"expected":{"parts":[3333,3333,3334]}},
+    {"name":"uneven basis points","input":{"totalMinor":999,"weights":[2500,2500,5000]},"expected":{"parts":[250,250,499]}},
+    {"name":"tie between later parts","input":{"totalMinor":2,"weights":[1,2,2,1]},"expected":{"parts":[0,1,1,0]}},
+    {"name":"negative with remainder","input":{"totalMinor":-101,"weights":[1,1,1]},"expected":{"parts":[-34,-34,-33]}},
+    {"name":"maximum total","input":{"totalMinor":9007199254740991,"weights":[1,2]},"expected":{"parts":[3002399751580330,6004799503160661]}},
+    {"name":"maximum total, huge weights","input":{"totalMinor":9007199254740991,"weights":[2147483647,1]},"expected":{"parts":[9007199250546687,4194304]}},
+    {"name":"minimum total","input":{"totalMinor":-9007199254740991,"weights":[1,1]},"expected":{"parts":[-4503599627370496,-4503599627370495]}},
+    {"name":"all weights zero","input":{"totalMinor":100,"weights":[0,0]},"expected":{"error":"invalid_weights"}},
+    {"name":"no weights","input":{"totalMinor":100,"weights":[]},"expected":{"error":"invalid_weights"}},
+    {"name":"negative weight","input":{"totalMinor":100,"weights":[1,-1,2]},"expected":{"error":"invalid_weights"}},
+    {"name":"weight above 32 bits","input":{"totalMinor":100,"weights":[2147483648,1]},"expected":{"error":"invalid_weights"}},
+    {"name":"total above the maximum","input":{"totalMinor":9007199254740992,"weights":[1,1]},"expected":{"error":"money_out_of_range"}}
+  ]
+}

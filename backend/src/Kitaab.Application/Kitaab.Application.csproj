@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Commands, queries, handlers and ports, by module and feature. Depends on Domain only (PLAN §3.3). -->
+  <ItemGroup>
+    <ProjectReference Include="..\Kitaab.Domain\Kitaab.Domain.csproj" />
+  </ItemGroup>
+</Project>

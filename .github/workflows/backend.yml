@@ -1,0 +1,174 @@
+# Backend CI (PLAN §17.1, Phase 1 acceptance items 1–4). Actions are pinned by commit SHA; tools that
+# are downloaded are pinned by version and checked against their published SHA-256.
+name: backend
+
+# Branches run through their pull request, and main on push, so a commit is checked once.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "contracts/**"
+      - "infra/**"
+      - ".editorconfig"
+      - ".dockerignore"
+      - ".github/workflows/backend.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "contracts/**"
+      - "infra/**"
+      - ".editorconfig"
+      - ".dockerignore"
+      - ".github/workflows/backend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-test:
+    name: Build, test, image and compose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: backend/global.json
+
+      - name: Restore
+        working-directory: backend
+        run: |
+          dotnet tool restore
+          dotnet restore
+
+      - name: Build (warnings are errors)
+        working-directory: backend
+        run: dotnet build --no-restore --configuration Release
+
+      - name: Formatting
+        working-directory: backend
+        run: dotnet format --verify-no-changes --no-restore
+
+      - name: contracts/openapi.json matches the build
+        run: |
+          if ! git diff --exit-code -- contracts/openapi.json; then
+            echo "::error::contracts/openapi.json is out of date. Run 'dotnet build' in backend/ and commit the file."
+            exit 1
+          fi
+
+      - name: Unit tests, with the coverage gate (Domain and Application, 90% of lines)
+        working-directory: backend
+        run: >-
+          dotnet test --project tests/Kitaab.UnitTests --no-build --configuration Release
+          --coverlet --coverlet-include "[Kitaab.Domain]*" --coverlet-include "[Kitaab.Application]*"
+          --coverlet-threshold 90
+
+      - name: Architecture tests
+        working-directory: backend
+        run: dotnet test --project tests/Kitaab.ArchitectureTests --no-build --configuration Release
+
+      - name: Build the API image
+        run: docker build --file backend/Dockerfile --target api --tag kitaab-api:ci .
+
+      # Testcontainers: PostgreSQL, SeaweedFS and the image just built. CI=true makes these tests
+      # mandatory (they never skip here).
+      - name: Integration tests
+        working-directory: backend
+        env:
+          KITAAB_API_IMAGE: kitaab-api:ci
+        run: dotnet test --project tests/Kitaab.IntegrationTests --no-build --configuration Release
+
+      - name: Install Trivy 0.77.0
+        run: |
+          curl --fail --silent --show-error --location --output /tmp/trivy.tar.gz \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tar.gz" | sha256sum --check
+          tar --extract --gzip --file /tmp/trivy.tar.gz --directory /tmp trivy
+
+      - name: Scan the image (high and critical, with a fix available)
+        run: /tmp/trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress kitaab-api:ci
+
+      # Acceptance item 1, and item 4's bundle: compose starts every service healthy; the migrations
+      # target (the EF bundle) applies to the empty database, then the API image serves requests.
+      - name: docker compose up, with the migrations and the API
+        run: |
+          cp infra/.env.example infra/.env
+          compose="docker compose --file infra/docker-compose.yml --profile api"
+          $compose up --detach --build
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:8080/health/ready; then
+              break
+            fi
+            if [ "$attempt" = 60 ]; then
+              echo "::error::The API didn't become ready within 2 minutes."
+              exit 1
+            fi
+            sleep 2
+          done
+          for service in postgres seaweedfs mailpit; do
+            status=$(docker inspect --format '{{.State.Health.Status}}' "$($compose ps --quiet "$service")")
+            echo "$service: $status"
+            [ "$status" = healthy ]
+          done
+          curl --fail --silent --show-error "http://127.0.0.1:8080/v1/config?platform=android" \
+            | jq --exit-status '.minSupportedVersion == "0.1.0"'
+
+      - name: The migration bundle is safe to run again
+        run: |
+          compose="docker compose --file infra/docker-compose.yml --profile api"
+          $compose run --rm migrate
+          count=$($compose exec -T postgres sh -c 'psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --tuples-only --no-align --command "select count(*) from reference.currencies"')
+          echo "currencies: $count"
+          [ "$count" = "$(jq '.currencies | length' contracts/reference/currencies.json)" ]
+
+      - name: Compose logs
+        if: failure()
+        run: docker compose --file infra/docker-compose.yml --profile api logs --no-color
+
+  openapi-breaking:
+    name: OpenAPI breaking changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install oasdiff 1.41.0
+        run: |
+          curl --fail --silent --show-error --location --output /tmp/oasdiff.tar.gz \
+            https://github.com/oasdiff/oasdiff/releases/download/v1.41.0/oasdiff_1.41.0_linux_amd64.tar.gz
+          echo "96365453163118e6503eb71742643d9ee67f91aedbaadd1a1ce9c6213e3b71c7  /tmp/oasdiff.tar.gz" | sha256sum --check
+          tar --extract --gzip --file /tmp/oasdiff.tar.gz --directory /tmp oasdiff
+
+      # The document is OpenAPI 3.1, which oasdiff supports in beta (PLAN §21.2). Until the base branch
+      # has a document, the comparison is with itself, which still checks that oasdiff can read it.
+      - name: Compare with the base branch
+        env:
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: |
+          if git cat-file -e "origin/$BASE_REF:contracts/openapi.json" 2>/dev/null; then
+            git show "origin/$BASE_REF:contracts/openapi.json" > /tmp/base-openapi.json
+          else
+            echo "origin/$BASE_REF has no contracts/openapi.json yet."
+            cp contracts/openapi.json /tmp/base-openapi.json
+          fi
+          /tmp/oasdiff breaking --fail-on ERR /tmp/base-openapi.json contracts/openapi.json

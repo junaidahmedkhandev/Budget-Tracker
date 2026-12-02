@@ -29,8 +29,8 @@ SPEC D20 and the `[bracket]` placeholders were left for the owner. These answers
 | Platforms | v1 is Android-only (ADR-0001) |
 | GitHub | The owner creates a private repo and sends the URL |
 | Git layout | The first commit on `main` holds the original CLAUDE.md and SPEC.md. Each phase gets a branch (`phase-0-discovery` first) |
-| Repository location | Moved to `C:\dev\budget-tracker` after Phase 0 is committed, before Phase 1 |
-| Dev machine | Upgraded to Windows 11 before Phase 1 |
+| Repository location | Stays at `E:\C Work\GitHub\Budget-Tracker` (changed by the owner on 2026-12-02; the earlier plan was to move it to `C:\dev\budget-tracker`). If the space in the path breaks a build tool, the owner decides then (PLAN R16) |
+| Dev machine | Stays on the current Windows build for now (changed by the owner on 2026-12-02; no Windows 11 upgrade). If Docker Desktop won't install, the owner decides then (PLAN R16) |
 | Minimum user age | 16+, to be confirmed by a lawyer |
 
 ## Consequences

@@ -1,0 +1,27 @@
+{
+  "suite": "money.limits",
+  "version": 1,
+  "description": "Money construction and arithmetic (PLAN §6.2). amountMinor must be within ±(2^53 − 1) (money_out_of_range). currency must be an uppercase code from the currency table (unknown_currency). add and subtract need the same currency (currency_mismatch). multiply takes a 32-bit integer factor. Every result is range-checked.",
+  "cases": [
+    {"name":"create at the maximum","input":{"op":"create","amountMinor":9007199254740991,"currency":"PKR"},"expected":{"amountMinor":9007199254740991,"currency":"PKR"}},
+    {"name":"create at the minimum","input":{"op":"create","amountMinor":-9007199254740991,"currency":"PKR"},"expected":{"amountMinor":-9007199254740991,"currency":"PKR"}},
+    {"name":"create above the maximum","input":{"op":"create","amountMinor":9007199254740992,"currency":"PKR"},"expected":{"error":"money_out_of_range"}},
+    {"name":"create below the minimum","input":{"op":"create","amountMinor":-9007199254740992,"currency":"PKR"},"expected":{"error":"money_out_of_range"}},
+    {"name":"create with an unknown currency","input":{"op":"create","amountMinor":100,"currency":"XYZ"},"expected":{"error":"unknown_currency"}},
+    {"name":"create with a lowercase code","input":{"op":"create","amountMinor":100,"currency":"pkr"},"expected":{"error":"unknown_currency"}},
+    {"name":"create zero-exponent currency","input":{"op":"create","amountMinor":500,"currency":"JPY"},"expected":{"amountMinor":500,"currency":"JPY"}},
+    {"name":"add","input":{"op":"add","a":{"amountMinor":125000,"currency":"PKR"},"b":{"amountMinor":250,"currency":"PKR"}},"expected":{"amountMinor":125250,"currency":"PKR"}},
+    {"name":"add reaching the maximum","input":{"op":"add","a":{"amountMinor":9007199254740990,"currency":"PKR"},"b":{"amountMinor":1,"currency":"PKR"}},"expected":{"amountMinor":9007199254740991,"currency":"PKR"}},
+    {"name":"add past the maximum","input":{"op":"add","a":{"amountMinor":9007199254740990,"currency":"PKR"},"b":{"amountMinor":2,"currency":"PKR"}},"expected":{"error":"money_out_of_range"}},
+    {"name":"add different currencies","input":{"op":"add","a":{"amountMinor":100,"currency":"PKR"},"b":{"amountMinor":100,"currency":"USD"}},"expected":{"error":"currency_mismatch"}},
+    {"name":"subtract to negative","input":{"op":"subtract","a":{"amountMinor":100,"currency":"PKR"},"b":{"amountMinor":250,"currency":"PKR"}},"expected":{"amountMinor":-150,"currency":"PKR"}},
+    {"name":"subtract reaching the minimum","input":{"op":"subtract","a":{"amountMinor":-9007199254740990,"currency":"PKR"},"b":{"amountMinor":1,"currency":"PKR"}},"expected":{"amountMinor":-9007199254740991,"currency":"PKR"}},
+    {"name":"subtract past the minimum","input":{"op":"subtract","a":{"amountMinor":-9007199254740990,"currency":"PKR"},"b":{"amountMinor":2,"currency":"PKR"}},"expected":{"error":"money_out_of_range"}},
+    {"name":"subtract different currencies","input":{"op":"subtract","a":{"amountMinor":100,"currency":"PKR"},"b":{"amountMinor":1,"currency":"JPY"}},"expected":{"error":"currency_mismatch"}},
+    {"name":"multiply","input":{"op":"multiply","a":{"amountMinor":3000000000000000,"currency":"PKR"},"factor":3},"expected":{"amountMinor":9000000000000000,"currency":"PKR"}},
+    {"name":"multiply past the maximum","input":{"op":"multiply","a":{"amountMinor":3000000000000000,"currency":"PKR"},"factor":4},"expected":{"error":"money_out_of_range"}},
+    {"name":"multiply two negatives","input":{"op":"multiply","a":{"amountMinor":-5,"currency":"PKR"},"factor":-3},"expected":{"amountMinor":15,"currency":"PKR"}},
+    {"name":"multiply by zero","input":{"op":"multiply","a":{"amountMinor":-12345,"currency":"PKR"},"factor":0},"expected":{"amountMinor":0,"currency":"PKR"}},
+    {"name":"multiply by the largest factor","input":{"op":"multiply","a":{"amountMinor":2,"currency":"PKR"},"factor":2147483647},"expected":{"amountMinor":4294967294,"currency":"PKR"}}
+  ]
+}

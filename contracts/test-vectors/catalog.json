@@ -1,0 +1,15 @@
+{
+  "description": "Every suite in contracts/test-vectors and the stacks that must run it (PLAN §17.2, ADR-0022). Each stack has a catalog test: it fails if a suite file is missing from this list, if a listed file is missing, or if the stack has no runner for a suite listed under its name. A suite whose C# runner is deferred lists only \"dart\" until then, with csharpFrom set.",
+  "suites": [
+    { "suite": "money.rounding", "file": "money/rounding.json", "stacks": ["csharp", "dart"], "fromPhase": 1 },
+    { "suite": "money.conversion", "file": "money/conversion.json", "stacks": ["csharp", "dart"], "fromPhase": 1 },
+    { "suite": "money.allocation", "file": "money/allocation.json", "stacks": ["csharp", "dart"], "fromPhase": 1 },
+    { "suite": "money.limits", "file": "money/limits.json", "stacks": ["csharp", "dart"], "fromPhase": 1 },
+    { "suite": "money.format", "file": "money/format.json", "stacks": ["dart"], "fromPhase": 1 },
+    { "suite": "time.local_date", "file": "time/local_date.json", "stacks": ["csharp", "dart"], "fromPhase": 1 },
+    { "suite": "time.periods", "file": "time/periods.json", "stacks": ["csharp", "dart"], "fromPhase": 1 },
+    { "suite": "ids.uuidv5", "file": "ids/uuidv5.json", "stacks": ["csharp", "dart"], "fromPhase": 1 },
+    { "suite": "ids.deterministic", "file": "ids/deterministic.json", "stacks": ["csharp", "dart"], "fromPhase": 1 },
+    { "suite": "text.normalize", "file": "text/normalize.json", "stacks": ["csharp", "dart"], "fromPhase": 1 }
+  ]
+}

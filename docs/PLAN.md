@@ -182,7 +182,8 @@ registered by convention. A decorator runs the FluentValidation validators. No M
 commands all write through it, so sequence order equals commit order.
 
 **Background jobs.** The Hangfire server runs inside the API process in v1 (one container), with
-PostgreSQL storage in the `hangfire` schema:
+PostgreSQL storage in the `hangfire` schema. **Hangfire is added in Phase 2, together with its first
+job, the outbox dispatcher** (owner, Phase 1 plan); Phase 1 doesn't wire it. The jobs:
 
 | Job | Schedule |
 |---|---|
@@ -201,8 +202,9 @@ PostgreSQL storage in the `hangfire` schema:
 - Payloads contain no secrets. Verification and reset tokens are generated at send time from the user ID.
 
 **Observability.**
-- Serilog writes compact JSON to stdout. A destructuring policy drops anything on the denylist, and
-  request and response bodies are never logged.
+- Serilog writes compact JSON to stdout. An enricher (`SensitiveDataEnricher`) runs on every event. It
+  drops denylisted properties at any depth, and redacts email addresses, JWTs and bearer tokens inside
+  string values. Request and response bodies are never logged.
 - OpenTelemetry traces, metrics and logs are exported over OTLP when `Otel__Endpoint` is set.
 - Sentry runs with `SendDefaultPii=false` and a scrubbing `SetBeforeSend`.
 - A correlation-ID middleware echoes `X-Correlation-Id`.
@@ -350,7 +352,7 @@ PROGRESS.md.
 
 | Package | Version | License | Purpose |
 |---|---|---|---|
-| .NET SDK / runtime | 10.0.4xx band, latest patch (10.0.401 installed); runtime 10.0.x | MIT | `global.json` pins 10.0.4xx with `rollForward: latestPatch`, because .NET 11 is also installed on the dev machine |
+| .NET SDK / runtime | SDK **10.0.401** (installed); runtime 10.0.x | MIT | `global.json` pins `10.0.401` with `rollForward: latestPatch`, so any newer 10.0.4xx patch also works (owner, Phase 1 plan). It's needed because .NET 11 is also installed on the dev machine |
 | Microsoft.AspNetCore.OpenApi | 10.0.15 | MIT | OpenAPI document |
 | Microsoft.Extensions.ApiDescription.Server | 10.0.15 | MIT | Exports `openapi.json` at build time to `contracts/` |
 | Scalar.AspNetCore | 3.4.1 | MIT | API reference UI, outside production only |
@@ -377,18 +379,20 @@ Test and tooling packages:
 
 | Package | Version | License | Purpose |
 |---|---|---|---|
-| xunit.v3 / xunit.runner.visualstudio | 4.0.3 / 4.0.1 | Apache-2.0 | Test framework |
-| Microsoft.NET.Test.Sdk | 18.12.0 | MIT | Test host |
+| xunit.v3 | 4.0.3 | Apache-2.0 | Test framework. It runs on the Microsoft Testing Platform (`"test": {"runner": "Microsoft.Testing.Platform"}` in `global.json`): the .NET 10 SDK no longer runs it through VSTest, so Microsoft.NET.Test.Sdk and xunit.runner.visualstudio aren't used (Phase 1) |
 | Shouldly | 4.3.0 | BSD-3-Clause | Assertions (chosen over AwesomeAssertions: smaller) |
 | Testcontainers.PostgreSql | 4.17.0 | MIT | Real PostgreSQL 18 in integration tests |
+| Testcontainers | 4.17.0 | MIT | Generic containers in integration tests: SeaweedFS and the built API image |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | In-memory API host |
 | Microsoft.Extensions.TimeProvider.Testing | 10.11.1 | MIT | `FakeTimeProvider` |
 | TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests (NetArchTest has had no release since 2021) |
 | Respawn | 7.0.0 | Apache-2.0 | Resets the database between integration tests |
-| coverlet.collector | 10.1.1 | MIT | Coverage |
+| coverlet.MTP | 10.1.1 | MIT | Coverage and the ≥ 90% gate (`--coverlet-threshold`), on the testing platform. It replaces coverlet.collector and ReportGenerator (Phase 1). Microsoft's own coverage extension isn't used, because its license isn't permissive |
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and bundles |
 | nuget-license (local tool) | 4.0.19 | Apache-2.0 | License gate |
-| dotnet-reportgenerator-globaltool (local tool) | 5.6.1 | Apache-2.0 | Coverage report and threshold |
+
+**Not used:** JsonSchema.Net 9.x moved to the Open Source Maintenance Fee EULA (checked in Phase 1). The
+test-vector catalog test checks the `schema.json` rules itself.
 
 ### 4.3 Mobile (Flutter)
 
@@ -463,18 +467,22 @@ go_router and sentry_flutter).
 |---|---|---|---|
 | PostgreSQL | 18 (image `postgres:18.7`) | PostgreSQL | Local and Testcontainers; DO Managed PostgreSQL 18 in the cloud |
 | Mailpit | `axllent/mailpit:v1.34.1` | MIT | Local email |
-| SeaweedFS (S3 gateway) | pinned in Phase 1 | Apache-2.0 | Local object storage (ADR-0018). RustFS is the fallback |
-| ASP.NET runtime image | `mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra`, pinned by digest in Phase 1 (today's patch tag: `10.0.15-noble-chiseled-extra`) | MIT | API container. Must be the **`-extra`** variant, which includes ICU and tzdata. The plain chiseled image runs in invariant-globalization mode, which breaks NFKC (norm-v1, §6.12) |
+| SeaweedFS (S3 gateway) | `chrislusf/seaweedfs:4.56`, by digest | Apache-2.0 | Local object storage (ADR-0018). RustFS is the fallback. Runs as `weed mini` (one process); the keys come from `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` and the bucket from `S3_BUCKET`, so no config file holds credentials. `-s3.autoCreateBucket=false`, like Spaces |
+| ASP.NET runtime image | `mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra`, by digest | MIT | API container and migration bundle (`backend/Dockerfile` targets `api` and `migrations`). Must be the **`-extra`** variant, which includes ICU and tzdata. The plain chiseled image runs in invariant-globalization mode, which breaks NFKC (norm-v1, §6.12) |
+| .NET SDK image | `mcr.microsoft.com/dotnet/sdk:10.0.404-noble`, by digest | MIT | Build stage of `backend/Dockerfile` |
 | Aspire dashboard (optional) | pinned in Phase 1 | MIT | Viewing OpenTelemetry data locally |
-| gitleaks | pinned in Phase 1 | MIT | Secret scanning (GitHub's own secret scanning is paid for private repos) |
-| OSV-Scanner | pinned in Phase 1 | Apache-2.0 | `pubspec.lock` vulnerabilities |
-| Trivy | pinned in Phase 1 | Apache-2.0 | Container image scan |
-| oasdiff | pinned in Phase 1 | Apache-2.0 | OpenAPI breaking-change check. If it doesn't support OpenAPI 3.1, the API emits 3.0 (verify in Phase 1) |
+| gitleaks | 8.30.1 | MIT | Secret scanning of the whole history (GitHub's own secret scanning is paid for private repos) |
+| OSV-Scanner | pinned in Phase 1 Part B | Apache-2.0 | `pubspec.lock` vulnerabilities |
+| Trivy | 0.77.0 | Apache-2.0 | Container image scan: high and critical findings that have a fix fail the build |
+| oasdiff | 1.41.0 | Apache-2.0 | OpenAPI breaking-change check. Supports OpenAPI 3.1 in beta; CI reads our 3.1 document with it. If that fails, the API emits 3.0 |
 | very_good_cli | pinned in Phase 1 | MIT | Dart license check |
 | Gradle Play Publisher | pinned in Phase 4 | Apache-2.0 | AAB upload to Play tracks (no Ruby or Fastlane in v1) |
 | k6 | pinned in Phase 7 | AGPL-3.0 | Sync load test. A standalone tool that is never shipped or linked; listed for transparency |
 
 GitHub Actions are pinned by commit SHA. Dependabot covers NuGet, pub, GitHub Actions and Docker.
+CI downloads gitleaks, Trivy and oasdiff as release binaries and checks each against its published
+SHA-256, instead of using their wrapper actions; Dependabot can't update these, so they're bumped by
+hand.
 
 **NFKC startup self-test.**
 - The API project sets `InvariantGlobalization=false` explicitly.
@@ -489,7 +497,7 @@ GitHub Actions are pinned by commit SHA. Dependabot covers NuGet, pub, GitHub Ac
 ```
 /
 ├─ backend/
-│  ├─ Kitaab.slnx · global.json · Directory.Build.props · Directory.Packages.props · .config/dotnet-tools.json
+│  ├─ Kitaab.slnx · global.json · Directory.Build.props · Directory.Packages.props · dotnet-tools.json (the .NET 10 SDK's default location) · nuget.config
 │  ├─ Dockerfile
 │  ├─ src/
 │  │  ├─ Kitaab.Domain/          SharedKernel/ (Money, Currency, Ids, LocalDates, Result, Errors)
@@ -568,8 +576,12 @@ An aggregate is versioned and synced as one unit (SPEC §9). Its children travel
 
 - **`Money`** is an `amountMinor` plus an ISO 4217 code. C# uses `long`; Dart uses `int`. Construction
   rejects |amount| > 2^53 − 1.
-- **Currency table.** Code, exponent, symbol and English name. Seeded on the server by migration and
-  bundled in the app (`assets/seed/currencies.json`). A test vector checks the two copies match.
+- **Currency table.** Code, exponent, symbol and English name.
+  - The source of truth is `contracts/reference/currencies.json`, 155 currencies. It's built from the
+    ISO 4217 list (without funds, metals and test codes) and CLDR English names and narrow symbols, so
+    PKR is `Rs`.
+  - The server seeds `reference.currencies` from it by migration. The app bundles a byte-identical
+    copy (`assets/seed/currencies.json`), and a test in each stack checks the copies match.
 - **Arithmetic.**
   - Add and subtract are allowed only within one currency; anything else throws.
   - Integer multiplication is allowed.
@@ -590,6 +602,11 @@ An aggregate is versioned and synced as one unit (SPEC §9). Its children travel
   - Decimals can be turned off per currency (off for PKR by default). With decimals off, amounts are
     rounded half away from zero for display only; totals are always computed in minor units.
   - Digits are Western in both English and Urdu.
+  - The layout is `[sign]symbol` + no-break space + number. The minus sign is U+2212 (`−Rs 340`).
+    A `+` appears only where a screen asks for it, such as income.
+  - The sign is decided after display rounding, so −0.49 shows as `Rs 0`.
+  - Inside Urdu text the whole amount is wrapped in an LTR isolate (U+2066 … U+2069).
+  - The exact rules are pinned by the `money.format` vectors.
 
 ### 6.3 Time (SPEC §8.2)
 
@@ -858,9 +875,14 @@ Dart validators (instant feedback) both run them.
   2. Remove U+200B, U+FEFF and U+00AD. ZWNJ and ZWJ are kept.
   3. Map Arabic letter variants to Urdu forms: ي and ى → ی, ك → ک, ه → ہ.
   4. Remove Arabic diacritics (U+064B–U+065F, U+0670).
-  5. Lowercase with locale-independent rules.
-  6. Trim, and collapse whitespace runs to one space.
-  7. For tags only: remove a leading `#`.
+  5. Lowercase with locale-independent rules: the Unicode **simple** case mapping, code point by code
+     point. So `İ` → `i`, and every `Σ` → `σ` (no final-sigma form).
+  6. Trim, and collapse whitespace runs to one space. Whitespace means the Unicode White_Space
+     characters.
+  7. For tags only: remove one leading `#`, then trim again. So `# Food` and `#Food` both become `food`.
+
+  Steps 5–7 were made precise while writing the `text.normalize` vectors in Phase 1, before any code
+  depended on them. The owner approved them on 2026-12-02.
 
 ## 7. PostgreSQL schema
 
@@ -1373,6 +1395,7 @@ message along with the correlation ID.
 | 401 | `auth_token_missing`, `auth_token_invalid`, `auth_token_expired`, `auth_invalid_credentials`, `auth_social_token_invalid`, `auth_refresh_invalid`, `auth_refresh_reuse_detected`, `auth_session_revoked`, `auth_account_deactivated` (the device removes that account's data) |
 | 403 | `auth_reauth_required`, `auth_email_not_verified`, `book_access_revoked` (ADR-0011), `book_read_only`, `forbidden` |
 | 404 | `book_not_found` (also returned to non-members, so books can't be discovered), `attachment_not_found`, `export_not_found`, `not_found` |
+| 405 / 415 | `method_not_allowed`, `unsupported_media_type` (generic HTTP errors, added in Phase 1) |
 | 409 | `auth_link_requires_verification`, `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
 | 410 | `sync_cursor_expired` |
 | 413 | `payload_too_large`, `sync_batch_too_large` |
@@ -1920,7 +1943,9 @@ Because the app works offline, a short server outage doesn't stop anyone using i
 ### 17.1 Per stack
 
 - **Backend.**
-  - Unit tests for Domain and Application, with ≥ 90% coverage.
+  - Unit tests for Domain and Application, with ≥ 90% line coverage. The CI gate measures **only
+    `Kitaab.Domain` and `Kitaab.Application`**, not Api or Infrastructure; those are covered by
+    integration tests (owner, Phase 1 plan).
   - Integration tests on Testcontainers PostgreSQL 18: endpoints, EF mappings, migrations (empty
     database, and the previous phase's schema), the **authorization matrix**, and the **sync scenarios**
     from `contracts/sync-protocol.md`.
@@ -1930,6 +1955,13 @@ Because the app works offline, a short server outage doesn't stop anyone using i
     (≥ 90% coverage on domain and sync).
   - Widget tests, and **golden tests** across light/dark × LTR/RTL × text scale 1.0/2.0, for components
     and key screens. Fonts are loaded in tests.
+  - **Goldens are Linux-only** (owner, Phase 1 plan), because font rendering differs between Windows
+    and Linux.
+    - They're generated and compared on Linux only: in CI, or locally in Docker.
+    - They're tagged `golden` and skipped on Windows.
+    - Updating them takes one action: run the **Update goldens** workflow on the branch, which
+      regenerates them on Linux and commits them. Or run `mobile/tool/update_goldens.ps1`, which does
+      the same in a local Docker container.
   - Drift migration tests.
   - Integration tests for onboarding, offline add → sync, guest upgrade and conflict resolution. They
     run on an Android emulator in CI on tags and weekly, and on the reference phone at each phase review.
@@ -1939,16 +1971,22 @@ Because the app works offline, a short server outage doesn't stop anyone using i
 
 ### 17.2 Shared test vectors (`contracts/test-vectors/`)
 
-**Format.** One JSON file per suite, validated by `schema.json`:
+**Format.** One JSON file per suite, described by `schema.json`. Each stack's catalog test enforces the
+schema's rules:
 
 ```json
 { "suite": "money.rounding", "version": 1,
-  "cases": [ { "name": "0.5 rounds away from zero", "input": { "value": "0.5" }, "expected": { "minor": 1 } } ] }
+  "cases": [ { "name": "0.5 rounds away from zero", "input": { "value": "0.5" }, "expected": { "value": 1 } } ] }
 ```
+
+Errors are written `"expected": { "error": "<code>" }`. The codes are listed in
+`contracts/test-vectors/README.md`.
 
 **Runners.**
 - C#: xUnit `[Theory]` with `MemberData`. Dart: `test` loops. Both read the files from the repo root.
-- A catalog test fails if a suite has no runner in a stack it's marked for.
+- `contracts/test-vectors/catalog.json` lists every suite and the stacks that run it.
+- A catalog test fails if a suite has no runner in a stack it's marked for, or if a file isn't in the
+  catalog.
 
 **Rule for the C# column (approved, ADR-0022):** a suite whose only server-side consumer arrives in v1.1
 (the AI tools, the backstop generator) gets its C# runner in v1.1. "Both stacks pass every vector"
@@ -1990,7 +2028,7 @@ Because the app works offline, a short server outage doesn't stop anyone using i
 | R13 | Monthly cost creeps up | Low | Medium | Cost table approved before creation, billing alerts, free tiers monitored |
 | R14 | Account takeover or data leak | Low | Critical | §15; matrix tests; Phase 7 review |
 | R15 | Material decoupling breaks third-party widgets | Medium | Low | `MaterialUiCompatibilityBridge`; checked in Phase 1 |
-| R16 | Dev machine isn't ready (pre-release Windows build, missing tools) | High now | Medium | Upgrade to Windows 11 and install tools before Phase 1 (in progress) |
+| R16 | The dev machine stays on a 2021 pre-release Windows build (21996), and the repo stays at `E:\C Work\GitHub\Budget-Tracker` (a path with a space; about 18 GB free on E:), by the owner's choice | Medium | Medium | Install and check tools at the start of Phase 1. **If Docker Desktop/WSL 2 won't install on this build, or the space in the path breaks a build tool (Gradle, CMake/NDK, a Flutter or .NET tool), Claude stops and reports it, and the owner decides then.** Always quote paths in scripts and CI. Keep SDKs and caches on C: (defaults) |
 | R17 | The final app ID isn't known when Phase 1 starts | Medium | Low | Placeholder ID until it's decided, which must happen before any OAuth client or Play upload (Phase 2) |
 | R18 | Someone who can unlock the phone (screen lock, or an enrolled fingerprint or face) resets the app PIN (ADR-0024) | Medium (shared family phones) | Medium | The user decides when turning on app lock: asked once, with the warning shown, default Allow, changeable in Settings > App lock. Offered only with a secure screen lock. A reset is noticeable because the old PIN stops working. With reset off, recovery is sign-in, a backup restore, or erasing (§15.4). **Limit:** if the phone's Google account is shared, or someone can read the account's email, "sign in again" lets that person in too. App lock protects against casual access, not against someone who controls the phone and its Google account; the help page says so |
 
@@ -2006,7 +2044,7 @@ Feature IDs refer to the spec.
 2. GitHub Actions (backend, mobile, security) is green on the pushed `phase-1-foundations` branch. The
    checks cover:
    - builds with warnings as errors, `dotnet format` and `dart format` checks, a clean `flutter analyze`
-   - all tests and coverage gates
+   - all tests and coverage gates (.NET: ≥ 90% line coverage of Domain and Application only)
    - license gates, `dotnet list package --vulnerable`, OSV-Scanner, gitleaks
    - the code-generation diff check (D17) and 16 KB alignment of the dev APK
 3. **Backend skeleton:**
@@ -2022,8 +2060,11 @@ Feature IDs refer to the spec.
 4. The initial migration creates the schemas, `reference.currencies` and `admin.remote_config`. The
    migration bundle builds and applies to an empty database in CI.
 5. **Flutter skeleton:**
-   - flavors dev/staging/prod with their own app IDs (a placeholder is allowed until the final ID),
-     names and API URLs, through `--dart-define-from-file`
+   - flavors dev/staging/prod with their own app IDs, names and API URLs, through
+     `--dart-define-from-file`. Placeholder app IDs until the domain is chosen:
+     `com.example.kitaab`, `com.example.kitaab.staging` and `com.example.kitaab.dev`. Google Play
+     rejects `com.example`, so none can be uploaded by mistake. The Gradle namespace and Kotlin package
+     are `kitaab.app` and don't change later (ADR-0019).
    - English and Urdu with a runtime switch and full RTL
    - a go_router shell with 5 tabs and guards
    - Drift v1 with a schema snapshot and migration test
@@ -2038,13 +2079,15 @@ Feature IDs refer to the spec.
    - the components needed by Phases 1–2 (at least AmountText, AmountKeypad, CategoryTile,
      TransactionRow, BudgetBar, StatTile, Empty/Error/Skeleton, SyncStatusIndicator, BottomNav,
      SettingsTile, buttons and fields), each in the dev-only gallery with goldens for
-     light/dark × LTR/RTL × text scale 1.0/2.0
+     light/dark × LTR/RTL × text scale 1.0/2.0, generated and compared on Linux only (§17.1)
    - a test that re-checks the contrast pairs
 9. Money, time, ID and normalization primitives pass the Phase 1 vector suites in both stacks (§17.2).
 10. CLAUDE.md Commands are filled in. PROGRESS.md lists every dependency with version, license and reason.
 
 ### Phase 2: Identity and onboarding (F1, F2 without Apple, F3 local part, F4, F36 entitlements, F37 deletion, consent, analytics)
 
+0. **Hangfire** (moved here from Phase 1, owner): the in-process server with PostgreSQL storage, and
+   the outbox dispatch job as its first job. The dashboard is local-only.
 1. **Email and password**: register, verify, resend, login, forgot/reset, change password, add
    password, change email (new address verified). The password policy includes HIBP with fail-open.
    Responses for existing and unknown emails are the same.
@@ -2231,7 +2274,7 @@ CLAUDE.md's default order, with team books first:
 
 | When | What you need to do | Cost |
 |---|---|---|
-| Before Phase 1 | Upgrade to Windows 11 · move the repo to `C:\dev\budget-tracker` · install the tools from the Phase 0 list · create the private GitHub repo and send me the URL · send the reference phone model. The app ID uses a placeholder until Phase 2 | $0 |
+| Before Phase 1 | Install the tools from the Phase 0 list (on the current Windows build; the repo stays at `E:\C Work\GitHub\Budget-Tracker`) · send the reference phone model. The GitHub repo exists, and you push with GitHub Desktop. The app ID uses a placeholder until Phase 2 | $0 |
 | During Phase 1 | Sentry account in the EU region (free Developer plan). Optional until staging | $0 |
 | Before Phase 2 | Buy the domain and put DNS on Cloudflare · Google Cloud project with OAuth clients (web, plus Android dev/staging with debug SHA-1) · PostHog Cloud EU project (free) | Domain about $10–40/yr |
 | Phase 3 | Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
@@ -2256,6 +2299,10 @@ New questions start in each phase's plan.
 ### 21.2 To verify, by phase
 
 - **Phase 1:**
+  - Docker Desktop with WSL 2 installs and runs on Windows build 21996 (R16; if not, stop and ask the
+    owner)
+  - every build tool works with the repo path `E:\C Work\GitHub\Budget-Tracker`: dotnet, Flutter,
+    Gradle, CMake/NDK, build_runner, docker compose (R16; if not, stop and ask the owner)
   - SQLite3MultipleCiphers: FTS5, 16 KB alignment, license, open time
   - `material_ui` bridging for fl_chart, table_calendar, go_router and sentry_flutter
   - oasdiff support for OpenAPI 3.1 (otherwise emit 3.0)
