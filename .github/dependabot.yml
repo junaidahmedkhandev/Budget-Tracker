@@ -1,0 +1,27 @@
+# Version updates. More ecosystems are added as their folders appear (docker, docker-compose and pub
+# arrive with infra/ and mobile/ in Phase 1).
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      nuget-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Major versions of the Microsoft, EF Core, Npgsql and Serilog packages track .NET 11. We stay on
+      # .NET 10 LTS (SPEC §10), so majors are upgraded by hand, with an ADR when needed.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      github-actions:
+        patterns: ["*"]

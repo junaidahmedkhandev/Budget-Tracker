@@ -2,34 +2,45 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state**: **Phase 0 is approved** (owner, 2026-12-02) and merged into `main` by fast-forward.
-  - PLAN.md and `contracts/sync-protocol.md` are accepted.
-  - The visual direction is **A, Sukoon** (ADR-0025).
-  - Every owner question is closed (PLAN §21.1).
-  - `origin` is https://github.com/junaidahmedkhandev/budget-tracker.git. The owner pushes `main` with
-    GitHub Desktop; Claude's session has no GitHub credentials.
-  - The repo stays at `E:\C Work\GitHub\Budget-Tracker`, on the current Windows build (owner,
-    2026-12-02).
-  - There is **no app code** yet.
-- **Next action**: Phase 1 (Foundations), once the prerequisites below are done. Follow CLAUDE.md
-  "How Each Phase Runs":
-  1. Read this file, PLAN §19 Phase 1 and the spec sections it cites.
-  2. Plan in plan mode on a new branch, `phase-1-foundations`.
-  3. Wait for the OK.
-- **Phase 1 can't start until the owner has:**
-  1. Installed the tools listed below.
-  2. Sent the reference phone's model.
+- **Current state**: **Phase 1 (Foundations) is in progress** on branch `phase-1-foundations`. It's
+  committed after every step, and not pushed yet. Phase 0 is approved and on `main`.
+- **Next action**: continue with the first step below that isn't marked done. Commit after each step.
 
-  **Pushing.** The owner pushes with GitHub Desktop. CLAUDE.md wants each phase branch pushed so
-  Actions run, so in Phase 1 either the owner pushes `phase-1-foundations` with GitHub Desktop when
-  asked, or GitHub CLI is installed and `gh auth login` lets Claude push.
+### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
 
-  **Kept as is, by the owner's decision (2026-12-02):** the current Windows build, and the repo at
-  `E:\C Work\GitHub\Budget-Tracker`. If Docker Desktop won't install on this build, or the space in the
-  path breaks a build tool, Claude stops and reports it, and the owner decides then (PLAN R16).
+Order: work that needs neither Flutter nor Android first. There are three stop points where the
+owner installs tools.
 
-  The app ID is a placeholder in Phase 1. The domain, and with it the real app ID, is needed before
-  Phase 2.
+| # | Step | Needs | Status |
+|---|---|---|---|
+| 1 | Branch and repo basics (`.gitignore`, `.editorconfig`, Dependabot); record the plan decisions | — | done |
+| 2 | Shared test vectors (money, time, IDs, text) with `schema.json` and a catalog | — | |
+| 3 | .NET solution; domain primitives test-first against the vectors; vector runners and catalog test | .NET SDK | |
+| 4 | API skeleton (pipeline, errors, logging, health, options, NFKC self-test, `/v1/config`, OpenAPI) and architecture tests | .NET SDK | |
+| 5 | Database: `KitaabDbContext`, first migration, migration bundle | .NET SDK | |
+| 6 | **STOP: Docker.** Give the owner the exact WSL and Docker Desktop commands for build 21996. Then docker-compose, `.env.example`, Dockerfile | Docker | |
+| 7 | Integration tests with Testcontainers | Docker | |
+| 8 | CI: `backend.yml`, `security.yml`. **Push point 1** (GitHub CLI if set up, otherwise the owner pushes) | GitHub CLI | |
+| — | **STOP: Flutter.** Give the owner the full Part B install list, including the C/C++ compiler the encrypted-database tests on this PC need | — | |
+| 9–14 | Flutter: app project, primitives, skeleton, encrypted-DB host tests, design system A, `mobile.yml`. **Push point 2** | Flutter | |
+| — | **STOP: Android Studio** and the phone | — | |
+| 15–18 | Run on the phone, encrypted-DB spike (open time, APK size), Urdu font benchmark, wrap-up. **Push point 3**, report | Android Studio, phone | |
+
+**Decisions in the approved plan** (recorded in PLAN):
+- Placeholder app IDs `com.example.kitaab` (`.dev`, `.staging`); Kotlin/Gradle namespace `kitaab.app`
+  (ADR-0019).
+- Hangfire arrives in Phase 2, with the outbox job (PLAN §3.3, §19 Phase 2).
+- `global.json` pins SDK 10.0.401 with `rollForward: latestPatch` (PLAN §4.2).
+- The .NET coverage gate is ≥ 90% on Domain and Application only (PLAN §17.1).
+- Goldens are generated and compared on Linux only: CI, or Docker locally. There's an **Update
+  goldens** workflow (PLAN §17.1).
+
+**Owner setup:**
+- The owner pushes with GitHub Desktop until GitHub CLI is set up, which they plan to do before push
+  point 1. Claude's session has no GitHub credentials.
+- The repo stays at `E:\C Work\GitHub\Budget-Tracker` on Windows build 21996 (PLAN R16).
+- The reference phone's model is still to be sent.
+- The app ID uses a placeholder until the domain is chosen, before Phase 2.
 
 ## Phase 0 summary (2026-12-02)
 

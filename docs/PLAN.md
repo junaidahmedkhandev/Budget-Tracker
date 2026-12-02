@@ -182,7 +182,8 @@ registered by convention. A decorator runs the FluentValidation validators. No M
 commands all write through it, so sequence order equals commit order.
 
 **Background jobs.** The Hangfire server runs inside the API process in v1 (one container), with
-PostgreSQL storage in the `hangfire` schema:
+PostgreSQL storage in the `hangfire` schema. **Hangfire is added in Phase 2, together with its first
+job, the outbox dispatcher** (owner, Phase 1 plan); Phase 1 doesn't wire it. The jobs:
 
 | Job | Schedule |
 |---|---|
@@ -350,7 +351,7 @@ PROGRESS.md.
 
 | Package | Version | License | Purpose |
 |---|---|---|---|
-| .NET SDK / runtime | 10.0.4xx band, latest patch (10.0.401 installed); runtime 10.0.x | MIT | `global.json` pins 10.0.4xx with `rollForward: latestPatch`, because .NET 11 is also installed on the dev machine |
+| .NET SDK / runtime | SDK **10.0.401** (installed); runtime 10.0.x | MIT | `global.json` pins `10.0.401` with `rollForward: latestPatch`, so any newer 10.0.4xx patch also works (owner, Phase 1 plan). It's needed because .NET 11 is also installed on the dev machine |
 | Microsoft.AspNetCore.OpenApi | 10.0.15 | MIT | OpenAPI document |
 | Microsoft.Extensions.ApiDescription.Server | 10.0.15 | MIT | Exports `openapi.json` at build time to `contracts/` |
 | Scalar.AspNetCore | 3.4.1 | MIT | API reference UI, outside production only |
@@ -1920,7 +1921,9 @@ Because the app works offline, a short server outage doesn't stop anyone using i
 ### 17.1 Per stack
 
 - **Backend.**
-  - Unit tests for Domain and Application, with ≥ 90% coverage.
+  - Unit tests for Domain and Application, with ≥ 90% line coverage. The CI gate measures **only
+    `Kitaab.Domain` and `Kitaab.Application`**, not Api or Infrastructure; those are covered by
+    integration tests (owner, Phase 1 plan).
   - Integration tests on Testcontainers PostgreSQL 18: endpoints, EF mappings, migrations (empty
     database, and the previous phase's schema), the **authorization matrix**, and the **sync scenarios**
     from `contracts/sync-protocol.md`.
@@ -1930,6 +1933,13 @@ Because the app works offline, a short server outage doesn't stop anyone using i
     (≥ 90% coverage on domain and sync).
   - Widget tests, and **golden tests** across light/dark × LTR/RTL × text scale 1.0/2.0, for components
     and key screens. Fonts are loaded in tests.
+  - **Goldens are Linux-only** (owner, Phase 1 plan), because font rendering differs between Windows
+    and Linux.
+    - They're generated and compared on Linux only: in CI, or locally in Docker.
+    - They're tagged `golden` and skipped on Windows.
+    - Updating them takes one action: run the **Update goldens** workflow on the branch, which
+      regenerates them on Linux and commits them. Or run `mobile/tool/update_goldens.ps1`, which does
+      the same in a local Docker container.
   - Drift migration tests.
   - Integration tests for onboarding, offline add → sync, guest upgrade and conflict resolution. They
     run on an Android emulator in CI on tags and weekly, and on the reference phone at each phase review.
@@ -2006,7 +2016,7 @@ Feature IDs refer to the spec.
 2. GitHub Actions (backend, mobile, security) is green on the pushed `phase-1-foundations` branch. The
    checks cover:
    - builds with warnings as errors, `dotnet format` and `dart format` checks, a clean `flutter analyze`
-   - all tests and coverage gates
+   - all tests and coverage gates (.NET: ≥ 90% line coverage of Domain and Application only)
    - license gates, `dotnet list package --vulnerable`, OSV-Scanner, gitleaks
    - the code-generation diff check (D17) and 16 KB alignment of the dev APK
 3. **Backend skeleton:**
@@ -2022,8 +2032,11 @@ Feature IDs refer to the spec.
 4. The initial migration creates the schemas, `reference.currencies` and `admin.remote_config`. The
    migration bundle builds and applies to an empty database in CI.
 5. **Flutter skeleton:**
-   - flavors dev/staging/prod with their own app IDs (a placeholder is allowed until the final ID),
-     names and API URLs, through `--dart-define-from-file`
+   - flavors dev/staging/prod with their own app IDs, names and API URLs, through
+     `--dart-define-from-file`. Placeholder app IDs until the domain is chosen:
+     `com.example.kitaab`, `com.example.kitaab.staging` and `com.example.kitaab.dev`. Google Play
+     rejects `com.example`, so none can be uploaded by mistake. The Gradle namespace and Kotlin package
+     are `kitaab.app` and don't change later (ADR-0019).
    - English and Urdu with a runtime switch and full RTL
    - a go_router shell with 5 tabs and guards
    - Drift v1 with a schema snapshot and migration test
@@ -2038,13 +2051,15 @@ Feature IDs refer to the spec.
    - the components needed by Phases 1–2 (at least AmountText, AmountKeypad, CategoryTile,
      TransactionRow, BudgetBar, StatTile, Empty/Error/Skeleton, SyncStatusIndicator, BottomNav,
      SettingsTile, buttons and fields), each in the dev-only gallery with goldens for
-     light/dark × LTR/RTL × text scale 1.0/2.0
+     light/dark × LTR/RTL × text scale 1.0/2.0, generated and compared on Linux only (§17.1)
    - a test that re-checks the contrast pairs
 9. Money, time, ID and normalization primitives pass the Phase 1 vector suites in both stacks (§17.2).
 10. CLAUDE.md Commands are filled in. PROGRESS.md lists every dependency with version, license and reason.
 
 ### Phase 2: Identity and onboarding (F1, F2 without Apple, F3 local part, F4, F36 entitlements, F37 deletion, consent, analytics)
 
+0. **Hangfire** (moved here from Phase 1, owner): the in-process server with PostgreSQL storage, and
+   the outbox dispatch job as its first job. The dashboard is local-only.
 1. **Email and password**: register, verify, resend, login, forgot/reset, change password, add
    password, change email (new address verified). The password policy includes HIBP with fail-open.
    Responses for existing and unknown emails are the same.
