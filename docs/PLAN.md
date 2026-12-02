@@ -378,18 +378,19 @@ Test and tooling packages:
 
 | Package | Version | License | Purpose |
 |---|---|---|---|
-| xunit.v3 / xunit.runner.visualstudio | 4.0.3 / 4.0.1 | Apache-2.0 | Test framework |
-| Microsoft.NET.Test.Sdk | 18.12.0 | MIT | Test host |
+| xunit.v3 | 4.0.3 | Apache-2.0 | Test framework. It runs on the Microsoft Testing Platform (`"test": {"runner": "Microsoft.Testing.Platform"}` in `global.json`): the .NET 10 SDK no longer runs it through VSTest, so Microsoft.NET.Test.Sdk and xunit.runner.visualstudio aren't used (Phase 1) |
 | Shouldly | 4.3.0 | BSD-3-Clause | Assertions (chosen over AwesomeAssertions: smaller) |
 | Testcontainers.PostgreSql | 4.17.0 | MIT | Real PostgreSQL 18 in integration tests |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | In-memory API host |
 | Microsoft.Extensions.TimeProvider.Testing | 10.11.1 | MIT | `FakeTimeProvider` |
 | TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests (NetArchTest has had no release since 2021) |
 | Respawn | 7.0.0 | Apache-2.0 | Resets the database between integration tests |
-| coverlet.collector | 10.1.1 | MIT | Coverage |
+| coverlet.MTP | 10.1.1 | MIT | Coverage and the ≥ 90% gate (`--coverlet-threshold`), on the testing platform. It replaces coverlet.collector and ReportGenerator (Phase 1). Microsoft's own coverage extension isn't used, because its license isn't permissive |
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and bundles |
 | nuget-license (local tool) | 4.0.19 | Apache-2.0 | License gate |
-| dotnet-reportgenerator-globaltool (local tool) | 5.6.1 | Apache-2.0 | Coverage report and threshold |
+
+**Not used:** JsonSchema.Net 9.x moved to the Open Source Maintenance Fee EULA (checked in Phase 1). The
+test-vector catalog test checks the `schema.json` rules itself.
 
 ### 4.3 Mobile (Flutter)
 
@@ -1963,7 +1964,8 @@ Because the app works offline, a short server outage doesn't stop anyone using i
 
 ### 17.2 Shared test vectors (`contracts/test-vectors/`)
 
-**Format.** One JSON file per suite, validated by `schema.json`:
+**Format.** One JSON file per suite, described by `schema.json`. Each stack's catalog test enforces the
+schema's rules:
 
 ```json
 { "suite": "money.rounding", "version": 1,

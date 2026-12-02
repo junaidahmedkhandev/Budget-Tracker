@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shared kernel and module domain models. References nothing (PLAN §3.3). -->
+  <ItemGroup>
+    <!-- The currency table's source of truth is the contracts file; it is embedded, not copied. -->
+    <EmbeddedResource Include="..\..\..\contracts\reference\currencies.json" LogicalName="Kitaab.Domain.currencies.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kitaab.UnitTests" />
+  </ItemGroup>
+</Project>

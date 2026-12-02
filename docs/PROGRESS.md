@@ -14,8 +14,8 @@ owner installs tools.
 | # | Step | Needs | Status |
 |---|---|---|---|
 | 1 | Branch and repo basics (`.gitignore`, `.editorconfig`, Dependabot); record the plan decisions | — | done |
-| 2 | Shared test vectors (money, time, IDs, text) with `schema.json` and a catalog | — | |
-| 3 | .NET solution; domain primitives test-first against the vectors; vector runners and catalog test | .NET SDK | |
+| 2 | Shared test vectors (money, time, IDs, text) with `schema.json` and a catalog | — | done |
+| 3 | .NET solution; domain primitives test-first against the vectors; vector runners and catalog test | .NET SDK | done: 250 tests, Domain line coverage 99.4% |
 | 4 | API skeleton (pipeline, errors, logging, health, options, NFKC self-test, `/v1/config`, OpenAPI) and architecture tests | .NET SDK | |
 | 5 | Database: `KitaabDbContext`, first migration, migration bundle | .NET SDK | |
 | 6 | **STOP: Docker.** Give the owner the exact WSL and Docker Desktop commands for build 21996. Then docker-compose, `.env.example`, Dockerfile | Docker | |
@@ -144,11 +144,22 @@ proposals, including D1–D19 and the six Section 4 proposals.
 
 ## Dependencies added
 
-None yet; Phase 0 is documents only. PLAN §4 lists the versions and licenses Phase 1 will pin. Each
-dependency is added to this table when it's introduced:
+Each dependency is added here when it's introduced. Licenses are read from the package's own metadata
+(the nuspec on nuget.org) at that time, not from memory.
 
 | Package | Version | License | Reason | Phase |
 |---|---|---|---|---|
+| xunit.v3 | 4.0.3 | Apache-2.0 | Test framework, on the Microsoft Testing Platform | 1 |
+| Shouldly | 4.3.0 | BSD-3-Clause | Test assertions | 1 |
+| coverlet.MTP | 10.1.1 | MIT | Coverage and the ≥ 90% gate on Domain and Application | 1 |
+
+**Rejected in Phase 1:** JsonSchema.Net 9.7.1. Its nuspec license is the Open Source Maintenance Fee EULA
+(`OSMFEULA.txt`), which isn't permissive. The catalog test checks the schema rules itself instead.
+
+**Changed from PLAN §4.2 in Phase 1:** xunit.v3 4.x can't run through VSTest on the .NET 10 SDK, so
+`global.json` opts into the Microsoft Testing Platform. That drops Microsoft.NET.Test.Sdk and
+xunit.runner.visualstudio, and coverlet.MTP replaces coverlet.collector and ReportGenerator. PLAN §4.2 is
+updated.
 
 The design preview isn't app code and adds no dependency. It embeds 33 Lucide icons (lucide-static
 1.73.0, ISC) and loads fonts from Google Fonts (OFL).
