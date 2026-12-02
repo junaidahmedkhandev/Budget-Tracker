@@ -6,7 +6,7 @@
   - PLAN.md and `contracts/sync-protocol.md` are accepted.
   - The visual direction is **A, Sukoon** (ADR-0025).
   - Every owner question is closed (PLAN §21.1).
-  - Nothing is pushed yet, because no GitHub remote exists.
+  - `main` is pushed to `origin` (https://github.com/junaidahmedkhandev/budget-tracker.git).
   - There is **no app code** yet.
 - **Next action**: Phase 1 (Foundations), once the prerequisites below are done. Follow CLAUDE.md
   "How Each Phase Runs":
@@ -17,10 +17,10 @@
   1. Upgraded the dev machine to Windows 11 (it runs pre-release build 21996, "Dev").
   2. Moved the repository to `C:\dev\budget-tracker`.
   3. Installed the tools listed below.
-  4. Created the private GitHub repo and sent the URL. Then: `git remote add origin <url>`, and push
-     `main` (it contains all of Phase 0). Also push `phase-0-discovery` if the branch should exist on
-     GitHub.
-  5. Sent the reference phone's model.
+  4. Sent the reference phone's model.
+
+  The GitHub repo exists and `main` is pushed. After moving the repo, check the remote with
+  `git remote -v`.
 
   The app ID is a placeholder in Phase 1. The domain, and with it the real app ID, is needed before
   Phase 2.
@@ -196,3 +196,10 @@ checked. Verified during the review (2026-12-02):
     - SPEC §14 audit-retention line.
     - PLAN and the sync protocol marked accepted; PLAN §21.1 closed.
     - Committed, then merged `phase-0-discovery` into `main` by fast-forward.
+  - PIN-reset follow-ups (owner), committed on `main`; ADR-0024, SPEC F4, PLAN §15.4, §19 and R18
+    updated:
+    - Back doesn't answer the question.
+    - A different account signing in never sees the old data.
+    - Erase syncs first, or counts the unsynced changes that will be lost.
+    - The shared-Google-account limit is stated.
+  - Added `origin` (https://github.com/junaidahmedkhandev/budget-tracker.git) and pushed `main`.

@@ -29,8 +29,9 @@ involved.
   > Anyone who can unlock this phone could then reset your app PIN.
   >
   > [**Allow**] [Don't allow]
-- **Allow** is the default answer. It's the primary, preselected button, and dismissing the dialog
-  (Back) keeps Allow.
+- **Allow** is the highlighted default. The user must tap Allow or Don't allow to continue. Back,
+  tapping outside the dialog, and leaving the app don't answer it, and the question is shown again
+  until it's answered.
 - If the phone has no screen lock, the question isn't asked, and the setting is stored as off.
 - The answer is stored as the device-local setting `app_lock.pin_reset_with_screen_lock` in
   `kv_settings`. It describes this phone, so it's never synced.
@@ -50,16 +51,26 @@ one-line note appears below it.
    - Local data is untouched, nothing is downloaded, and it works offline.
    - If it's cancelled or fails, the lock screen stays and the options below remain.
 2. **Reset is off, or the phone has no screen lock** (or option 1 didn't work):
-   - **Signed-in user**: "Sign in again". This needs a connection, and the sign-in must be to the same
-     account that owns the data on this phone.
-     - On success, the user sets a new PIN and the app unlocks.
-     - Local data is kept, including changes not synced yet, so nothing is re-downloaded.
+   - **Signed-in user**: "Sign in again" (password or Google). This needs a connection.
+     - **Same account** as the one that owns this phone's data: the user sets a new PIN and the app
+       unlocks. Local data is kept, including changes not synced yet, so nothing is re-downloaded.
+     - **A different account** never sees the old local data.
+       - The app compares the user ID of the new sign-in with the owner's before it unlocks anything.
+       - On a mismatch, it signs the new session out at once, revoking it on the server and
+         discarding its tokens, and shows "This phone's data belongs to another account."
+       - The old data stays locked, so the person has only the other recovery options.
    - **Guest**: "Restore from a backup file" (F31). It needs the backup's password, and it replaces
      this phone's data with the backup. The user then sets a new PIN.
-   - **Anyone**: "Erase this phone's data and start again", as the last resort.
-     - It's behind two confirmations, which say what will be lost. For a signed-in user, that
-       includes the number of changes not yet synced; for a guest, all their data.
-     - Synced data stays in the account.
+   - **Anyone**: "Erase this phone's data and start again", as the last resort, behind two
+     confirmations.
+     - **Signed-in user**: if online, the app first tries to sync the pending changes, which can run
+       while the app is locked.
+       - If everything syncs, the confirmation says that nothing will be lost from the account.
+       - If the sync fails, or the phone is offline, the confirmation says how many unsynced changes
+         will be lost (for example "12 changes on this phone haven't been backed up and will be
+         lost").
+       - Synced data stays in the account.
+     - **Guest**: the confirmation says that all of this phone's data will be lost.
      - This is the same outcome as clearing the app's data in Android settings, offered in the app so
        nobody has to find that.
    - The user can also keep trying PINs. Waits grow as in PLAN §15.4 (up to 1 h per attempt), and data
@@ -70,14 +81,22 @@ one-line note appears below it.
   app lock protects against people who can't unlock the phone: a lost or stolen phone, or one handed
   over unlocked. It doesn't protect against someone who can unlock it. Such a reset is noticeable,
   because the owner's old PIN stops working. People on shared phones can say "Don't allow". (Risk R18.)
+- **"Sign in again" has the same limit.** If the phone's Google account is shared, or another person can
+  read the account's email (and so reset its password), that person can sign in again and unlock the
+  data. The app lock protects against casual access. It doesn't protect against someone who controls
+  the phone **and** its Google account or email. The privacy policy and the help page say so plainly.
 - A guest with reset off and no backup can recover only by remembering the PIN. Otherwise their only
   option is to erase and start again. The prompt and the backup reminders (F3) make this visible.
 - Strings (the question, the note, the Settings switch, the "Forgot PIN" options) exist in English and
   Urdu from Phase 2.
 - **Phase 2 tests** use a fake `LocalAuthentication`:
-  - The question is shown only when the phone has a screen lock. Allow is the default, and dismissing
-    keeps it.
+  - The question is shown only when the phone has a screen lock. Allow is the highlighted default.
+    Back and tapping outside don't answer it.
   - The Settings switch works, and is disabled without a screen lock.
   - Each "Forgot PIN" branch works: reset on (success, cancel, exception), reset off, no screen lock;
-    signed-in sign-in keeps unsynced changes; guest restore; erase with two confirmations.
+    guest restore; erase with two confirmations.
+  - Signing in again to the same account keeps unsynced changes.
+  - A different account is rejected: its session is revoked, and no old data is read or shown.
+  - Before erasing, the app syncs when online. When the sync fails or the phone is offline, it shows the
+    exact count of unsynced changes.
   - The flow is also checked manually on the reference phone.

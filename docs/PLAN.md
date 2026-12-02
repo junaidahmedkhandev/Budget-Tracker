@@ -1791,7 +1791,8 @@ Phase 7 builds a PostHog dashboard with these, plus the Sentry and Play Console 
     the app asks once: "If you forget your PIN, allow resetting it with this phone's screen lock,
     fingerprint or face?", with the note "Anyone who can unlock this phone could then reset your app
     PIN."
-  - **Allow** is the default, and dismissing the question keeps it.
+  - **Allow** is the highlighted default, but the user must tap Allow or Don't allow. Back and tapping
+    outside don't answer the question.
   - It can be changed later in Settings > App lock. Without a screen lock, the question isn't asked
     and the switch is disabled.
 - **"Forgot PIN"** offers, in this order:
@@ -1801,11 +1802,17 @@ Phase 7 builds a PostHog dashboard with these, plus the Sentry and Play Console 
      - On success, the user sets a new PIN at once, the attempt counter and backoff reset, and the data
        stays as it is. Works offline.
   2. **Reset is off, or there's no screen lock:**
-     - **Signed in**: sign in again to the same account (online). Then a new PIN is set, and local data,
-       including unsynced changes, is kept.
+     - **Signed in**: sign in again (online).
+       - Same account: a new PIN is set, and local data, including unsynced changes, is kept.
+       - A different account is rejected before anything unlocks. Its new session is revoked, and it
+         never sees the old data.
      - **Guest**: restore from a backup file (F31), then set a new PIN.
      - **Anyone**, as the last resort: "Erase this phone's data and start again", behind two
-       confirmations that say what will be lost. Synced data stays in the account.
+       confirmations.
+       - Signed in: when online, the app first tries to sync the pending changes. If that fails, or the
+         phone is offline, it says how many unsynced changes will be lost. Synced data stays in the
+         account.
+       - Guest: all of this phone's data is lost.
      - Or keep trying PINs with the waits above. Data is never wiped automatically.
 - **Biometrics** through `local_auth`, with the PIN as fallback.
 - **Auto-lock** timeout: immediately, 1, 5 or 15 min.
@@ -1985,7 +1992,7 @@ Because the app works offline, a short server outage doesn't stop anyone using i
 | R15 | Material decoupling breaks third-party widgets | Medium | Low | `MaterialUiCompatibilityBridge`; checked in Phase 1 |
 | R16 | Dev machine isn't ready (pre-release Windows build, missing tools) | High now | Medium | Upgrade to Windows 11 and install tools before Phase 1 (in progress) |
 | R17 | The final app ID isn't known when Phase 1 starts | Medium | Low | Placeholder ID until it's decided, which must happen before any OAuth client or Play upload (Phase 2) |
-| R18 | Someone who can unlock the phone (screen lock, or an enrolled fingerprint or face) resets the app PIN (ADR-0024) | Medium (shared family phones) | Medium | The user decides when turning on app lock: asked once, with the warning shown, default Allow, changeable in Settings > App lock. Offered only with a secure screen lock. A reset is noticeable because the old PIN stops working. With reset off, recovery is sign-in, a backup restore, or erasing (§15.4) |
+| R18 | Someone who can unlock the phone (screen lock, or an enrolled fingerprint or face) resets the app PIN (ADR-0024) | Medium (shared family phones) | Medium | The user decides when turning on app lock: asked once, with the warning shown, default Allow, changeable in Settings > App lock. Offered only with a secure screen lock. A reset is noticeable because the old PIN stops working. With reset off, recovery is sign-in, a backup restore, or erasing (§15.4). **Limit:** if the phone's Google account is shared, or someone can read the account's email, "sign in again" lets that person in too. App lock protects against casual access, not against someone who controls the phone and its Google account; the help page says so |
 
 ## 19. Phases and acceptance criteria
 
@@ -2059,8 +2066,12 @@ Feature IDs refer to the spec.
    - PIN reset with the screen lock (ADR-0024):
      - the one-time question, default Allow, asked only with a screen lock
      - the Settings > App lock switch
-     - every "Forgot PIN" branch (reset on, reset off, no screen lock, sign-in keeping unsynced
-       changes, guest restore, erase)
+     - every "Forgot PIN" branch:
+       - reset on, reset off, no screen lock
+       - sign-in with the same account keeping unsynced changes; a different account rejected, with
+         its session revoked and no old data shown
+       - guest restore
+       - erase: sync first when online, otherwise show the count of unsynced changes
      - tested with a fake `LocalAuthentication` and checked on the reference phone, including that
        `isDeviceSupported()` is false without a screen lock
 8. **Entitlements**: the free plan is seeded; `GET /v1/entitlements` works; the client caches it.

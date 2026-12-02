@@ -262,12 +262,21 @@ blocking.
     forgotten PIN may be reset with the phone's screen lock, fingerprint or
     face. A one-line note says that anyone who can unlock the phone could
     then reset it.
-  - Default: yes. Changeable in Settings > App lock. Not asked if the phone
-    has no screen lock.
-  - With reset off or unavailable: signed-in users sign in again and keep
-    their local data; guests restore a backup file. Anyone can erase this
-    phone's data and start again, after two confirmations. Data is never
-    wiped automatically.
+  - Allow is the highlighted default, but the user must tap an answer; Back
+    doesn't answer it. Changeable in Settings > App lock. Not asked if the
+    phone has no screen lock.
+  - With reset off or unavailable:
+    - Signed-in users sign in again to the same account and keep their local
+      data. A different account is rejected and never sees the old data.
+    - Guests restore a backup file.
+    - Anyone can erase this phone's data and start again, after two
+      confirmations. For a signed-in user, pending changes are synced first
+      when online; otherwise the app says how many unsynced changes will be
+      lost.
+    - Data is never wiped automatically.
+  - App lock protects against casual access. It doesn't protect against
+    someone who controls the phone and its Google account or email, because
+    that person can also sign in again.
 
 ### 5.2 Books & Sharing
 **F5. Books [v1]**
