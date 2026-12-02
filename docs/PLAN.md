@@ -1990,7 +1990,7 @@ Because the app works offline, a short server outage doesn't stop anyone using i
 | R13 | Monthly cost creeps up | Low | Medium | Cost table approved before creation, billing alerts, free tiers monitored |
 | R14 | Account takeover or data leak | Low | Critical | §15; matrix tests; Phase 7 review |
 | R15 | Material decoupling breaks third-party widgets | Medium | Low | `MaterialUiCompatibilityBridge`; checked in Phase 1 |
-| R16 | Dev machine isn't ready (pre-release Windows build, missing tools) | High now | Medium | Upgrade to Windows 11 and install tools before Phase 1 (in progress) |
+| R16 | The dev machine stays on a 2021 pre-release Windows build (21996), and the repo stays at `E:\C Work\GitHub\Budget-Tracker` (a path with a space; about 18 GB free on E:), by the owner's choice | Medium | Medium | Install and check tools at the start of Phase 1. **If Docker Desktop/WSL 2 won't install on this build, or the space in the path breaks a build tool (Gradle, CMake/NDK, a Flutter or .NET tool), Claude stops and reports it, and the owner decides then.** Always quote paths in scripts and CI. Keep SDKs and caches on C: (defaults) |
 | R17 | The final app ID isn't known when Phase 1 starts | Medium | Low | Placeholder ID until it's decided, which must happen before any OAuth client or Play upload (Phase 2) |
 | R18 | Someone who can unlock the phone (screen lock, or an enrolled fingerprint or face) resets the app PIN (ADR-0024) | Medium (shared family phones) | Medium | The user decides when turning on app lock: asked once, with the warning shown, default Allow, changeable in Settings > App lock. Offered only with a secure screen lock. A reset is noticeable because the old PIN stops working. With reset off, recovery is sign-in, a backup restore, or erasing (§15.4). **Limit:** if the phone's Google account is shared, or someone can read the account's email, "sign in again" lets that person in too. App lock protects against casual access, not against someone who controls the phone and its Google account; the help page says so |
 
@@ -2231,7 +2231,7 @@ CLAUDE.md's default order, with team books first:
 
 | When | What you need to do | Cost |
 |---|---|---|
-| Before Phase 1 | Upgrade to Windows 11 · move the repo to `C:\dev\budget-tracker` · install the tools from the Phase 0 list · create the private GitHub repo and send me the URL · send the reference phone model. The app ID uses a placeholder until Phase 2 | $0 |
+| Before Phase 1 | Install the tools from the Phase 0 list (on the current Windows build; the repo stays at `E:\C Work\GitHub\Budget-Tracker`) · send the reference phone model. The GitHub repo exists, and you push with GitHub Desktop. The app ID uses a placeholder until Phase 2 | $0 |
 | During Phase 1 | Sentry account in the EU region (free Developer plan). Optional until staging | $0 |
 | Before Phase 2 | Buy the domain and put DNS on Cloudflare · Google Cloud project with OAuth clients (web, plus Android dev/staging with debug SHA-1) · PostHog Cloud EU project (free) | Domain about $10–40/yr |
 | Phase 3 | Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
@@ -2256,6 +2256,10 @@ New questions start in each phase's plan.
 ### 21.2 To verify, by phase
 
 - **Phase 1:**
+  - Docker Desktop with WSL 2 installs and runs on Windows build 21996 (R16; if not, stop and ask the
+    owner)
+  - every build tool works with the repo path `E:\C Work\GitHub\Budget-Tracker`: dotnet, Flutter,
+    Gradle, CMake/NDK, build_runner, docker compose (R16; if not, stop and ask the owner)
   - SQLite3MultipleCiphers: FTS5, 16 KB alignment, license, open time
   - `material_ui` bridging for fl_chart, table_calendar, go_router and sentry_flutter
   - oasdiff support for OpenAPI 3.1 (otherwise emit 3.0)

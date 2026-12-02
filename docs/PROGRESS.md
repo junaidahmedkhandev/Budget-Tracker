@@ -6,9 +6,10 @@
   - PLAN.md and `contracts/sync-protocol.md` are accepted.
   - The visual direction is **A, Sukoon** (ADR-0025).
   - Every owner question is closed (PLAN §21.1).
-  - `origin` is set (https://github.com/junaidahmedkhandev/budget-tracker.git), but `main` is **not
-    pushed yet**. The push from Claude's session failed because no GitHub credentials are available
-    there. The owner runs `git push -u origin main` once in their own terminal.
+  - `origin` is https://github.com/junaidahmedkhandev/budget-tracker.git. The owner pushes `main` with
+    GitHub Desktop; Claude's session has no GitHub credentials.
+  - The repo stays at `E:\C Work\GitHub\Budget-Tracker`, on the current Windows build (owner,
+    2026-12-02).
   - There is **no app code** yet.
 - **Next action**: Phase 1 (Foundations), once the prerequisites below are done. Follow CLAUDE.md
   "How Each Phase Runs":
@@ -16,14 +17,16 @@
   2. Plan in plan mode on a new branch, `phase-1-foundations`.
   3. Wait for the OK.
 - **Phase 1 can't start until the owner has:**
-  1. Upgraded the dev machine to Windows 11 (it runs pre-release build 21996, "Dev").
-  2. Moved the repository to `C:\dev\budget-tracker`.
-  3. Installed the tools listed below.
-  4. Sent the reference phone's model.
+  1. Installed the tools listed below.
+  2. Sent the reference phone's model.
 
-  Push `main` once from your own terminal (`git push -u origin main`). That lets Git Credential
-  Manager open the GitHub sign-in. Installing GitHub CLI (`gh auth login`) also lets later sessions
-  push without a prompt.
+  **Pushing.** The owner pushes with GitHub Desktop. CLAUDE.md wants each phase branch pushed so
+  Actions run, so in Phase 1 either the owner pushes `phase-1-foundations` with GitHub Desktop when
+  asked, or GitHub CLI is installed and `gh auth login` lets Claude push.
+
+  **Kept as is, by the owner's decision (2026-12-02):** the current Windows build, and the repo at
+  `E:\C Work\GitHub\Budget-Tracker`. If Docker Desktop won't install on this build, or the space in the
+  path breaks a build tool, Claude stops and reports it, and the owner decides then (PLAN R16).
 
   The app ID is a placeholder in Phase 1. The domain, and with it the real app ID, is needed before
   Phase 2.
@@ -157,8 +160,8 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 
 | Item | Status |
 |---|---|
-| OS | Windows "10 Pro", build **21996.1** (2021 pre-release "Dev" build) → upgrade to Windows 11 (the i7-8550U is supported; TPM 2.0 must be on) |
-| RAM / disk | 15.4 GB RAM; C: 132 GB free; E: 16 GB free → the repo moves to C: |
+| OS | Windows "10 Pro", build **21996.1** (2021 pre-release "Dev" build). **Kept** (owner, 2026-12-02); no upgrade for now. Docker Desktop and WSL 2 support on this build is unverified (PLAN R16) |
+| RAM / disk | 15.4 GB RAM; C: about 135 GB free; E: about 18 GB free. The repo **stays on E:** at `E:\C Work\GitHub\Budget-Tracker`, a path with a space. Keep SDKs, Gradle, pub, NuGet and Docker data in their default C: locations, so E: holds only the repo and its build outputs |
 | Git | 2.56.0 ✓ (set `core.longpaths true`) |
 | .NET SDK | 10.0.401 ✓ (update to the latest 10.0.4xx patch); 11.0.100 is also installed, so the repo pins 10.0 with `global.json` |
 | Node.js | v26.12.0 (not required) |
@@ -207,4 +210,10 @@ checked. Verified during the review (2026-12-02):
     - The shared-Google-account limit is stated.
   - Added `origin` (https://github.com/junaidahmedkhandev/budget-tracker.git). The push failed because
     there are no GitHub credentials in Claude's session (the sign-in dialog couldn't open); the owner
-    pushes from their own terminal.
+    pushed `main` with GitHub Desktop.
+  - Setup change (owner):
+    - The Windows upgrade and the move to `C:\dev\budget-tracker` are dropped. The repo stays at
+      `E:\C Work\GitHub\Budget-Tracker`.
+    - Updated PLAN R16, §20, §21.2 and ADR-0016.
+    - Docker Desktop and path-with-space problems get reported when they appear, and the owner decides
+      then.
