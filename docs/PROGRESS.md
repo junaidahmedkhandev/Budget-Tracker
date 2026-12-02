@@ -18,7 +18,7 @@ owner installs tools.
 | 3 | .NET solution; domain primitives test-first against the vectors; vector runners and catalog test | .NET SDK | done: 250 tests, Domain line coverage 99.4% |
 | 4 | API skeleton (pipeline, errors, logging, health, options, NFKC self-test, OpenAPI) and architecture tests. `/v1/config` and `/health/ready` moved to step 5, because they need the store and the database | .NET SDK | done: 284 tests |
 | 5 | Database: `KitaabDbContext`, first migration (all module schemas, `reference.currencies` with 155 rows, `admin.remote_config`), migration bundle; `/v1/config` with ETag; `/health/ready` (database and bucket) | .NET SDK | done: 322 tests; the bundle builds |
-| 6 | **STOP: Docker.** Give the owner the exact WSL and Docker Desktop commands for build 21996. Then docker-compose, `.env.example`, Dockerfile | Docker | **waiting for the owner**. Commands given on 2026-12-02: DISM features, WSL 3.0.5 MSI, Docker Desktop per-user with `--backend=wsl-2`. Checked at 14:14 the same day: nothing is installed yet. The WSL feature is off (`lxcore.sys` and the LxssManager service are missing), no hypervisor is running, there's no WSL MSI and no Docker Desktop, and the PC hasn't restarted since 11:38. Next: check `wsl --version` and `docker version` again |
+| 6 | docker-compose, `.env.example`, Dockerfile, Dependabot docker and docker-compose | Docker (CI only for now) | files done. **Local Docker is postponed** (owner, 2026-12-02): WSL and Docker Desktop weren't installed when checked, so Docker-based checks run only in GitHub Actions until the owner installs Docker. The install commands were given on 2026-12-02 |
 | 7 | Integration tests with Testcontainers | Docker | |
 | 8 | CI: `backend.yml`, `security.yml`. **Push point 1** (GitHub CLI if set up, otherwise the owner pushes) | GitHub CLI | |
 | — | **STOP: Flutter.** Give the owner the full Part B install list, including the C/C++ compiler the encrypted-database tests on this PC need | — | |
@@ -34,6 +34,9 @@ owner installs tools.
 - The .NET coverage gate is ≥ 90% on Domain and Application only (PLAN §17.1).
 - The norm-v1 details from step 2 (simple case mapping, Unicode White_Space, tag `#` then trim):
   approved by the owner on 2026-12-02 (PLAN §6.12).
+- **Docker runs only in CI for now** (owner, 2026-12-02). Tests that need Docker skip on a machine
+  without it, and must run in CI. When the owner says Docker is installed, run them locally too:
+  `docker compose up`, the Testcontainers tests, and the image test.
 - Goldens are generated and compared on Linux only: CI, or Docker locally. There's an **Update
   goldens** workflow (PLAN §17.1).
 

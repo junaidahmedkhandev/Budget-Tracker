@@ -1,0 +1,102 @@
+# Local services for development (PLAN §16.1, ADR-0018).
+#
+#   1. Copy infra/.env.example to infra/.env. Compose reads .env from this folder.
+#   2. docker compose -f infra/docker-compose.yml up -d
+#
+# That starts PostgreSQL, SeaweedFS (the local S3 store) and Mailpit; run the API with `dotnet run`.
+# To run the API image as well, after its migrations are applied:
+#
+#   docker compose -f infra/docker-compose.yml --profile api up -d --build
+#
+# Ports are bound to 127.0.0.1 only. Images are pinned by digest; Dependabot updates the tag and the
+# digest together. The integration tests start the same postgres and seaweedfs images.
+name: kitaab
+
+services:
+  postgres:
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Copy infra/.env.example to infra/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy infra/.env.example to infra/.env}
+      POSTGRES_DB: ${POSTGRES_DB:?Copy infra/.env.example to infra/.env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18 images keep their data under /var/lib/postgresql/18/docker.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: during first-run initialization the server listens on the Unix socket only, so this
+      # stays unhealthy until the real server is up.
+      test: ["CMD-SHELL", "pg_isready --host 127.0.0.1 --username \"$$POSTGRES_USER\" --dbname \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
+    # One process with the master, volume, filer and S3 gateway. The keys become the store's admin
+    # identity and the bucket is created at startup. Spaces doesn't create buckets on upload, so this
+    # doesn't either.
+    command: ["mini", "-s3.autoCreateBucket=false", "-webdav=false"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Copy infra/.env.example to infra/.env}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Copy infra/.env.example to infra/.env}
+      S3_BUCKET: ${S3_BUCKET:?Copy infra/.env.example to infra/.env}
+    ports:
+      - "127.0.0.1:${S3_PORT:-8333}:8333"
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 15s
+
+  mailpit:
+    # The image has its own health check (`mailpit readyz`).
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+
+  migrate:
+    profiles: [api]
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      target: migrations
+    image: kitaab-migrations:local
+    command: ["--connection", "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    profiles: [api]
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      target: api
+    image: kitaab-api:local
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Api__PublicBaseUrl: http://localhost:${API_PORT:-8080}
+      Database__ConnectionString: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      ObjectStorage__ServiceUrl: http://seaweedfs:8333
+      ObjectStorage__Region: us-east-1
+      ObjectStorage__Bucket: ${S3_BUCKET}
+      ObjectStorage__AccessKeyId: ${S3_ACCESS_KEY_ID}
+      ObjectStorage__SecretAccessKey: ${S3_SECRET_ACCESS_KEY}
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      seaweedfs:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  seaweedfs-data:

@@ -1,5 +1,5 @@
-# Version updates. More ecosystems are added as their folders appear (docker, docker-compose and pub
-# arrive with infra/ and mobile/ in Phase 1).
+# Version updates. More ecosystems are added as their folders appear (pub arrives with mobile/ in
+# Phase 1).
 version: 2
 updates:
   - package-ecosystem: nuget
@@ -15,6 +15,28 @@ updates:
       # Major versions of the Microsoft, EF Core, Npgsql and Serilog packages track .NET 11. We stay on
       # .NET 10 LTS (SPEC §10), so majors are upgraded by hand, with an ADR when needed.
       - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # Base images in backend/Dockerfile and service images in infra/docker-compose.yml. Both are pinned
+  # by digest; Dependabot updates the tag and the digest together.
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      # .NET 11 images; we stay on .NET 10 LTS (SPEC §10).
+      - dependency-name: "*dotnet/*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker-compose
+    directory: /infra
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      # PostgreSQL majors follow the managed database's version (PLAN §16.1), so they're upgraded by hand.
+      - dependency-name: "*postgres"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions

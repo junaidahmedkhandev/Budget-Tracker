@@ -1,0 +1,10 @@
+# The image build (backend/Dockerfile) uses the repository root as its context, but needs only the
+# backend sources, the shared .editorconfig and the currency table.
+*
+!.editorconfig
+!backend/
+!contracts/reference/
+backend/**/bin/
+backend/**/obj/
+backend/tests/
+backend/TestResults/

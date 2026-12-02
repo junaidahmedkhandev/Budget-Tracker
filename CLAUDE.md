@@ -48,13 +48,16 @@ otherwise.
 ## Commands
 Replace these placeholders with the real commands in Phase 1, and keep them
 current.
-- Local services (PostgreSQL, SeaweedFS as the local S3 store, Mailpit):
-  `docker compose -f infra/docker-compose.yml up -d`
+- Local services (PostgreSQL, SeaweedFS as the local S3 store, Mailpit): copy `infra/.env.example`
+  to `infra/.env` once, then `docker compose -f infra/docker-compose.yml up -d`. Add `--profile api
+  --build` to also run the migrations and the API image (http://localhost:8080)
+- API image (from the repo root): `docker build -f backend/Dockerfile -t kitaab-api:local .`
 - Backend (run in `backend/`; `dotnet tool restore` once):
   - build: `dotnet build` (warnings are errors; also regenerates `contracts/openapi.json`)
   - test: `dotnet test`, or one project with `dotnet test --project tests/Kitaab.UnitTests`
   - coverage gate: `dotnet test --project tests/Kitaab.UnitTests --coverlet --coverlet-include "[Kitaab.Domain]*" --coverlet-include "[Kitaab.Application]*" --coverlet-threshold 90`
-  - run: `dotnet run --project src/Kitaab.Api` (needs `Database` and `ObjectStorage` settings in user secrets)
+  - run: `dotnet run --project src/Kitaab.Api` (needs `Database` and `ObjectStorage` user secrets; the
+    commands are at the end of `infra/.env.example`)
   - add migration: `dotnet ef migrations add <Name> --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --output-dir Persistence/Migrations`
   - apply migrations: `dotnet ef database update --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --connection "<conn>"`, or the bundle: `dotnet ef migrations bundle …` then `./efbundle --connection "<conn>"`
 - Mobile: get packages / code generation / analyze / test / run each flavor: TBD
