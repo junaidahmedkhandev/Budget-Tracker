@@ -6,7 +6,9 @@
   - PLAN.md and `contracts/sync-protocol.md` are accepted.
   - The visual direction is **A, Sukoon** (ADR-0025).
   - Every owner question is closed (PLAN §21.1).
-  - `main` is pushed to `origin` (https://github.com/junaidahmedkhandev/budget-tracker.git).
+  - `origin` is set (https://github.com/junaidahmedkhandev/budget-tracker.git), but `main` is **not
+    pushed yet**. The push from Claude's session failed because no GitHub credentials are available
+    there. The owner runs `git push -u origin main` once in their own terminal.
   - There is **no app code** yet.
 - **Next action**: Phase 1 (Foundations), once the prerequisites below are done. Follow CLAUDE.md
   "How Each Phase Runs":
@@ -19,8 +21,9 @@
   3. Installed the tools listed below.
   4. Sent the reference phone's model.
 
-  The GitHub repo exists and `main` is pushed. After moving the repo, check the remote with
-  `git remote -v`.
+  Pushed `main` once from your own terminal (`git push -u origin main`). That lets Git Credential
+  Manager open the GitHub sign-in. Installing GitHub CLI (`gh auth login`) also lets later sessions
+  push without a prompt.
 
   The app ID is a placeholder in Phase 1. The domain, and with it the real app ID, is needed before
   Phase 2.
@@ -202,4 +205,6 @@ checked. Verified during the review (2026-12-02):
     - A different account signing in never sees the old data.
     - Erase syncs first, or counts the unsynced changes that will be lost.
     - The shared-Google-account limit is stated.
-  - Added `origin` (https://github.com/junaidahmedkhandev/budget-tracker.git) and pushed `main`.
+  - Added `origin` (https://github.com/junaidahmedkhandev/budget-tracker.git). The push failed because
+    there are no GitHub credentials in Claude's session (the sign-in dialog couldn't open); the owner
+    pushes from their own terminal.
