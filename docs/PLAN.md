@@ -877,7 +877,7 @@ Dart validators (instant feedback) both run them.
   7. For tags only: remove one leading `#`, then trim again. So `# Food` and `#Food` both become `food`.
 
   Steps 5–7 were made precise while writing the `text.normalize` vectors in Phase 1, before any code
-  depended on them.
+  depended on them. The owner approved them on 2026-12-02.
 
 ## 7. PostgreSQL schema
 
