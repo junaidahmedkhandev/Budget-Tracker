@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kitaab/core/crash/crash_reporting.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The More tab. Phase 1 has the language setting; the complete Settings
-/// screen arrives in Phase 6 (F33).
+/// The More tab. Phase 1 has the language and crash-report settings; the
+/// complete Settings screen arrives in Phase 6 (F33).
 class MoreScreen extends ConsumerWidget {
   const new({super.key});
 
@@ -22,6 +23,16 @@ class MoreScreen extends ConsumerWidget {
             title: Text(l10n.settingsLanguage),
             subtitle: Text(_languageName(l10n, locale)),
             onTap: () => _chooseLanguage(context, ref, locale),
+          ),
+          SwitchListTile(
+            key: const Key('more.crashReports'),
+            secondary: const Icon(Icons.bug_report_outlined),
+            title: Text(l10n.settingsCrashReports),
+            subtitle: Text(l10n.settingsCrashReportsDetail),
+            value: ref.watch(crashReportingProvider),
+            onChanged: (enabled) => ref
+                .read(crashReportingProvider.notifier)
+                .setEnabled(enabled: enabled),
           ),
         ],
       ),
