@@ -1,15 +1,15 @@
-using System.Text.Json;
 using Kitaab.Domain.SharedKernel.Monetary;
 using Kitaab.Infrastructure.Admin;
 using Kitaab.Infrastructure.Persistence;
 using Kitaab.Infrastructure.Persistence.Admin;
+using Kitaab.IntegrationTests.TestServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Kitaab.IntegrationTests.Persistence;
 
-/// <summary>Model checks that need no database (the migration tests against PostgreSQL are in step 7).</summary>
+/// <summary>Model checks that need no database (MigrationTests run the migrations on PostgreSQL).</summary>
 public sealed class ModelTests
 {
     [Fact]
@@ -44,13 +44,7 @@ public sealed class ModelTests
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "contracts", "reference", "currencies.json")));
-        var expected = file.RootElement.GetProperty("currencies").EnumerateArray()
-            .Select(c => $"{c.GetProperty("code").GetString()}|{c.GetProperty("exponent").GetInt32()}|{c.GetProperty("symbol").GetString()}|{c.GetProperty("name").GetString()}")
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-
-        seeded.ShouldBe(expected);
+        seeded.ShouldBe(ContractsFiles.CurrencyRows());
     }
 
     [Fact]
@@ -66,18 +60,5 @@ public sealed class ModelTests
         snapshot.Flags.ShouldBeEmpty();
         snapshot.Notices.ShouldBeEmpty();
         snapshot.Maintenance.Active.ShouldBeFalse();
-    }
-
-    private static string RepositoryRoot()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            if (Directory.Exists(Path.Combine(directory.FullName, "contracts", "reference")))
-            {
-                return directory.FullName;
-            }
-        }
-
-        throw new InvalidOperationException("The repository root was not found.");
     }
 }

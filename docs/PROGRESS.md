@@ -19,7 +19,7 @@ owner installs tools.
 | 4 | API skeleton (pipeline, errors, logging, health, options, NFKC self-test, OpenAPI) and architecture tests. `/v1/config` and `/health/ready` moved to step 5, because they need the store and the database | .NET SDK | done: 284 tests |
 | 5 | Database: `KitaabDbContext`, first migration (all module schemas, `reference.currencies` with 155 rows, `admin.remote_config`), migration bundle; `/v1/config` with ETag; `/health/ready` (database and bucket) | .NET SDK | done: 322 tests; the bundle builds |
 | 6 | docker-compose, `.env.example`, Dockerfile, Dependabot docker and docker-compose | Docker (CI only for now) | files done. **Local Docker is postponed** (owner, 2026-12-02): WSL and Docker Desktop weren't installed when checked, so Docker-based checks run only in GitHub Actions until the owner installs Docker. The install commands were given on 2026-12-02 |
-| 7 | Integration tests with Testcontainers | Docker | |
+| 7 | Integration tests with Testcontainers | Docker (CI only for now) | written; **not run yet** (no Docker here). 16 tests: migrations on an empty database, revert and re-apply, the currency rows and their check constraint, the EF remote-config store, readiness and `/v1/config` against real services, SeaweedFS presigned PUT/GET (ADR-0018), and the API image's NFKC self-test. Locally they skip; with `CI=true` they fail without Docker (checked). Images come from `infra/docker-compose.yml`; a test checks every image is pinned by digest. 342 tests: 326 pass, 16 skipped here |
 | 8 | CI: `backend.yml`, `security.yml`. **Push point 1** (GitHub CLI if set up, otherwise the owner pushes) | GitHub CLI | |
 | — | **STOP: Flutter.** Give the owner the full Part B install list, including the C/C++ compiler the encrypted-database tests on this PC need | — | |
 | 9–14 | Flutter: app project, primitives, skeleton, encrypted-DB host tests, design system A, `mobile.yml`. **Push point 2** | Flutter | |
@@ -181,6 +181,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names | 1 |
 | Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore | 10.0.15 | MIT | Database readiness check | 1 |
 | AWSSDK.S3 | 4.1.3.1 | Apache-2.0 | Object storage (bucket readiness now; attachments in Phase 4) | 1 |
+| Testcontainers, Testcontainers.PostgreSql | 4.17.0 | MIT (dependencies: Docker.DotNet.Enhanced, SSH.NET, SharpZipLib, BouncyCastle.Cryptography, all MIT) | PostgreSQL, SeaweedFS and the API image in integration tests | 1 |
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and the migration bundle | 1 |
 | nuget-license (local tool) | 4.0.19 | Apache-2.0 | License gate in CI (step 8) | 1 |
 

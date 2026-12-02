@@ -382,6 +382,7 @@ Test and tooling packages:
 | xunit.v3 | 4.0.3 | Apache-2.0 | Test framework. It runs on the Microsoft Testing Platform (`"test": {"runner": "Microsoft.Testing.Platform"}` in `global.json`): the .NET 10 SDK no longer runs it through VSTest, so Microsoft.NET.Test.Sdk and xunit.runner.visualstudio aren't used (Phase 1) |
 | Shouldly | 4.3.0 | BSD-3-Clause | Assertions (chosen over AwesomeAssertions: smaller) |
 | Testcontainers.PostgreSql | 4.17.0 | MIT | Real PostgreSQL 18 in integration tests |
+| Testcontainers | 4.17.0 | MIT | Generic containers in integration tests: SeaweedFS and the built API image |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | In-memory API host |
 | Microsoft.Extensions.TimeProvider.Testing | 10.11.1 | MIT | `FakeTimeProvider` |
 | TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests (NetArchTest has had no release since 2021) |
