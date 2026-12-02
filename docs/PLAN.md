@@ -306,7 +306,9 @@ job, the outbox dispatcher** (owner, Phase 1 plan); Phase 1 doesn't wire it. The
     and `libflutter.so` and `libapp.so` present
   - `aapt2 dump badging`: no required feature, apart from `mobile/tool/allowed-required-features.txt`
     (only `android.hardware.faketouch`, which Android implies for every app)
-  - the merged manifest's `minSdkVersion` is 24
+  - `mobile/tool/check_manifest_reach.sh` (from `aapt2 dump badging`): `minSdkVersion` is 24, and the
+    `INTERNET` permission is present (the Flutter template adds it only to the debug and profile
+    manifests, so a release build could lose the network without anyone noticing)
   - 16 KB alignment of the 64-bit libraries (ADR-0014)
 
 **Memory budget (1–2 GB RAM phones, ADR-0026).**

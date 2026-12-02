@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Sync, remote config and the forced-update check need the network in every build type. The
+         Flutter template adds INTERNET only to the debug and profile manifests; CI fails if the
+         built APK lacks it (tool/check_manifest_reach.sh). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Device reach (ADR-0026): no hardware is required, so Google Play doesn't hide the app from
          phones without it. Features that permissions would otherwise imply are declared here too.
          The app checks for each one at runtime and offers an alternative. CI fails if the built APK

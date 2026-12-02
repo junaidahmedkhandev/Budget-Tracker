@@ -130,6 +130,15 @@ expect_output "required feature android.hardware.camera \(implied: requested and
 printf "uses-feature: name='android.hardware.telephony'\n" | cat "$work/good.txt" - >"$work/tel.txt"
 expect 1 "a declared required feature fails" "$tool_dir/check_manifest_reach.sh" --badging "$work/tel.txt"
 
+grep -v "^uses-permission: name='android.permission.INTERNET'" "$work/good.txt" >"$work/nonet.txt"
+expect 1 "a release APK without INTERNET fails" "$tool_dir/check_manifest_reach.sh" --badging "$work/nonet.txt"
+expect_output "missing permission android.permission.INTERNET" "names the missing permission"
+
+sed "s/^uses-permission: name='android.permission.INTERNET'.*/uses-permission: name='android.permission.INTERNETX'/" \
+  "$work/good.txt" >"$work/lookalike.txt"
+expect 1 "a look-alike permission name doesn't count" \
+  "$tool_dir/check_manifest_reach.sh" --badging "$work/lookalike.txt"
+
 grep -v '^sdkVersion' "$work/good.txt" >"$work/nosdk.txt"
 expect 1 "missing sdkVersion fails" "$tool_dir/check_manifest_reach.sh" --badging "$work/nosdk.txt"
 

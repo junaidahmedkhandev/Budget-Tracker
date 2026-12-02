@@ -67,7 +67,7 @@ current.
 - Mobile (run in `mobile/`; Flutter 3.50.1): `flutter pub get` · `flutter analyze` · `flutter test` ·
   `flutter run` (dev flavor by default; `--flavor staging|prod` for the others). Code generation: TBD
   in step 11. APK and AAB checks (ADR-0026): `tool/check_apk_abis.sh --require libflutter.so --require
-  libapp.so <apk|aab>`, `tool/check_manifest_reach.sh <apk>` (needs aapt2); their tests:
+  libapp.so <apk|aab>`, `tool/check_manifest_reach.sh <apk>` (needs aapt2; minSdk, INTERNET, required features); their tests:
   `bash tool/test/check_scripts_test.sh`
 - Format: `dotnet format` · `dart format .`
 - Shared test vectors: C# runs them inside `Kitaab.UnitTests` (`TestVectors/`, one runner per suite;

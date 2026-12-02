@@ -3,12 +3,16 @@
 #   - minSdk is exactly the expected value (24)
 #   - no hardware feature is required, declared or implied, apart from the allowlist
 #     (tool/allowed-required-features.txt)
+#   - the permissions every build needs are present (INTERNET: the template adds it only to the
+#     debug and profile manifests, so a release build could silently lose the network)
 #
 # Usage: tool/check_manifest_reach.sh [--min-sdk N] <app.apk>
 #        tool/check_manifest_reach.sh [--min-sdk N] --badging <file>   (output of `aapt2 dump badging`)
 # aapt2 is taken from $AAPT2, or the newest build-tools in $ANDROID_HOME / $ANDROID_SDK_ROOT.
 # Exit code 0 = pass, 1 = check failed, 2 = usage or setup error.
 set -euo pipefail
+
+readonly REQUIRED_PERMISSIONS=(android.permission.INTERNET)
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 allowlist="$script_dir/allowed-required-features.txt"
@@ -74,8 +78,15 @@ while IFS= read -r feature; do
   fi
 done <<<"$required"
 
+# uses-permission: name='android.permission.INTERNET' (sometimes followed by maxSdkVersion='…')
+for permission in "${REQUIRED_PERMISSIONS[@]}"; do
+  grep -qE "^uses-permission: name='${permission//./\\.}'" <<<"$badging" \
+    || fail "missing permission $permission (add it to android/app/src/main/AndroidManifest.xml)"
+done
+
 if [[ $failures -gt 0 ]]; then
   echo "check_manifest_reach: $failures problem(s)" >&2
   exit 1
 fi
-echo "check_manifest_reach: OK: minSdk $actual_min, no required hardware beyond the allowlist"
+echo "check_manifest_reach: OK: minSdk $actual_min, ${REQUIRED_PERMISSIONS[*]} present," \
+  "no required hardware beyond the allowlist"
