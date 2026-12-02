@@ -1,0 +1,20 @@
+# Code generation (ADR-0008: generated files are committed and re-checked in CI).
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          # make-migrations: schema snapshots and the generated migration tests (PLAN §8).
+          databases:
+            app_database: lib/core/db/app_database.dart
+          schema_dir: drift_schemas/
+          test_dir: test/drift/
+          store_date_time_values_as_text: true
+          sql:
+            dialect: sqlite
+            options:
+              version: "3.50"
+              modules:
+                - fts5
+          # Fail the build on analyzer warnings in Drift code instead of only printing them.
+          fatal_warnings: true

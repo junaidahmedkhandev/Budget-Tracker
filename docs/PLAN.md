@@ -323,7 +323,7 @@ So the budget is set well below that.
 | Peak Dart heap (used, from the VM service) during the scenario | ≤ 40 MB |
 | Process peak RSS (`ProcessInfo.maxRss`, checked inside the test) | ≤ 220 MB |
 | Image cache (`PaintingBinding.imageCache.maximumSizeBytes`) | 24 MB; **12 MB** on a low-RAM device (`isLowRamDevice`, or ≤ 2 GB total RAM) |
-| SQLite page cache per connection (`PRAGMA cache_size`) | 2 MB; `mmap_size = 0`; at most 2 connections (UI database isolate and the background-sync isolate) |
+| SQLite per connection (`configureConnection`) | `cache_size` 2 MB; `mmap_size = 0`; `temp_store = FILE`, because the sqlite3mc build keeps temporary tables and large sorts in memory by default (`TEMP_STORE=2`, found in Phase 1); at most 2 connections (UI database isolate and the background-sync isolate) |
 
 These are starting targets. Phase 1 measures the skeleton. If its baseline already uses most of the
 budget, Claude stops and asks before changing the numbers or the design.

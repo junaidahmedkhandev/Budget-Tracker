@@ -44,6 +44,13 @@ dev_dependencies:
   swagger_parser: 2.4.0
   very_good_analysis: 11.1.0
 
+# Native build hooks (D1, ADR-0002): SQLite3MultipleCiphers instead of plain SQLite, from SHA-256-checked
+# prebuilt binaries for every platform, including the three Android ABIs (ADR-0026).
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
+
 flutter:
   uses-material-design: true
   # gen-l10n (l10n.yaml); the output is committed (ADR-0008).

@@ -64,9 +64,15 @@ current.
     commands are at the end of `infra/.env.example`)
   - add migration: `dotnet ef migrations add <Name> --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --output-dir Persistence/Migrations`
   - apply migrations: `dotnet ef database update --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --connection "<conn>"`, or the bundle: `dotnet ef migrations bundle …` then `./efbundle --connection "<conn>"`
-- Mobile (run in `mobile/`; Flutter 3.50.1): `flutter pub get` · `flutter analyze` · `flutter test` ·
-  `flutter run` (dev flavor by default; `--flavor staging|prod` for the others). Code generation: TBD
-  in step 11. APK and AAB checks (ADR-0026): `tool/check_apk_abis.sh --require libflutter.so --require
+- Mobile (run in `mobile/`; Flutter 3.50.1):
+  - `flutter pub get` · `flutter analyze` · `flutter test`
+  - run: `flutter run --flavor dev --dart-define-from-file=config/dev.json` (staging and prod need
+    their API URL first; see `mobile/config/README.md`)
+  - code generation (outputs committed, ADR-0008): `dart run build_runner build` (Riverpod, Drift) ·
+    `flutter gen-l10n` · `dart run swagger_parser` (DTOs from `contracts/openapi.json`)
+  - Drift schema change: bump `schemaVersion`, then `dart run drift_dev make-migrations` (snapshot,
+    steps and tests)
+  - APK and AAB checks (ADR-0026): `tool/check_apk_abis.sh --require libflutter.so --require
   libapp.so <apk|aab>`, `tool/check_manifest_reach.sh <apk>` (needs aapt2; minSdk, INTERNET, required features); their tests:
   `bash tool/test/check_scripts_test.sh`
 - Format: `dotnet format` · `dart format .`

@@ -9,6 +9,7 @@ analyzer:
     - "**/*.g.dart"
     - lib/core/api/generated/**
     - lib/core/l10n/generated/**
+    - test/drift/**/generated/**
 
 linter:
   rules:

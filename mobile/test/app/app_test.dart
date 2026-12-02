@@ -1,12 +1,33 @@
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/app/app.dart';
+import 'package:kitaab/core/db/app_database.dart';
+import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
+import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:material_ui/material_ui.dart';
 
-Future<ProviderContainer> pumpApp(WidgetTester tester) async {
-  final container = ProviderContainer();
-  addTearDown(container.dispose);
+/// Pumps the app on an in-memory database, as if [settings] had been saved.
+Future<ProviderContainer> pumpApp(
+  WidgetTester tester, {
+  AppDatabase? database,
+  Map<String, String> settings = const {},
+}) async {
+  final db = database ?? AppDatabase(NativeDatabase.memory());
+  final container = ProviderContainer(
+    overrides: [
+      appDatabaseProvider.overrideWithValue(db),
+      initialSettingsProvider.overrideWithValue(settings),
+    ],
+  );
+  addTearDown(() async {
+    container.dispose();
+    if (database == null) {
+      await db.close();
+    }
+  });
   await tester.pumpWidget(
     UncontrolledProviderScope(container: container, child: const KitaabApp()),
   );
@@ -16,6 +37,7 @@ Future<ProviderContainer> pumpApp(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
   testWidgets('starts on Home with the five destinations', (tester) async {
     await pumpApp(tester);
@@ -102,6 +124,36 @@ void main() {
     await pumpApp(tester);
 
     expect(find.text('ہوم'), findsWidgets);
+  });
+
+  testWidgets('the chosen language is saved for the next start', (
+    tester,
+  ) async {
+    final database = AppDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    final container = await pumpApp(tester, database: database);
+
+    container.read(appLocaleProvider.notifier).select(AppLocales.urdu);
+    await tester.pumpAndSettle();
+
+    final saved = await tester.runAsync(
+      () => LocalSettingsStore(database).readAll(),
+    );
+    expect(saved, {SettingsKeys.language: 'ur'});
+  });
+
+  testWidgets('starts in the saved language, whatever the phone uses', (
+    tester,
+  ) async {
+    await pumpApp(tester, settings: {SettingsKeys.language: 'ur'});
+
+    expect(find.text('ہوم'), findsWidgets);
+  });
+
+  testWidgets('ignores a saved value it does not know', (tester) async {
+    await pumpApp(tester, settings: {SettingsKeys.language: 'fr'});
+
+    expect(find.widgetWithText(AppBar, 'Home'), findsOneWidget);
   });
 
   test('only English and Urdu can be chosen', () {
