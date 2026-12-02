@@ -471,15 +471,18 @@ go_router and sentry_flutter).
 | ASP.NET runtime image | `mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra`, by digest | MIT | API container and migration bundle (`backend/Dockerfile` targets `api` and `migrations`). Must be the **`-extra`** variant, which includes ICU and tzdata. The plain chiseled image runs in invariant-globalization mode, which breaks NFKC (norm-v1, §6.12) |
 | .NET SDK image | `mcr.microsoft.com/dotnet/sdk:10.0.404-noble`, by digest | MIT | Build stage of `backend/Dockerfile` |
 | Aspire dashboard (optional) | pinned in Phase 1 | MIT | Viewing OpenTelemetry data locally |
-| gitleaks | pinned in Phase 1 | MIT | Secret scanning (GitHub's own secret scanning is paid for private repos) |
-| OSV-Scanner | pinned in Phase 1 | Apache-2.0 | `pubspec.lock` vulnerabilities |
-| Trivy | pinned in Phase 1 | Apache-2.0 | Container image scan |
-| oasdiff | pinned in Phase 1 | Apache-2.0 | OpenAPI breaking-change check. If it doesn't support OpenAPI 3.1, the API emits 3.0 (verify in Phase 1) |
+| gitleaks | 8.30.1 | MIT | Secret scanning of the whole history (GitHub's own secret scanning is paid for private repos) |
+| OSV-Scanner | pinned in Phase 1 Part B | Apache-2.0 | `pubspec.lock` vulnerabilities |
+| Trivy | 0.77.0 | Apache-2.0 | Container image scan: high and critical findings that have a fix fail the build |
+| oasdiff | 1.41.0 | Apache-2.0 | OpenAPI breaking-change check. Supports OpenAPI 3.1 in beta; CI reads our 3.1 document with it. If that fails, the API emits 3.0 |
 | very_good_cli | pinned in Phase 1 | MIT | Dart license check |
 | Gradle Play Publisher | pinned in Phase 4 | Apache-2.0 | AAB upload to Play tracks (no Ruby or Fastlane in v1) |
 | k6 | pinned in Phase 7 | AGPL-3.0 | Sync load test. A standalone tool that is never shipped or linked; listed for transparency |
 
 GitHub Actions are pinned by commit SHA. Dependabot covers NuGet, pub, GitHub Actions and Docker.
+CI downloads gitleaks, Trivy and oasdiff as release binaries and checks each against its published
+SHA-256, instead of using their wrapper actions; Dependabot can't update these, so they're bumped by
+hand.
 
 **NFKC startup self-test.**
 - The API project sets `InvariantGlobalization=false` explicitly.

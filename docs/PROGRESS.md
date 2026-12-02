@@ -5,6 +5,8 @@
 - **Current state**: **Phase 1 (Foundations) is in progress** on branch `phase-1-foundations`. It's
   committed after every step, and not pushed yet. Phase 0 is approved and on `main`.
 - **Next action**: continue with the first step below that isn't marked done. Commit after each step.
+  Right now: push point 1. The owner pushes `phase-1-foundations` and sends the CI results; fix what
+  fails, then the Flutter stop point.
 
 ### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
 
@@ -20,7 +22,7 @@ owner installs tools.
 | 5 | Database: `KitaabDbContext`, first migration (all module schemas, `reference.currencies` with 155 rows, `admin.remote_config`), migration bundle; `/v1/config` with ETag; `/health/ready` (database and bucket) | .NET SDK | done: 322 tests; the bundle builds |
 | 6 | docker-compose, `.env.example`, Dockerfile, Dependabot docker and docker-compose | Docker (CI only for now) | files done. **Local Docker is postponed** (owner, 2026-12-02): WSL and Docker Desktop weren't installed when checked, so Docker-based checks run only in GitHub Actions until the owner installs Docker. The install commands were given on 2026-12-02 |
 | 7 | Integration tests with Testcontainers | Docker (CI only for now) | written; **not run yet** (no Docker here). 16 tests: migrations on an empty database, revert and re-apply, the currency rows and their check constraint, the EF remote-config store, readiness and `/v1/config` against real services, SeaweedFS presigned PUT/GET (ADR-0018), and the API image's NFKC self-test. Locally they skip; with `CI=true` they fail without Docker (checked). Images come from `infra/docker-compose.yml`; a test checks every image is pinned by digest. 342 tests: 326 pass, 16 skipped here |
-| 8 | CI: `backend.yml`, `security.yml`. **Push point 1** (GitHub CLI if set up, otherwise the owner pushes) | GitHub CLI | |
+| 8 | CI: `backend.yml`, `security.yml`. **Push point 1** (GitHub CLI if set up, otherwise the owner pushes) | GitHub CLI | workflows written. `backend.yml`: build, format, the `openapi.json` check, unit tests with the coverage gate, architecture tests, image build, integration tests (Testcontainers, incl. the image), Trivy, `docker compose --profile api up` with readiness and `/v1/config`, the bundle re-run and the currency count, and oasdiff. `security.yml`: gitleaks over the full history, vulnerable packages, the license allowlist (`backend/allowed-licenses.json`, checked locally: 155 packages pass), and a weekly run. GitHub CLI isn't installed, so **the owner pushes** (2026-12-02). **Next**: read the first CI results and fix what fails |
 | — | **STOP: Flutter.** Give the owner the full Part B install list, including the C/C++ compiler the encrypted-database tests on this PC need | — | |
 | 9–14 | Flutter: app project, primitives, skeleton, encrypted-DB host tests, design system A, `mobile.yml`. **Push point 2** | Flutter | |
 | — | **STOP: Android Studio** and the phone | — | |
@@ -48,8 +50,9 @@ owner installs tools.
   apply Kestrel limits.
 
 **Owner setup:**
-- The owner pushes with GitHub Desktop until GitHub CLI is set up, which they plan to do before push
-  point 1. Claude's session has no GitHub credentials.
+- The owner pushes with GitHub Desktop until GitHub CLI is set up. At push point 1 (2026-12-02) `gh`
+  wasn't installed, so the owner pushes and pastes the CI errors. Claude's session has no GitHub
+  credentials.
 - The repo stays at `E:\C Work\GitHub\Budget-Tracker` on Windows build 21996 (PLAN R16).
 - The reference phone's model is still to be sent.
 - The app ID uses a placeholder until the domain is chosen, before Phase 2.
@@ -183,6 +186,9 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | AWSSDK.S3 | 4.1.3.1 | Apache-2.0 | Object storage (bucket readiness now; attachments in Phase 4) | 1 |
 | Testcontainers, Testcontainers.PostgreSql | 4.17.0 | MIT (dependencies: Docker.DotNet.Enhanced, SSH.NET, SharpZipLib, BouncyCastle.Cryptography, all MIT) | PostgreSQL, SeaweedFS and the API image in integration tests | 1 |
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and the migration bundle | 1 |
+| Images: `postgres:18.7`, `chrislusf/seaweedfs:4.56`, `axllent/mailpit:v1.34.1`, `dotnet/sdk:10.0.404-noble`, `dotnet/aspnet:10.0.15-noble-chiseled-extra` | by digest | PostgreSQL, Apache-2.0, MIT, MIT, MIT | Local services, tests and the API image (Testcontainers also pulls its `testcontainers/ryuk` cleanup image, MIT) | 1 |
+| CI: actions/checkout 7.0.1, actions/setup-dotnet 6.1.0 | by SHA | MIT | Workflows | 1 |
+| CI tools: gitleaks 8.30.1, Trivy 0.77.0, oasdiff 1.41.0 | by SHA-256 | MIT, Apache-2.0, Apache-2.0 | Secret scan, image scan, OpenAPI breaking changes. Not updated by Dependabot | 1 |
 | nuget-license (local tool) | 4.0.19 | Apache-2.0 | License gate in CI (step 8) | 1 |
 
 **Rejected in Phase 1:** JsonSchema.Net 9.7.1. Its nuspec license is the Open Source Maintenance Fee EULA
