@@ -3,8 +3,10 @@
 # pubspec.lock, the Dart license check) join when mobile/ exists.
 name: security
 
+# Branches run through their pull request, and main on push, so a commit is checked once.
 on:
   push:
+    branches: [main]
   pull_request:
   schedule:
     - cron: "17 3 * * 1"

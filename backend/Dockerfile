@@ -28,9 +28,11 @@ COPY backend/src/ src/
 RUN dotnet publish src/Kitaab.Api/Kitaab.Api.csproj --configuration Release --no-restore --output /out/api -p:UseAppHost=false
 
 FROM build AS bundle
-# Self-contained, so the bundle doesn't depend on where the runtime image keeps .NET.
+# Self-contained, so the bundle doesn't depend on where the runtime image keeps .NET. A build for a
+# runtime needs a restore for that runtime first (otherwise NETSDK1047).
 ARG TARGETARCH
 RUN case "$TARGETARCH" in arm64) rid=linux-arm64 ;; *) rid=linux-x64 ;; esac \
+ && dotnet restore src/Kitaab.Api/Kitaab.Api.csproj --runtime "$rid" \
  && dotnet ef migrations bundle \
       --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api \
       --configuration Release --runtime "$rid" --self-contained --output /out/efbundle

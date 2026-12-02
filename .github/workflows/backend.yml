@@ -2,8 +2,10 @@
 # are downloaded are pinned by version and checked against their published SHA-256.
 name: backend
 
+# Branches run through their pull request, and main on push, so a commit is checked once.
 on:
   push:
+    branches: [main]
     paths:
       - "backend/**"
       - "contracts/**"
