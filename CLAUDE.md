@@ -64,7 +64,11 @@ current.
     commands are at the end of `infra/.env.example`)
   - add migration: `dotnet ef migrations add <Name> --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --output-dir Persistence/Migrations`
   - apply migrations: `dotnet ef database update --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --connection "<conn>"`, or the bundle: `dotnet ef migrations bundle …` then `./efbundle --connection "<conn>"`
-- Mobile: get packages / code generation / analyze / test / run each flavor: TBD
+- Mobile (run in `mobile/`; Flutter 3.50.1): `flutter pub get` · `flutter analyze` · `flutter test` ·
+  `flutter run` (dev flavor by default; `--flavor staging|prod` for the others). Code generation: TBD
+  in step 11. APK and AAB checks (ADR-0026): `tool/check_apk_abis.sh --require libflutter.so --require
+  libapp.so <apk|aab>`, `tool/check_manifest_reach.sh <apk>` (needs aapt2); their tests:
+  `bash tool/test/check_scripts_test.sh`
 - Format: `dotnet format` · `dart format .`
 - Shared test vectors: C# runs them inside `Kitaab.UnitTests` (`TestVectors/`, one runner per suite;
   the catalog test checks `contracts/test-vectors/catalog.json`). Dart: TBD in Part B

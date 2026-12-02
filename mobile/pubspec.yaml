@@ -1,0 +1,25 @@
+name: kitaab
+description: Offline-first personal finance app (internal name Kitaab, ADR-0019).
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: 3.50.1
+
+# Exact versions (PLAN §4.3). Upgrades are deliberate, and the code-generation set moves as a whole
+# (ADR-0014). Each new dependency is listed in docs/PROGRESS.md with its license and reason.
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: 1.12.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  very_good_analysis: 11.1.0
+
+flutter:
+  uses-material-design: true
+  # `flutter run` and `flutter test` use the dev flavor unless --flavor is given.
+  default-flavor: dev

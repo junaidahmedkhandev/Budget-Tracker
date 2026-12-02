@@ -7,7 +7,7 @@
   brought level with `main`. Part B (Flutter) continues on the same branch; **open a new PR at push
   point 2** (owner, 2026-12-02). Phase 0 is approved and on `main`.
 - **Next action**: continue with the first step below that isn't marked done. Commit after each step.
-  Right now: step 9. Flutter 3.50.1 is installed at `E:\FLutterSDK\flutter` (see the Flutter stop
+  Right now: step 10. Flutter 3.50.1 is installed at `E:\FLutterSDK\flutter` (see the Flutter stop
   row). The owner restarts VS Code and then says "continue".
 
 ### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
@@ -27,7 +27,8 @@ owner installs tools.
 | 8 | CI: `backend.yml`, `security.yml`. **Push point 1** (GitHub CLI if set up, otherwise the owner pushes) | GitHub CLI | workflows written. `backend.yml`: build, format, the `openapi.json` check, unit tests with the coverage gate, architecture tests, image build, integration tests (Testcontainers, incl. the image), Trivy, `docker compose --profile api up` with readiness and `/v1/config`, the bundle re-run and the currency count, and oasdiff. `security.yml`: gitleaks over the full history, vulnerable packages, the license allowlist (`backend/allowed-licenses.json`, checked locally: 155 packages pass), and a weekly run. GitHub CLI isn't installed, so **the owner pushes** (2026-12-02). **First CI run** (PR #1, 2026-12-02): security, oasdiff and every backend step up to Trivy passed, including all 16 Docker tests. Only `docker compose up` failed: the migrations image's bundle build had no `linux-x64` restore (NETSDK1047, reproduced and fixed locally). Workflows now run on pull requests and on pushes to `main` only, so a commit isn't checked twice. **Done**: with the fix, CI was green and the owner merged PR #1 into `main` (2026-12-02) |
 | — | **STOP: Flutter.** Give the owner the full Part B install list, including the C/C++ compiler the encrypted-database tests on this PC need | — | list given (2026-12-02): Flutter 3.50.1 stable (Dart 3.14.0, zip SHA-256 `33c1e3d4…e140eb`) in `E:\FLutterSDK\flutter` (no spaces; the owner's existing SDK folder, upgraded in place), the VS Code Flutter and Dart extensions, `git config --global core.longpaths true`. **No C/C++ compiler needed**: `sqlite3` 3.9.2 with `source: sqlite3mc` downloads prebuilt, SHA-256-checked SQLite3MultipleCiphers binaries, Windows x64 included. Visual Studio Build Tools ("Desktop development with C++") only if the spike falls back to compiling from source (ADR-0002 fallback 1). **Checked 2026-12-02 (`flutter doctor -v`)**: the Flutter on PATH is **3.32.4 (Dart 3.8.1) at `E:\FLutterSDK\flutter`**, not 3.50.1. 3.32 predates the `material_ui` split (3.47) and the Dart 3.14 the pins need. **Done (owner's choice, 2026-12-02): that SDK was upgraded in place, with no separate install.** It had no local changes. Its 53 "ahead" commits were all upstream 3.32 release-branch commits (HEAD = tag `3.32.4`, `6fba244`), so nothing was lost. Then `git fetch origin stable --tags` and `git reset --hard 3.50.1` (pinned to the tag, `ae9b586`, matching Google's release list), and `flutter --version` reports **Flutter 3.50.1, Dart 3.14.0**. Flutter and Dart analytics are off (`reporting=0`). `git config --global core.longpaths true` is set. `flutter doctor -v` is clean except Android toolchain and Android Studio (next stop point) and the Visual Studio C++ workload (not needed, see above). VS Code Flutter extension 3.148.0 found |
 | — | **New requirement: device reach** (owner, 2026-12-02): install on as many Android phones as possible, designed for 1–2 GB RAM | — | done: ADR-0026; SPEC §2.2, §11, §15, §18 D15; PLAN §2, §3.4 (device reach, memory budget), §17.1, R6, R19, R20, §19 Phases 1, 4 and 7, §20, §21.2; ADR-0014 and ADR-0017 amended. Checked first: Flutter 3.50.1, `sqlite3` 3.9.2 (sqlite3mc) and `sentry_flutter` 10.7.0 (Sentry NDK 0.17.6) all ship armeabi-v7a, arm64-v8a and x86_64, so nothing blocks it |
-| 9–14 | Flutter: app project (with the ADR-0026 Android settings and `tool/check_apk_abis.sh`), primitives, skeleton (plus the memory scenario test and `tool/memory_check.ps1`), encrypted-DB host tests, design system A, `mobile.yml` (with the ABI, required-feature and minSdk checks). **Push point 2** | Flutter | |
+| 9 | Flutter app project in `mobile/` (ADR-0026 Android settings, the ABI and manifest check scripts) | Flutter | done: `flutter create` worked with the path's space. Package `kitaab`, namespace and Kotlin package `kitaab.app`, flavors dev/staging/prod (`com.example.kitaab` + `.dev`/`.staging`, `default-flavor: dev`), minSdk 24 / target and compile 36 set explicitly, 11 hardware features `required="false"`, very_good_analysis, exact pins, Dependabot for pub (code-generation set grouped). `tool/check_apk_abis.sh` (APK and AAB) and `tool/check_manifest_reach.sh` (aapt2 badging: minSdk, required features, allowlist `tool/allowed-required-features.txt`), with `tool/test/check_scripts_test.sh`: 24 pass. Analyze clean, 1 widget test passes. No APK built yet (no Android SDK here until stop point 2), so the scripts run on real APKs first in CI (step 14) |
+| 10–14 | Flutter: primitives, skeleton (plus the memory scenario test and `tool/memory_check.ps1`), encrypted-DB host tests, design system A, `mobile.yml` (with the ABI, required-feature and minSdk checks). **Push point 2** | Flutter | |
 | — | **STOP: Android Studio** and the phone, plus two emulators for the memory test: API 24 x86_64 with 1 GB RAM and API 36 x86_64 with 2 GB RAM (ADR-0026) | — | |
 | 15–18 | Run on the phone and both emulators, encrypted-DB spike (open time, APK size), Urdu font benchmark, the first memory measurement against PLAN §3.4, wrap-up. **Push point 3**, report | Android Studio, phone | |
 
@@ -58,7 +59,11 @@ owner installs tools.
   credentials.
 - The repo stays at `E:\C Work\GitHub\Budget-Tracker` on Windows build 21996 (PLAN R16).
 - The reference phone's model is still to be sent.
-- The app ID uses a placeholder until the domain is chosen, before Phase 2.
+- The app ID uses a placeholder until the domain is chosen, before Phase 2. So does the launcher name:
+  "Budget Tracker" (+ " Dev"/" Staging"), set once in `mobile/android/app/build.gradle.kts` and in
+  the iOS `Info.plist`, because "Kitaab" is never user-facing (ADR-0019).
+- Lint choice (step 9, for the owner to object to): `very_good_analysis` with only
+  `public_member_api_docs` turned off, because this is an app, not a published package.
 
 ## Phase 0 summary (2026-12-02)
 
@@ -196,6 +201,8 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | AWSSDK.S3 | 4.1.3.1 | Apache-2.0 | Object storage (bucket readiness now; attachments in Phase 4) | 1 |
 | Testcontainers, Testcontainers.PostgreSql | 4.17.0 | MIT (dependencies: Docker.DotNet.Enhanced, SSH.NET, SharpZipLib, BouncyCastle.Cryptography, all MIT) | PostgreSQL, SeaweedFS and the API image in integration tests | 1 |
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and the migration bundle | 1 |
+| material_ui | 1.12.0 | BSD-3-Clause | Material widgets (separate package since Flutter 3.47) | 1 |
+| very_good_analysis (dev) | 11.1.0 | MIT | Strict lints | 1 |
 | Images: `postgres:18.7`, `chrislusf/seaweedfs:4.56`, `axllent/mailpit:v1.34.1`, `dotnet/sdk:10.0.404-noble`, `dotnet/aspnet:10.0.15-noble-chiseled-extra` | by digest | PostgreSQL, Apache-2.0, MIT, MIT, MIT | Local services, tests and the API image (Testcontainers also pulls its `testcontainers/ryuk` cleanup image, MIT) | 1 |
 | CI: actions/checkout 7.0.1, actions/setup-dotnet 6.1.0 | by SHA | MIT | Workflows | 1 |
 | CI tools: gitleaks 8.30.1, Trivy 0.77.0, oasdiff 1.41.0 | by SHA-256 | MIT, Apache-2.0, Apache-2.0 | Secret scan, image scan, OpenAPI breaking changes. Not updated by Dependabot | 1 |
@@ -300,3 +307,4 @@ checked. Verified during the review (2026-12-02):
     `minSdkVersion` 24), `sqlite3` 3.9.2 (prebuilt sqlite3mc for Android arm, arm64, x64) and
     `sentry_flutter` 10.7.0 (Sentry NDK 0.17.6 AAR: armeabi-v7a, arm64-v8a, x86, x86_64) support all three
     ABIs. Wrote ADR-0026; updated SPEC, PLAN, ADR-0014 and ADR-0017.
+  - Step 9: created the Flutter project in `mobile/` with the device-reach settings and check scripts.
