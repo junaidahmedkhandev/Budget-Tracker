@@ -72,11 +72,14 @@ owner installs tools.
 **Watch items for Part B:**
 - **NFKC Unicode versions differ.** `unorm_dart` 0.3.4 has Unicode 18 data; the API's ICU (Ubuntu
   noble) is older. Characters that exist in both versions normalize the same (Unicode's stability
-  policy), so all 41 norm-v1 vectors agree. A character added after the server's Unicode version could
-  normalize differently on the two stacks, giving a tag or keyword a different deterministic ID. It's
-  rare for tags, keywords and payees, and nothing in the plan detects it yet. **To propose in the
-  Phase 3 plan:** the server re-derives tag and keyword IDs and reports a mismatch as a sync issue, or
-  both stacks pin the same Unicode version.
+  policy), so all 44 norm-v1 vectors agree, including three beyond U+FFFF. A character added after the
+  server's Unicode version could normalize differently on the two stacks, giving a tag or keyword a
+  different deterministic ID.
+  **Owner's direction for the Phase 3 plan (2026-12-02):** store each tag's and keyword's normalized
+  key with the row, so the server recomputes the UUIDv5 from the stored key and never runs NFKC itself.
+  That removes the risk instead of only detecting it. Normalization then happens only on the device
+  (the server's NFKC self-test stays for any other use). The Phase 3 plan must state how the server
+  validates the stored key (for example non-empty, length limits, no characters `norm-v1` removes).
 - **Dart 3.14 constructor syntax.** `very_good_analysis` 11.1.0 enables
   `unnecessary_type_name_in_constructor`, so constructors are written `const new(...)`,
   `factory of(...)`; `dart fix --apply` converts them.
@@ -337,6 +340,20 @@ checked. Verified during the review (2026-12-02):
     ABIs. Wrote ADR-0026; updated SPEC, PLAN, ADR-0014 and ADR-0017.
   - Step 9: created the Flutter project in `mobile/` with the device-reach settings and check scripts.
   - Step 10: Dart money, time, ID and text primitives; every Dart vector suite passes.
+  - Owner additions after step 10:
+    - `.github/scripts/check_invisible_chars.pl` fails on raw U+00A0, U+00AD, U+200B–U+200F,
+      U+202A–U+202E, U+2066–U+2069 and U+FEFF (except a BOM at the very start) in tracked .dart .cs .kt
+      .kts .xml .sh .ps1 .yml files, and on files that aren't UTF-8. 18 tests
+      (`.github/scripts/test/check_invisible_chars_test.sh`). The repo passes (113 files). CI wiring in
+      step 14. Why: the Write tool once turned `\u` escapes into raw characters (fixed in step 10), and
+      raw bidi controls can hide code (Trojan Source).
+    - Stripped the BOMs from the three EF migration files. `.editorconfig` already had
+      `charset = utf-8`, which means no BOM. `dotnet ef migrations add` writes a BOM anyway; the
+      check allows one at the start of a file, but strip it from new migrations to keep them
+      consistent.
+    - `text.normalize`: three cases beyond U+FFFF (Deseret capital U+10400 → U+10428, mathematical
+      bold capital U+1D400 → `a`, an emoji). Same frozen behavior, version stays 1. Both stacks pass
+      without code changes (C#: 44 of 44; Dart: 44 of 44).
   - Owner review of step 9: approved the placeholder name and the lint setting. Fixed a bug the owner
     found: the main manifest had no `INTERNET` permission, so release builds would have had no network.
     Added it, and `check_manifest_reach.sh` now fails without it (27 script tests pass).

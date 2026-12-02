@@ -70,6 +70,8 @@ current.
   libapp.so <apk|aab>`, `tool/check_manifest_reach.sh <apk>` (needs aapt2; minSdk, INTERNET, required features); their tests:
   `bash tool/test/check_scripts_test.sh`
 - Format: `dotnet format` · `dart format .`
+- Invisible and bidi characters (repo-wide; CI from step 14): `perl .github/scripts/check_invisible_chars.pl`;
+  its tests: `bash .github/scripts/test/check_invisible_chars_test.sh`
 - Shared test vectors: C# runs them inside `Kitaab.UnitTests` (`TestVectors/`, one runner per suite;
   the catalog test checks `contracts/test-vectors/catalog.json`). Dart (in `mobile/`): `flutter test
   test/test_vectors` (one registry, `runners.dart`; its catalog test checks the same file and that the
