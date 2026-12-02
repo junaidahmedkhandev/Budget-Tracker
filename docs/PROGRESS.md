@@ -7,8 +7,8 @@
   brought level with `main`. Part B (Flutter) continues on the same branch; **open a new PR at push
   point 2** (owner, 2026-12-02). Phase 0 is approved and on `main`.
 - **Next action**: continue with the first step below that isn't marked done. Commit after each step.
-  Right now: the Flutter stop point. The installed Flutter is the wrong version (see that row), so
-  step 9 waits until Flutter 3.50.1 is on PATH.
+  Right now: step 9. Flutter 3.50.1 is installed at `E:\FLutterSDK\flutter` (see the Flutter stop
+  row). The owner restarts VS Code and then says "continue".
 
 ### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
 
@@ -25,7 +25,7 @@ owner installs tools.
 | 6 | docker-compose, `.env.example`, Dockerfile, Dependabot docker and docker-compose | Docker (CI only for now) | files done. **Local Docker is postponed** (owner, 2026-12-02): WSL and Docker Desktop weren't installed when checked, so Docker-based checks run only in GitHub Actions until the owner installs Docker. The install commands were given on 2026-12-02 |
 | 7 | Integration tests with Testcontainers | Docker (CI only for now) | written; **not run yet** (no Docker here). 16 tests: migrations on an empty database, revert and re-apply, the currency rows and their check constraint, the EF remote-config store, readiness and `/v1/config` against real services, SeaweedFS presigned PUT/GET (ADR-0018), and the API image's NFKC self-test. Locally they skip; with `CI=true` they fail without Docker (checked). Images come from `infra/docker-compose.yml`; a test checks every image is pinned by digest. 342 tests: 326 pass, 16 skipped here |
 | 8 | CI: `backend.yml`, `security.yml`. **Push point 1** (GitHub CLI if set up, otherwise the owner pushes) | GitHub CLI | workflows written. `backend.yml`: build, format, the `openapi.json` check, unit tests with the coverage gate, architecture tests, image build, integration tests (Testcontainers, incl. the image), Trivy, `docker compose --profile api up` with readiness and `/v1/config`, the bundle re-run and the currency count, and oasdiff. `security.yml`: gitleaks over the full history, vulnerable packages, the license allowlist (`backend/allowed-licenses.json`, checked locally: 155 packages pass), and a weekly run. GitHub CLI isn't installed, so **the owner pushes** (2026-12-02). **First CI run** (PR #1, 2026-12-02): security, oasdiff and every backend step up to Trivy passed, including all 16 Docker tests. Only `docker compose up` failed: the migrations image's bundle build had no `linux-x64` restore (NETSDK1047, reproduced and fixed locally). Workflows now run on pull requests and on pushes to `main` only, so a commit isn't checked twice. **Done**: with the fix, CI was green and the owner merged PR #1 into `main` (2026-12-02) |
-| — | **STOP: Flutter.** Give the owner the full Part B install list, including the C/C++ compiler the encrypted-database tests on this PC need | — | list given (2026-12-02): Flutter 3.50.1 stable (Dart 3.14.0, zip SHA-256 `33c1e3d4…e140eb`) in `C:\dev\flutter` (no spaces), the VS Code Flutter and Dart extensions, `git config --global core.longpaths true`. **No C/C++ compiler needed**: `sqlite3` 3.9.2 with `source: sqlite3mc` downloads prebuilt, SHA-256-checked SQLite3MultipleCiphers binaries, Windows x64 included. Visual Studio Build Tools ("Desktop development with C++") only if the spike falls back to compiling from source (ADR-0002 fallback 1). **Checked 2026-12-02 (`flutter doctor -v`)**: the Flutter on PATH is **3.32.4 (Dart 3.8.1) at `E:\FLutterSDK\flutter`**, not 3.50.1, and `C:\dev\flutter` doesn't exist. 3.32 predates the `material_ui` split (3.47) and the Dart 3.14 the pins need, so step 9 can't start on it. `core.longpaths` isn't set. Android toolchain and Android Studio missing (expected; next stop point). VS Code Flutter extension 3.148.0 found. Waiting for the owner |
+| — | **STOP: Flutter.** Give the owner the full Part B install list, including the C/C++ compiler the encrypted-database tests on this PC need | — | list given (2026-12-02): Flutter 3.50.1 stable (Dart 3.14.0, zip SHA-256 `33c1e3d4…e140eb`) in `E:\FLutterSDK\flutter` (no spaces; the owner's existing SDK folder, upgraded in place), the VS Code Flutter and Dart extensions, `git config --global core.longpaths true`. **No C/C++ compiler needed**: `sqlite3` 3.9.2 with `source: sqlite3mc` downloads prebuilt, SHA-256-checked SQLite3MultipleCiphers binaries, Windows x64 included. Visual Studio Build Tools ("Desktop development with C++") only if the spike falls back to compiling from source (ADR-0002 fallback 1). **Checked 2026-12-02 (`flutter doctor -v`)**: the Flutter on PATH is **3.32.4 (Dart 3.8.1) at `E:\FLutterSDK\flutter`**, not 3.50.1. 3.32 predates the `material_ui` split (3.47) and the Dart 3.14 the pins need. **Done (owner's choice, 2026-12-02): that SDK was upgraded in place, with no separate install.** It had no local changes. Its 53 "ahead" commits were all upstream 3.32 release-branch commits (HEAD = tag `3.32.4`, `6fba244`), so nothing was lost. Then `git fetch origin stable --tags` and `git reset --hard 3.50.1` (pinned to the tag, `ae9b586`, matching Google's release list), and `flutter --version` reports **Flutter 3.50.1, Dart 3.14.0**. Flutter and Dart analytics are off (`reporting=0`). `git config --global core.longpaths true` is set. `flutter doctor -v` is clean except Android toolchain and Android Studio (next stop point) and the Visual Studio C++ workload (not needed, see above). VS Code Flutter extension 3.148.0 found |
 | 9–14 | Flutter: app project, primitives, skeleton, encrypted-DB host tests, design system A, `mobile.yml`. **Push point 2** | Flutter | |
 | — | **STOP: Android Studio** and the phone | — | |
 | 15–18 | Run on the phone, encrypted-DB spike (open time, APK size), Urdu font benchmark, wrap-up. **Push point 3**, report | Android Studio, phone | |
@@ -223,12 +223,13 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 | Item | Status |
 |---|---|
 | OS | Windows "10 Pro", build **21996.1** (2021 pre-release "Dev" build). **Kept** (owner, 2026-12-02); no upgrade for now. Docker Desktop and WSL 2 support on this build is unverified (PLAN R16) |
-| RAM / disk | 15.4 GB RAM; C: about 135 GB free; E: about 18 GB free. The repo **stays on E:** at `E:\C Work\GitHub\Budget-Tracker`, a path with a space. Keep SDKs, Gradle, pub, NuGet and Docker data in their default C: locations, so E: holds only the repo and its build outputs |
-| Git | 2.56.0 ✓ (set `core.longpaths true`) |
+| RAM / disk | 15.4 GB RAM; C: about 135 GB free; E: about 18 GB free. The repo **stays on E:** at `E:\C Work\GitHub\Budget-Tracker`, a path with a space. Keep SDKs, Gradle, pub, NuGet and Docker data in their default C: locations, so E: holds only the repo and its build outputs. **Exception**: the Flutter SDK is at `E:\FLutterSDK\flutter` (owner, 2026-12-02; about 2.4 GB of engine cache). E: had 17 GB free afterwards |
+| Git | 2.56.0 ✓ (`core.longpaths true` set) |
+| Flutter | 3.50.1 stable, Dart 3.14.0 ✓ at `E:\FLutterSDK\flutter`; analytics off |
 | .NET SDK | 10.0.401 ✓ (update to the latest 10.0.4xx patch); 11.0.100 is also installed, so the repo pins 10.0 with `global.json` |
 | Node.js | v26.12.0 (not required) |
 | Python | Not installed (not required) |
-| Missing | GitHub CLI, Docker Desktop (WSL 2), WSL status unknown, Flutter 3.50.1, Android Studio + SDK 36 / NDK / cmdline-tools, VS Code Dart + Flutter extensions |
+| Missing | GitHub CLI, Docker Desktop (WSL 2), WSL status unknown, Android Studio + SDK 36 / NDK / cmdline-tools |
 
 ## Setup required from the owner
 
@@ -279,3 +280,9 @@ checked. Verified during the review (2026-12-02):
     - Updated PLAN R16, §20, §21.2 and ADR-0016.
     - Docker Desktop and path-with-space problems get reported when they appear, and the owner decides
       then.
+  - Phase 1 Part B start (after PR #1 was merged into `main` with CI green):
+    - `phase-1-foundations` was already level with `main`.
+    - The Flutter SDK at `E:\FLutterSDK\flutter` was moved from 3.32.4 to 3.50.1 in place (owner's
+      choice, instead of a new install in `C:\dev\flutter`). Flutter and Dart analytics turned off;
+      `core.longpaths` set. Docs updated to the new SDK location. Stopped so the owner can restart
+      VS Code.
