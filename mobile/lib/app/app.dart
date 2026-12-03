@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kitaab/app/routes.dart';
 import 'package:kitaab/core/config/forced_update.dart';
+import 'package:kitaab/core/design_system/app_theme.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:kitaab/features/app_update/presentation/forced_update_screen.dart';
@@ -47,18 +48,24 @@ class KitaabApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final locale = ref.watch(appLocaleProvider);
     return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appName,
       routerConfig: ref.watch(appRouterProvider),
-      locale: ref.watch(appLocaleProvider),
+      locale: locale,
       supportedLocales: AppLocales.supported,
       localizationsDelegates: const [
         AppLocalizations.delegate,
         ...GlobalMaterialLocalizations.delegates,
       ],
-      // The Sukoon tokens replace these themes in step 13 (ADR-0025).
-      theme: ThemeData(),
-      darkTheme: ThemeData(brightness: Brightness.dark),
+      theme: buildAppTheme(
+        brightness: Brightness.light,
+        languageCode: locale.languageCode,
+      ),
+      darkTheme: buildAppTheme(
+        brightness: Brightness.dark,
+        languageCode: locale.languageCode,
+      ),
     );
   }
 }

@@ -14,6 +14,7 @@ import 'package:kitaab/core/db/app_database.dart';
 import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/db/database_key.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
+import 'package:kitaab/core/design_system/font_licenses.dart';
 import 'package:kitaab/core/platform/memory_policy.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:kitaab/features/app_start/presentation/database_error_screen.dart';
@@ -24,6 +25,7 @@ import 'package:path_provider/path_provider.dart';
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
   installErrorHandlers();
+  registerFontLicenses();
   applyDefaultMemoryLimits();
   binding.addObserver(MemoryPressureObserver());
 

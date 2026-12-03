@@ -1,3 +1,4 @@
+import 'package:kitaab/core/design_system/app_theme.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +14,9 @@ class DatabaseErrorApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final language = AppLocales.fromDevice(
+      WidgetsBinding.instance.platformDispatcher.locale,
+    ).languageCode;
     return MaterialApp(
       onGenerateTitle: (context) => context.l10n.appName,
       supportedLocales: AppLocales.supported,
@@ -20,8 +24,14 @@ class DatabaseErrorApp extends StatelessWidget {
         AppLocalizations.delegate,
         ...GlobalMaterialLocalizations.delegates,
       ],
-      theme: ThemeData(),
-      darkTheme: ThemeData(brightness: Brightness.dark),
+      theme: buildAppTheme(
+        brightness: Brightness.light,
+        languageCode: language,
+      ),
+      darkTheme: buildAppTheme(
+        brightness: Brightness.dark,
+        languageCode: language,
+      ),
       home: DatabaseErrorScreen(onRetry: onRetry, onStartFresh: onStartFresh),
     );
   }
