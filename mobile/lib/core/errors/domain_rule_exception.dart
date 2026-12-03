@@ -12,12 +12,19 @@ abstract final class DomainErrorCodes {
   static const emptyName = 'empty_name';
 }
 
+/// An error with a stable, machine-readable [code] and no personal data in it.
+/// Crash reports keep the code and drop every message (`scrubEvent`).
+abstract interface class ErrorWithCode {
+  String get code;
+}
+
 /// A broken domain rule, identified by a stable [code] from
 /// [DomainErrorCodes]. The [message] is for developers and logs only; the UI
 /// maps [code] to a localized text.
-final class DomainRuleException implements Exception {
+final class DomainRuleException implements Exception, ErrorWithCode {
   const new(this.code, this.message);
 
+  @override
   final String code;
   final String message;
 

@@ -1,39 +1,111 @@
 {
   "@@locale": "en",
   "appName": "Budget Tracker",
-  "@appName": { "description": "The product name. A placeholder until the name is chosen (ADR-0016, ADR-0019)." },
+  "@appName": {
+    "description": "The product name. A placeholder until the name is chosen (ADR-0016, ADR-0019)."
+  },
   "navHome": "Home",
-  "@navHome": { "description": "Bottom navigation: the home tab." },
+  "@navHome": {
+    "description": "Bottom navigation: the home tab."
+  },
   "navTransactions": "Transactions",
-  "@navTransactions": { "description": "Bottom navigation: the transactions tab." },
+  "@navTransactions": {
+    "description": "Bottom navigation: the transactions tab."
+  },
   "navAdd": "Add",
-  "@navAdd": { "description": "Bottom navigation: opens the add-transaction screen." },
+  "@navAdd": {
+    "description": "Bottom navigation: opens the add-transaction screen."
+  },
   "navReports": "Reports",
-  "@navReports": { "description": "Bottom navigation: the reports tab." },
+  "@navReports": {
+    "description": "Bottom navigation: the reports tab."
+  },
   "navMore": "More",
-  "@navMore": { "description": "Bottom navigation: the more tab (settings, help, books)." },
+  "@navMore": {
+    "description": "Bottom navigation: the more tab (settings, help, books)."
+  },
   "addTransactionTitle": "Add transaction",
-  "@addTransactionTitle": { "description": "Title of the add-transaction screen." },
+  "@addTransactionTitle": {
+    "description": "Title of the add-transaction screen."
+  },
   "actionClose": "Close",
-  "@actionClose": { "description": "Button or tooltip that closes the current screen." },
+  "@actionClose": {
+    "description": "Button or tooltip that closes the current screen."
+  },
   "emptyNothingHereYet": "Nothing here yet",
-  "@emptyNothingHereYet": { "description": "Empty state on a screen that has no content yet." },
+  "@emptyNothingHereYet": {
+    "description": "Empty state on a screen that has no content yet."
+  },
   "settingsLanguage": "Language",
-  "@settingsLanguage": { "description": "Settings row and dialog title for the app language." },
+  "@settingsLanguage": {
+    "description": "Settings row and dialog title for the app language."
+  },
   "languageEnglish": "English",
-  "@languageEnglish": { "description": "The English language, always written in English so people can find it." },
+  "@languageEnglish": {
+    "description": "The English language, always written in English so people can find it."
+  },
   "languageUrdu": "اردو",
-  "@languageUrdu": { "description": "The Urdu language, always written in Urdu so people can find it." },
+  "@languageUrdu": {
+    "description": "The Urdu language, always written in Urdu so people can find it."
+  },
   "settingsCrashReports": "Send crash reports",
-  "@settingsCrashReports": { "description": "Settings switch for crash reporting (ADR-0003)." },
+  "@settingsCrashReports": {
+    "description": "Settings switch for crash reporting (ADR-0003)."
+  },
   "settingsCrashReportsDetail": "Helps fix problems. Reports never include amounts, names or notes.",
-  "@settingsCrashReportsDetail": { "description": "Explains what crash reports contain." },
+  "@settingsCrashReportsDetail": {
+    "description": "Explains what crash reports contain."
+  },
   "forcedUpdateTitle": "Update required",
-  "@forcedUpdateTitle": { "description": "Title of the screen shown when this app version is no longer supported." },
+  "@forcedUpdateTitle": {
+    "description": "Title of the screen shown when this app version is no longer supported."
+  },
   "forcedUpdateBody": "This version is no longer supported. Update the app to keep using it. Your data stays on this phone.",
-  "@forcedUpdateBody": { "description": "Body of the forced-update screen." },
+  "@forcedUpdateBody": {
+    "description": "Body of the forced-update screen."
+  },
   "forcedUpdateAction": "Update",
-  "@forcedUpdateAction": { "description": "Button that opens the app's store page." },
+  "@forcedUpdateAction": {
+    "description": "Button that opens the app's store page."
+  },
   "forcedUpdateStoreUnavailable": "Couldn't open the store. Update the app from Google Play.",
-  "@forcedUpdateStoreUnavailable": { "description": "Shown when the store page can't be opened." }
+  "@forcedUpdateStoreUnavailable": {
+    "description": "Shown when the store page can't be opened."
+  },
+  "actionRetry": "Try again",
+  "@actionRetry": {
+    "description": "Button that tries an action again."
+  },
+  "actionCancel": "Cancel",
+  "@actionCancel": {
+    "description": "Button that closes a dialog without doing anything."
+  },
+  "databaseErrorTitle": "Your data can't be opened right now",
+  "@databaseErrorTitle": {
+    "description": "Title of the screen shown when the phone's secure storage can't unlock the app's data (ADR-0002)."
+  },
+  "databaseErrorBody": "Your data is still on this phone. The phone's secure storage didn't unlock it, which sometimes happens after a system update. Try again, or restart the phone and open the app again.",
+  "@databaseErrorBody": {
+    "description": "Body of the data error screen."
+  },
+  "databaseErrorRetryFailed": "Still can't open it.",
+  "@databaseErrorRetryFailed": {
+    "description": "Shown after a retry on the data error screen fails."
+  },
+  "databaseErrorStartFresh": "Start fresh",
+  "@databaseErrorStartFresh": {
+    "description": "Button offered after retries keep failing: sets the old data aside and starts empty."
+  },
+  "databaseStartFreshTitle": "Start fresh?",
+  "@databaseStartFreshTitle": {
+    "description": "Title of the confirmation before setting the data aside."
+  },
+  "databaseStartFreshBody": "The app will set your current data aside on this phone, without deleting it, and start empty. You won't see the old data in the app.",
+  "@databaseStartFreshBody": {
+    "description": "Body of the start-fresh confirmation."
+  },
+  "databaseStartFreshConfirm": "Set aside and start fresh",
+  "@databaseStartFreshConfirm": {
+    "description": "Confirms setting the data aside and starting empty."
+  }
 }

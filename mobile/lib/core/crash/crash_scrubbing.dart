@@ -7,8 +7,8 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 /// device and app context, and our stable error codes.
 ///
 /// Exception messages are dropped because Dart builds them from runtime
-/// values, which can be any of the above. A [DomainRuleException] keeps only
-/// its code.
+/// values, which can be any of the above. An [ErrorWithCode] (for example a
+/// [DomainRuleException]) keeps only its code.
 SentryEvent scrubEvent(SentryEvent event, Hint hint) {
   event
     ..user = null
@@ -17,7 +17,7 @@ SentryEvent scrubEvent(SentryEvent event, Hint hint) {
     ..message = null;
   for (final exception in event.exceptions ?? const <SentryException>[]) {
     final throwable = exception.throwable;
-    exception.value = throwable is DomainRuleException ? throwable.code : null;
+    exception.value = throwable is ErrorWithCode ? throwable.code : null;
   }
   event.breadcrumbs = [
     for (final crumb in event.breadcrumbs ?? const <Breadcrumb>[])

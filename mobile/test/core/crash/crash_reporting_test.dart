@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/crash/crash_reporting.dart';
 import 'package:kitaab/core/crash/crash_scrubbing.dart';
+import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/errors/domain_rule_exception.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:material_ui/material_ui.dart';
@@ -75,6 +76,26 @@ void main() {
         'DomainRuleException',
       ]);
       expect(scrubbed.exceptions!.map((e) => e.value), [null, 'empty_name']);
+    });
+
+    test('keeps the code of the data error, never its message', () {
+      final event = SentryEvent(
+        exceptions: [
+          SentryException(
+            type: 'DatabaseUnavailable',
+            value: 'DatabaseUnavailable(database_unavailable:keyUnreadable)',
+            throwable: const DatabaseUnavailable(
+              DatabaseUnavailableReason.keyUnreadable,
+              'Exception encountered',
+            ),
+          ),
+        ],
+      );
+
+      expect(
+        scrubEvent(event, Hint()).exceptions!.single.value,
+        'database_unavailable:keyUnreadable:Exception encountered',
+      );
     });
 
     test('drops console breadcrumbs and strips the rest', () {

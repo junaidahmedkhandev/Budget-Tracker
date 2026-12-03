@@ -65,4 +65,33 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get forcedUpdateStoreUnavailable =>
       'اسٹور نہیں کھل سکا۔ ایپ کو Google Play سے اپ ڈیٹ کریں۔';
+
+  @override
+  String get actionRetry => 'دوبارہ کوشش کریں';
+
+  @override
+  String get actionCancel => 'منسوخ کریں';
+
+  @override
+  String get databaseErrorTitle => 'آپ کا ڈیٹا ابھی نہیں کھل سکا';
+
+  @override
+  String get databaseErrorBody =>
+      'آپ کا ڈیٹا اب بھی اسی فون پر ہے۔ فون کے محفوظ اسٹوریج نے اسے نہیں کھولا، جو کبھی کبھی سسٹم اپ ڈیٹ کے بعد ہوتا ہے۔ دوبارہ کوشش کریں، یا فون ری اسٹارٹ کر کے ایپ دوبارہ کھولیں۔';
+
+  @override
+  String get databaseErrorRetryFailed => 'اب بھی نہیں کھل سکا۔';
+
+  @override
+  String get databaseErrorStartFresh => 'نئے سرے سے شروع کریں';
+
+  @override
+  String get databaseStartFreshTitle => 'نئے سرے سے شروع کریں؟';
+
+  @override
+  String get databaseStartFreshBody =>
+      'ایپ آپ کا موجودہ ڈیٹا اسی فون پر الگ رکھ دے گی، اسے حذف کیے بغیر، اور خالی شروع ہو گی۔ پرانا ڈیٹا ایپ میں نظر نہیں آئے گا۔';
+
+  @override
+  String get databaseStartFreshConfirm => 'الگ رکھیں اور نئے سرے سے شروع کریں';
 }

@@ -17,5 +17,14 @@
   "forcedUpdateTitle": "اپ ڈیٹ ضروری ہے",
   "forcedUpdateBody": "یہ ورژن اب کام نہیں کرتا۔ ایپ استعمال کرتے رہنے کے لیے اسے اپ ڈیٹ کریں۔ آپ کا ڈیٹا اسی فون پر محفوظ رہتا ہے۔",
   "forcedUpdateAction": "اپ ڈیٹ کریں",
-  "forcedUpdateStoreUnavailable": "اسٹور نہیں کھل سکا۔ ایپ کو Google Play سے اپ ڈیٹ کریں۔"
+  "forcedUpdateStoreUnavailable": "اسٹور نہیں کھل سکا۔ ایپ کو Google Play سے اپ ڈیٹ کریں۔",
+  "actionRetry": "دوبارہ کوشش کریں",
+  "actionCancel": "منسوخ کریں",
+  "databaseErrorTitle": "آپ کا ڈیٹا ابھی نہیں کھل سکا",
+  "databaseErrorBody": "آپ کا ڈیٹا اب بھی اسی فون پر ہے۔ فون کے محفوظ اسٹوریج نے اسے نہیں کھولا، جو کبھی کبھی سسٹم اپ ڈیٹ کے بعد ہوتا ہے۔ دوبارہ کوشش کریں، یا فون ری اسٹارٹ کر کے ایپ دوبارہ کھولیں۔",
+  "databaseErrorRetryFailed": "اب بھی نہیں کھل سکا۔",
+  "databaseErrorStartFresh": "نئے سرے سے شروع کریں",
+  "databaseStartFreshTitle": "نئے سرے سے شروع کریں؟",
+  "databaseStartFreshBody": "ایپ آپ کا موجودہ ڈیٹا اسی فون پر الگ رکھ دے گی، اسے حذف کیے بغیر، اور خالی شروع ہو گی۔ پرانا ڈیٹا ایپ میں نظر نہیں آئے گا۔",
+  "databaseStartFreshConfirm": "الگ رکھیں اور نئے سرے سے شروع کریں"
 }

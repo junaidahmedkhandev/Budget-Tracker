@@ -105,9 +105,14 @@ class CrashReporting extends _$CrashReporting {
       ref.read(initialSettingsProvider)[SettingsKeys.crashReporting] != 'false';
 
   /// Starts reporting if it is on (after the first frame, PLAN §3.4 step 1).
+  /// When it is off, also stops a backend that was started before the
+  /// setting could be read (the data error screen reports with the default).
   Future<void> start() async {
+    final backend = ref.read(crashBackendProvider);
     if (state) {
-      await ref.read(crashBackendProvider).start();
+      await backend.start();
+    } else {
+      await backend.stop();
     }
   }
 

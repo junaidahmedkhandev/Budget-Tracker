@@ -65,4 +65,33 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get forcedUpdateStoreUnavailable =>
       'Couldn\'t open the store. Update the app from Google Play.';
+
+  @override
+  String get actionRetry => 'Try again';
+
+  @override
+  String get actionCancel => 'Cancel';
+
+  @override
+  String get databaseErrorTitle => 'Your data can\'t be opened right now';
+
+  @override
+  String get databaseErrorBody =>
+      'Your data is still on this phone. The phone\'s secure storage didn\'t unlock it, which sometimes happens after a system update. Try again, or restart the phone and open the app again.';
+
+  @override
+  String get databaseErrorRetryFailed => 'Still can\'t open it.';
+
+  @override
+  String get databaseErrorStartFresh => 'Start fresh';
+
+  @override
+  String get databaseStartFreshTitle => 'Start fresh?';
+
+  @override
+  String get databaseStartFreshBody =>
+      'The app will set your current data aside on this phone, without deleting it, and start empty. You won\'t see the old data in the app.';
+
+  @override
+  String get databaseStartFreshConfirm => 'Set aside and start fresh';
 }

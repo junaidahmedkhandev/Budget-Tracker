@@ -67,7 +67,23 @@ The `sqlite3` 3.9.2 hook with `source: sqlite3mc` downloaded the prebuilt librar
 **Key handling as built** (decision points 2–4):
 - The key is created and saved in `flutter_secure_storage` **before** the database file exists.
 - The database lives in `files/db/kitaab.db`. `data_extraction_rules.xml` (API 31+, cloud backup and device transfer) and `backup_rules.xml` (API 24–30) exclude the `db` folder and flutter_secure_storage's `FlutterSecureStorage.xml` and `FlutterSecureKeyStorage.xml`. A test keeps the rules in step with the code.
-- A missing, damaged or wrong key: the database and its journal are renamed to `kitaab.db.unreadable-<UTC time>` (never deleted), a new database starts, and the file name is saved in `kv_settings` (`db.unreadable_file`). **Phase 2** adds the choice ADR-0002 describes: restore from a backup file or start fresh for a guest, resync for a signed-in user. In Phase 1 the database holds only device settings, so nothing is lost meanwhile.
+- **"No key" and "can't read the key" are different** (owner, after step 12):
+  - flutter_secure_storage 11.2.0 defaults to `resetOnError: true`, which on a failed decryption
+    **deletes the entry** and returns null, and on a failed cipher migration deletes all data and keys
+    (checked in its Android source). The app passes `resetOnError: false` and `migrateWithBackup: true`
+    on every call, so failures surface as errors.
+  - A read that throws, or returns null while `containsKey` says the entry exists, is **unreadable**.
+    So is an entry that isn't a valid key, and a key that doesn't open the file. In all of these the
+    file and the key stay exactly as they are; the app shows "Your data can't be opened right now" with
+    **Try again**, and reports only the code (`database_unavailable:<reason>[:<plugin code>]`).
+    The crash setting lives in the unreadable database, so this report uses the default (on).
+  - After two failed retries the screen also offers **Start fresh**, which runs only after the user
+    confirms: the file is renamed aside (never deleted), a new key replaces the old one, and the app
+    starts empty. Phase 2 adds restore from a backup file and resync to that screen.
+  - Only a key that is **truly absent** (no entry) while the file exists counts as lost: the file is
+    renamed to `kitaab.db.unreadable-<UTC time>` automatically, a new database starts, and the name is
+    saved in `kv_settings` (`db.unreadable_file`) for the Phase 2 recovery choice. In Phase 1 the
+    database holds only device settings, so nothing is lost meanwhile.
 
 ### Phone part (stop point 2, pending)
 The open time on the reference phone and the 1 GB emulator, 16 KB alignment of `libsqlite3mc.so` (arm64-v8a, x86_64), the APK size change, and the Android build's `compile_options` (`ENABLE_FTS5`, `TEMP_STORE=2`).

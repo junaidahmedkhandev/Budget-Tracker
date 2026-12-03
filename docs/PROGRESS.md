@@ -53,9 +53,9 @@ owner installs tools.
 - `X-Device-Id` (PLAN §10.1) arrives in Phase 2 with the device identity and sessions; Phase 1 sends
   the other app headers.
 - The `forced_update_shown` analytics event arrives with the consent-gated analytics client in Phase 2.
-- **Unreadable database recovery** (ADR-0002 step 4): Phase 1 renames it aside and records its name;
-  the choice (restore from a backup file or start fresh for a guest, resync when signed in) arrives in
-  Phase 2, before any ledger data exists.
+- **Unreadable database recovery** (ADR-0002 step 4): Phase 1 has the data error screen (Try again,
+  then a confirmed Start fresh) and renames a database with a truly absent key aside; restore from a
+  backup file and resync from the account join that screen in Phase 2, before any ledger data exists.
 - Remote-config `notices` and `maintenance` are parsed and cached, but nothing shows them yet. The
   maintenance and notice overlays (PLAN §11.1) arrive in Phase 2 with onboarding.
 - The rate limiter, authentication and the `426 app_version_unsupported` middleware arrive in Phase 2,
@@ -280,6 +280,8 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
+- `mobile/l10n/app_ur.arb` (Phase 1, after step 12): the data error screen (title, body, Try again,
+  still failing, Start fresh, its confirmation, Cancel).
 - `mobile/l10n/app_ur.arb` (Phase 1, step 11): navigation (ہوم، لین دین، شامل کریں، رپورٹس، مزید, from the
   design preview), the add-transaction title, close, the empty state, the language and crash-report
   settings, and the forced-update screen. The app name بجٹ ٹریکر is a placeholder like the English one.
@@ -313,6 +315,10 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under "Resume point" above.
 
 ## Unverified items
+
+- **A real Keystore failure** (owner, after step 12): the unreadable-key path is tested with a mocked
+  plugin only. On a phone, check that a normal start reads the key, and if a device that loses its
+  Keystore key after an OS update can be found, that it shows the data error screen and keeps the file.
 
 - **The memory budget on a device** (Phase 1 step 11.5, ADR-0026): nothing has run on a phone or
   emulator yet, and the `dumpsys meminfo` fixtures were written from the documented layouts. At stop
@@ -383,6 +389,10 @@ checked. Verified during the review (2026-12-02):
     ABIs. Wrote ADR-0026; updated SPEC, PLAN, ADR-0014 and ADR-0017.
   - Step 9: created the Flutter project in `mobile/` with the device-reach settings and check scripts.
   - Step 10: Dart money, time, ID and text primitives; every Dart vector suite passes.
+  - Owner review after step 12: an unreadable key is not a lost key. `resetOnError` turned off (the
+    11.2.0 default would delete the key on a read error); unreadable, damaged and wrong keys show the
+    data error screen with Try again and change nothing; a confirmed Start fresh after two failed
+    retries; only a truly absent key moves the file aside automatically. 387 tests.
   - Step 12: encrypted database, key handling, backup exclusions, host spike (ADR-0002).
   - Owner review after step 11 (all done before step 12):
     - **`temp_store` back to memory**, the build's default (`TEMP_STORE=2`). The owner's reasons: temp

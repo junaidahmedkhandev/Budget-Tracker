@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:meta/meta.dart';
 
@@ -58,28 +59,81 @@ final class DatabaseKey {
   String toString() => 'DatabaseKey(…)';
 }
 
-/// Where the database key is kept. The app uses [SecureKeyStore]; tests use a
-/// map.
+/// The result of reading a secret. "Absent" and "unreadable" are kept apart:
+/// only a secret that was never written (or was removed) is absent. One that
+/// exists but can't be decrypted, for example after an OS update broke the
+/// Keystore key, is unreadable, and must never be treated as lost (owner,
+/// Phase 1).
+sealed class StoredSecret {
+  const new();
+}
+
+final class SecretPresent extends StoredSecret {
+  const new(this.value);
+
+  final String value;
+}
+
+final class SecretAbsent extends StoredSecret {
+  const new();
+}
+
+final class SecretUnreadable extends StoredSecret {
+  const new(this.platformCode);
+
+  /// The plugin's error code, never its message.
+  final String platformCode;
+}
+
+/// Where the database key is kept. The app uses [SecureKeyStore].
 abstract interface class KeyStore {
-  Future<String?> read(String name);
+  Future<StoredSecret> read(String name);
 
   Future<void> write(String name, String value);
 }
 
-/// Android Keystore-backed storage (flutter_secure_storage). Its files are
-/// excluded from Auto Backup and device transfer, like the database
-/// (android/app/src/main/res/xml/), so a restored phone never has a
+/// Android Keystore-backed storage (flutter_secure_storage 11.2.0). Its
+/// files are excluded from Auto Backup and device transfer, like the
+/// database (android/app/src/main/res/xml/), so a restored phone never has a
 /// database without its key.
 class SecureKeyStore implements KeyStore {
   new([FlutterSecureStorage? storage])
     : _storage = storage ?? const FlutterSecureStorage();
 
+  /// `resetOnError` defaults to true in 11.2.0: on a failed decryption the
+  /// plugin then **deletes the entry** and returns null, which would make an
+  /// unreadable key look absent. Here a failure is reported instead.
+  /// `migrateWithBackup` keeps a copy while the plugin migrates its own
+  /// cipher after an algorithm change, and `resetOnError: false` stops a
+  /// failed migration from deleting everything.
+  static const androidOptions = AndroidOptions(
+    resetOnError: false,
+    migrateWithBackup: true,
+  );
+
   final FlutterSecureStorage _storage;
 
   @override
-  Future<String?> read(String name) => _storage.read(key: name);
+  Future<StoredSecret> read(String name) async {
+    try {
+      final value = await _storage.read(key: name, aOptions: androidOptions);
+      if (value != null) {
+        return SecretPresent(value);
+      }
+      // A null value with an existing entry means it couldn't be decrypted.
+      final exists = await _storage.containsKey(
+        key: name,
+        aOptions: androidOptions,
+      );
+      return exists
+          ? const SecretUnreadable('read_null')
+          : const SecretAbsent();
+    } on PlatformException catch (error) {
+      return SecretUnreadable(error.code);
+    }
+  }
 
   @override
   Future<void> write(String name, String value) =>
-      _storage.write(key: name, value: value);
+      _storage.write(key: name, value: value, aOptions: androidOptions);
 }

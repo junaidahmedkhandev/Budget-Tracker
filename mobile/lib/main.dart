@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kitaab/app/app.dart';
+import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/app_info.dart';
 import 'package:kitaab/core/config/app_version.dart';
 import 'package:kitaab/core/config/forced_update.dart';
@@ -14,6 +16,7 @@ import 'package:kitaab/core/db/database_key.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/platform/memory_policy.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
+import 'package:kitaab/features/app_start/presentation/database_error_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -24,12 +27,66 @@ Future<void> main() async {
   applyDefaultMemoryLimits();
   binding.addObserver(MemoryPressureObserver());
 
+  final files = await getApplicationSupportDirectory();
+  final keys = SecureKeyStore();
+  final crashBackend = SentryCrashBackend(AppConfig.fromEnvironment());
+
   // Before the first frame, only: open the encrypted database, read the local
   // settings and the app's own version (PLAN §3.4). Everything else waits.
-  final opened = await openEncryptedDatabase(
-    filesDirectory: await getApplicationSupportDirectory(),
-    keys: SecureKeyStore(),
-  );
+  try {
+    await _launch(
+      await openEncryptedDatabase(filesDirectory: files, keys: keys),
+      crashBackend,
+    );
+  } on DatabaseUnavailable catch (error, stackTrace) {
+    // The data can't be opened right now (ADR-0002). The crash setting is in
+    // that database, so the default applies (on, ADR-0003); the report holds
+    // only the error code. The app turns it off again if the setting says so.
+    unawaited(_report(crashBackend, error, stackTrace));
+    runApp(
+      ProviderScope(
+        child: DatabaseErrorApp(
+          onRetry: () => _tryLaunch(
+            () => openEncryptedDatabase(filesDirectory: files, keys: keys),
+            crashBackend,
+          ),
+          onStartFresh: () => _tryLaunch(
+            () => startFreshDatabase(filesDirectory: files, keys: keys),
+            crashBackend,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<bool> _tryLaunch(
+  Future<OpenedDatabase> Function() open,
+  CrashBackend crashBackend,
+) async {
+  try {
+    await _launch(await open(), crashBackend);
+    return true;
+  } on DatabaseUnavailable catch (error, stackTrace) {
+    await _report(crashBackend, error, stackTrace);
+    return false;
+  } on FileSystemException catch (error, stackTrace) {
+    await _report(crashBackend, error, stackTrace);
+    return false;
+  }
+}
+
+Future<void> _report(
+  CrashBackend crashBackend,
+  Object error,
+  StackTrace stackTrace,
+) async {
+  await crashBackend.start();
+  await crashBackend.capture(error, stackTrace);
+}
+
+/// Starts the app on an opened database.
+Future<void> _launch(OpenedDatabase opened, CrashBackend crashBackend) async {
   final database = AppDatabase(opened.executor);
   final store = LocalSettingsStore(database);
   final movedAside = opened.movedAside;
@@ -47,6 +104,7 @@ Future<void> main() async {
     overrides: [
       appDatabaseProvider.overrideWithValue(database),
       initialSettingsProvider.overrideWithValue(settings),
+      crashBackendProvider.overrideWithValue(crashBackend),
       appInfoProvider.overrideWithValue(
         AppInfo(
           version: AppVersion.parse(package.version),

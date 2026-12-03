@@ -19,11 +19,24 @@ import 'package:sqlite3/sqlite3.dart';
 class MapKeyStore implements KeyStore {
   final values = <String, String>{};
 
-  @override
-  Future<String?> read(String name) async => values[name];
+  /// When set, every read reports the secret as unreadable with this code.
+  String? unreadableCode;
+  int writes = 0;
 
   @override
-  Future<void> write(String name, String value) async => values[name] = value;
+  Future<StoredSecret> read(String name) async {
+    if (unreadableCode case final code?) {
+      return SecretUnreadable(code);
+    }
+    final value = values[name];
+    return value == null ? const SecretAbsent() : SecretPresent(value);
+  }
+
+  @override
+  Future<void> write(String name, String value) async {
+    writes++;
+    values[name] = value;
+  }
 }
 
 void main() {
@@ -162,14 +175,105 @@ void main() {
     });
   });
 
-  group('an unreadable database is moved aside, never deleted', () {
+  group('opening with a key that is absent, unreadable, damaged or wrong', () {
     Future<void> createWithData() async {
       final database = await openApp();
       await LocalSettingsStore(database).write('probe', 'old');
       await database.close();
     }
 
-    test('when the key is missing', () async {
+    /// The database file and the stored key exactly as they were.
+    ({List<int> bytes, String? key, int writes}) snapshot() => (
+      bytes: databaseFile().readAsBytesSync(),
+      key: keys.values[databaseKeyName],
+      writes: keys.writes,
+    );
+
+    void expectUntouched(({List<int> bytes, String? key, int writes}) before) {
+      final after = snapshot();
+      expect(after.bytes, before.bytes, reason: 'the database file changed');
+      expect(after.key, before.key, reason: 'the stored key changed');
+      expect(after.writes, before.writes, reason: 'a key was written');
+      expect(
+        databaseFile().parent.listSync().where(
+          (f) => f.path.contains('unreadable'),
+        ),
+        isEmpty,
+        reason: 'something was moved aside',
+      );
+    }
+
+    Matcher unavailable(DatabaseUnavailableReason reason) => throwsA(
+      isA<DatabaseUnavailable>().having((e) => e.reason, 'reason', reason),
+    );
+
+    test('an unreadable key throws and changes nothing', () async {
+      await createWithData();
+      final before = snapshot();
+      keys.unreadableCode = 'Exception encountered';
+
+      await expectLater(
+        openEncryptedDatabase(filesDirectory: files, keys: keys),
+        unavailable(DatabaseUnavailableReason.keyUnreadable),
+      );
+      expectUntouched(before);
+    });
+
+    test('an unreadable key on a new install also changes nothing', () async {
+      keys.unreadableCode = 'Exception encountered';
+
+      await expectLater(
+        openEncryptedDatabase(filesDirectory: files, keys: keys),
+        unavailable(DatabaseUnavailableReason.keyUnreadable),
+      );
+      expect(keys.writes, 0);
+      expect(databaseFile().existsSync(), isFalse);
+    });
+
+    test('a damaged key entry throws and changes nothing', () async {
+      await createWithData();
+      keys.values[databaseKeyName] = 'not a key';
+      final before = snapshot();
+
+      await expectLater(
+        openEncryptedDatabase(filesDirectory: files, keys: keys),
+        unavailable(DatabaseUnavailableReason.keyDamaged),
+      );
+      expectUntouched(before);
+    });
+
+    test(
+      'a key that does not open the file throws and changes nothing',
+      () async {
+        await createWithData();
+        keys.values[databaseKeyName] = DatabaseKey.generate().hex;
+        final before = snapshot();
+
+        await expectLater(
+          openEncryptedDatabase(filesDirectory: files, keys: keys),
+          unavailable(DatabaseUnavailableReason.keyMismatch),
+        );
+        expectUntouched(before);
+      },
+    );
+
+    test('a retry after the storage recovers opens the same data', () async {
+      await createWithData();
+      keys.unreadableCode = 'Exception encountered';
+      await expectLater(
+        openEncryptedDatabase(filesDirectory: files, keys: keys),
+        throwsA(isA<DatabaseUnavailable>()),
+      );
+
+      keys.unreadableCode = null;
+      final database = await openApp();
+      addTearDown(database.close);
+
+      expect((await LocalSettingsStore(database).readAll())['probe'], 'old');
+    });
+
+    test('only a truly absent key with an existing file counts as lost: the '
+        'file is moved aside, never deleted', () async {
       await createWithData();
       final original = databaseFile().readAsBytesSync();
       keys.values.clear();
@@ -185,36 +289,39 @@ void main() {
       expect(opened.movedAside!.readAsBytesSync(), original);
       expect(opened.movedAside!.path, contains('kitaab.db.unreadable-'));
       expect(await LocalSettingsStore(database).readAll(), isEmpty);
-      expect(keys.values[databaseKeyName], isNotNull);
+      expect(DatabaseKey.tryParse(keys.values[databaseKeyName]), isNotNull);
     });
 
-    test('when the key is wrong', () async {
+    test('start fresh (chosen and confirmed by the user) sets the data aside '
+        'and replaces the key', () async {
       await createWithData();
-      keys.values[databaseKeyName] = DatabaseKey.generate().hex;
+      final original = databaseFile().readAsBytesSync();
+      final oldKey = keys.values[databaseKeyName];
 
-      final opened = await openEncryptedDatabase(
+      final opened = await startFreshDatabase(
         filesDirectory: files,
         keys: keys,
       );
       final database = AppDatabase(opened.executor);
       addTearDown(database.close);
 
-      expect(opened.movedAside?.existsSync(), isTrue);
+      expect(opened.movedAside!.readAsBytesSync(), original);
+      expect(keys.values[databaseKeyName], isNot(oldKey));
       expect(await LocalSettingsStore(database).readAll(), isEmpty);
     });
 
-    test('a damaged stored key counts as missing', () async {
-      await createWithData();
-      keys.values[databaseKeyName] = 'not a key';
-
-      final opened = await openEncryptedDatabase(
-        filesDirectory: files,
-        keys: keys,
+    test('the error code carries the reason and the plugin code only', () {
+      expect(
+        const DatabaseUnavailable(
+          DatabaseUnavailableReason.keyUnreadable,
+          'Exception encountered',
+        ).code,
+        'database_unavailable:keyUnreadable:Exception encountered',
       );
-      await AppDatabase(opened.executor).close();
-
-      expect(opened.movedAside, isNotNull);
-      expect(DatabaseKey.tryParse(keys.values[databaseKeyName]), isNotNull);
+      expect(
+        const DatabaseUnavailable(DatabaseUnavailableReason.keyMismatch).code,
+        'database_unavailable:keyMismatch',
+      );
     });
   });
 

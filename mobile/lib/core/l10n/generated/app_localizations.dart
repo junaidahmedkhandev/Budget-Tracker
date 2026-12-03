@@ -205,6 +205,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t open the store. Update the app from Google Play.'**
   String get forcedUpdateStoreUnavailable;
+
+  /// Button that tries an action again.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get actionRetry;
+
+  /// Button that closes a dialog without doing anything.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get actionCancel;
+
+  /// Title of the screen shown when the phone's secure storage can't unlock the app's data (ADR-0002).
+  ///
+  /// In en, this message translates to:
+  /// **'Your data can\'t be opened right now'**
+  String get databaseErrorTitle;
+
+  /// Body of the data error screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is still on this phone. The phone\'s secure storage didn\'t unlock it, which sometimes happens after a system update. Try again, or restart the phone and open the app again.'**
+  String get databaseErrorBody;
+
+  /// Shown after a retry on the data error screen fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Still can\'t open it.'**
+  String get databaseErrorRetryFailed;
+
+  /// Button offered after retries keep failing: sets the old data aside and starts empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Start fresh'**
+  String get databaseErrorStartFresh;
+
+  /// Title of the confirmation before setting the data aside.
+  ///
+  /// In en, this message translates to:
+  /// **'Start fresh?'**
+  String get databaseStartFreshTitle;
+
+  /// Body of the start-fresh confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'The app will set your current data aside on this phone, without deleting it, and start empty. You won\'t see the old data in the app.'**
+  String get databaseStartFreshBody;
+
+  /// Confirms setting the data aside and starting empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Set aside and start fresh'**
+  String get databaseStartFreshConfirm;
 }
 
 class _AppLocalizationsDelegate

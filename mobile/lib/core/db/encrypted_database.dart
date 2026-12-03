@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/db/database_key.dart';
+import 'package:kitaab/core/errors/domain_rule_exception.dart';
 import 'package:meta/meta.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -40,51 +41,119 @@ final class OpenedDatabase {
 
   final QueryExecutor executor;
 
-  /// An unreadable database that was renamed out of the way (never deleted),
-  /// or null. ADR-0002 step 4: from Phase 2, a guest is offered a restore
-  /// from a backup file or a fresh start for it, and a signed-in user's data
-  /// is resynced.
+  /// A database whose key was truly absent, renamed out of the way (never
+  /// deleted), or the one the user chose to set aside. Null otherwise.
+  /// ADR-0002 step 4: Phase 2 offers restore and resync for it.
   final File? movedAside;
+}
+
+/// Why the database can't be opened right now. The file and the key are left
+/// exactly as they are: these can be temporary (a Keystore hiccup after an
+/// OS update), so the user retries, and only an explicit, confirmed "start
+/// fresh" sets the data aside (owner, Phase 1).
+enum DatabaseUnavailableReason {
+  /// Secure storage failed or couldn't decrypt the key entry.
+  keyUnreadable,
+
+  /// The key entry exists but isn't a key (damaged).
+  keyDamaged,
+
+  /// The key doesn't open the database file.
+  keyMismatch,
+}
+
+final class DatabaseUnavailable implements Exception, ErrorWithCode {
+  const new(this.reason, [this.platformCode]);
+
+  final DatabaseUnavailableReason reason;
+
+  /// The secure-storage plugin's error code, for
+  /// [DatabaseUnavailableReason.keyUnreadable].
+  final String? platformCode;
+
+  /// For crash reports: the reason and the plugin's code, never a message.
+  @override
+  String get code =>
+      ['database_unavailable', reason.name, ?platformCode].join(':');
+
+  @override
+  String toString() => 'DatabaseUnavailable($code)';
 }
 
 /// Opens the encrypted app database in [filesDirectory] on a background
 /// isolate (PLAN §3.4, §8, ADR-0002):
-/// 1. The key comes from [keys], or a new random key is created and saved
-///    **before** any database file exists, so there's never a database
-///    without its key.
-/// 2. An existing file is checked with that key first. If the key is missing
-///    or doesn't open it, the file is renamed aside with a timestamp and a
-///    new database is started. Nothing is ever deleted.
+/// - No key and no file (a new install): a new random key is saved **before**
+///   the file is created, so there's never a database without its key.
+/// - A key that opens the file: normal start.
+/// - A key that is truly absent (never written, or removed) while the file
+///   exists: the key is lost. The file is renamed aside, never deleted, and a
+///   new database starts.
+/// - Anything else (secure storage fails, the key entry can't be decrypted
+///   or is damaged, or the key doesn't open the file) throws
+///   [DatabaseUnavailable] and changes nothing.
 Future<OpenedDatabase> openEncryptedDatabase({
   required Directory filesDirectory,
   required KeyStore keys,
 }) async {
+  final file = await _databaseFile(filesDirectory);
+  final stored = await keys.read(databaseKeyName);
+
+  switch (stored) {
+    case SecretUnreadable(:final platformCode):
+      throw DatabaseUnavailable(
+        DatabaseUnavailableReason.keyUnreadable,
+        platformCode,
+      );
+    case SecretPresent(:final value):
+      final key = DatabaseKey.tryParse(value);
+      if (key == null) {
+        throw const DatabaseUnavailable(DatabaseUnavailableReason.keyDamaged);
+      }
+      if (file.existsSync() && !_opens(file, key)) {
+        throw const DatabaseUnavailable(DatabaseUnavailableReason.keyMismatch);
+      }
+      return OpenedDatabase(executor: _executor(file, key));
+    case SecretAbsent():
+      final movedAside = file.existsSync() ? await _moveAside(file) : null;
+      final key = DatabaseKey.generate();
+      await keys.write(databaseKeyName, key.hex);
+      return OpenedDatabase(
+        executor: _executor(file, key),
+        movedAside: movedAside,
+      );
+  }
+}
+
+/// The recovery the user chose and confirmed on the error screen: the
+/// current database is renamed aside (never deleted), a new key replaces the
+/// old one, and an empty database starts. Never called automatically.
+Future<OpenedDatabase> startFreshDatabase({
+  required Directory filesDirectory,
+  required KeyStore keys,
+}) async {
+  final file = await _databaseFile(filesDirectory);
+  final movedAside = file.existsSync() ? await _moveAside(file) : null;
+  final key = DatabaseKey.generate();
+  await keys.write(databaseKeyName, key.hex);
+  return OpenedDatabase(executor: _executor(file, key), movedAside: movedAside);
+}
+
+Future<File> _databaseFile(Directory filesDirectory) async {
   final folder = Directory(
     '${filesDirectory.path}${Platform.pathSeparator}$databaseFolderName',
   );
   await folder.create(recursive: true);
-  final file = File('${folder.path}${Platform.pathSeparator}$databaseFileName');
-
-  var key = DatabaseKey.tryParse(await keys.read(databaseKeyName));
-  File? movedAside;
-  if (file.existsSync() && (key == null || !_opens(file, key))) {
-    movedAside = await _moveAside(file);
-  }
-  if (key == null) {
-    key = DatabaseKey.generate();
-    await keys.write(databaseKeyName, key.hex);
-  }
-
-  final unlockKey = key;
-  final executor = NativeDatabase.createInBackground(
-    file,
-    setup: (database) {
-      unlockConnection(database, unlockKey);
-      configureConnection(database);
-    },
-  );
-  return OpenedDatabase(executor: executor, movedAside: movedAside);
+  return File('${folder.path}${Platform.pathSeparator}$databaseFileName');
 }
+
+QueryExecutor _executor(File file, DatabaseKey key) =>
+    NativeDatabase.createInBackground(
+      file,
+      setup: (database) {
+        unlockConnection(database, key);
+        configureConnection(database);
+      },
+    );
 
 bool _opens(File file, DatabaseKey key) {
   final database = sqlite3.open(file.path);
