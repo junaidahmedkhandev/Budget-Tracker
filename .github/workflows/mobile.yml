@@ -96,12 +96,38 @@ jobs:
       - name: Use JDK 17 (the runner's preinstalled one)
         run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
 
+      # Gradle's downloads (wrapper, plugins, dependencies) are cached, so a build doesn't depend on
+      # Maven Central answering every time (it once returned HTTP 429). actions/cache rather than
+      # gradle/actions/setup-gradle, whose default cache provider is proprietary. Restore and save are
+      # separate steps, so the cache is saved whenever the build itself succeeded, from any branch,
+      # even if a later check fails. GitHub scopes a cache saved by a pull request to that pull
+      # request; main saves its own on its first push run.
+      - name: Restore the Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/android/**/*.gradle.kts', 'mobile/android/gradle.properties', 'mobile/android/gradle/wrapper/gradle-wrapper.properties', 'mobile/pubspec.lock', '.github/actions/setup-flutter/action.yml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Build the dev release APK and App Bundle
         run: |
           flutter pub get
           flutter build apk --release --flavor dev --dart-define-from-file=config/dev.json
           flutter build appbundle --release --flavor dev --dart-define-from-file=config/dev.json
           ls -l "$APK" "$AAB"
+
+      - name: Save the Gradle cache (after a successful build, when the key is new)
+        if: steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       - name: Every ABI ships, with the same native libraries (ADR-0026)
         run: |

@@ -101,6 +101,12 @@ owner installs tools.
 - `aapt2 dump badging`'s real output against `check_manifest_reach.sh` (the allowlist holds only
   `android.hardware.faketouch`; a plugin may add a permission that implies a feature).
 - `zipalign -c -P 16` needs build-tools 35 or later on the runner.
+- **The Gradle cache** (added after PR #3's first runs: Maven Central once answered HTTP 429 while
+  Gradle resolved plugins). The `android` job restores `~/.gradle/caches` and `~/.gradle/wrapper`, and
+  saves them right after a successful build when the key is new, from any branch. The key hashes the
+  Gradle files, `pubspec.lock` and the Flutter setup action. A cache saved by PR #3 is visible only to
+  PR #3's runs (GitHub's scoping); `main` saves its own on its first push run after the merge. Check
+  on the next run: "Save the Gradle cache" ran, and the run after it logs a cache hit.
 - `goldens` fails until the `update-goldens` label has made the images and `mobile` has run on the
   bot's commit (close and reopen the PR, or push the next commit).
 
@@ -322,6 +328,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | Android Gradle Plugin / Kotlin Gradle Plugin / Gradle | 9.3.3 / 2.4.20 / 9.5.0 | Apache-2.0 | The Android build (Flutter 3.50.1 template versions, with AGP raised from 9.3.1 for the 9.3.2 and 9.3.3 fixes) | 1 |
 | Images: `postgres:18.7`, `chrislusf/seaweedfs:4.56`, `axllent/mailpit:v1.34.1`, `dotnet/sdk:10.0.404-noble`, `dotnet/aspnet:10.0.15-noble-chiseled-extra` | by digest | PostgreSQL, Apache-2.0, MIT, MIT, MIT | Local services, tests and the API image (Testcontainers also pulls its `testcontainers/ryuk` cleanup image, MIT) | 1 |
 | CI: actions/checkout 7.0.1, actions/setup-dotnet 6.1.0 | by SHA | MIT | Workflows | 1 |
+| CI: actions/cache (`restore` and `save`) 6.1.0 | by SHA (`55cc834`) | MIT | Gradle cache in the `android` job, after Maven Central returned HTTP 429 on PR #3. Chosen over gradle/actions/setup-gradle 6.4.1, whose default cache provider (`gradle-actions-caching`) is proprietary | 1 |
 | CI tools: gitleaks 8.30.1, Trivy 0.77.0, oasdiff 1.41.0 | by SHA-256 | MIT, Apache-2.0, Apache-2.0 | Secret scan, image scan, OpenAPI breaking changes. Not updated by Dependabot | 1 |
 | nuget-license (local tool) | 4.0.19 | Apache-2.0 | License gate in CI (step 8) | 1 |
 
