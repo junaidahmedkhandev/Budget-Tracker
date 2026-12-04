@@ -102,7 +102,7 @@ class TransactionRow extends StatelessWidget {
     this.subtitle,
     this.pending = false,
     this.hasAttachment = false,
-    this.amountOptions = const MoneyFormatOptions(),
+    this.amountOptions,
     this.hidden = false,
     this.onTap,
     super.key,
@@ -117,7 +117,7 @@ class TransactionRow extends StatelessWidget {
   final AmountKind kind;
   final bool pending;
   final bool hasAttachment;
-  final MoneyFormatOptions amountOptions;
+  final MoneyFormatOptions? amountOptions;
   final bool hidden;
   final VoidCallback? onTap;
 
@@ -283,7 +283,7 @@ class StatTile extends StatelessWidget {
     required this.label,
     required this.amount,
     this.kind = AmountKind.neutral,
-    this.amountOptions = const MoneyFormatOptions(),
+    this.amountOptions,
     this.hidden = false,
     super.key,
   });
@@ -291,7 +291,7 @@ class StatTile extends StatelessWidget {
   final String label;
   final Money amount;
   final AmountKind kind;
-  final MoneyFormatOptions amountOptions;
+  final MoneyFormatOptions? amountOptions;
   final bool hidden;
 
   static const double _padding = AppSpacing.lg;

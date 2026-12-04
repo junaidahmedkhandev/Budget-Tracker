@@ -46,7 +46,10 @@ abstract final class GallerySamples {
         ],
       ),
     ),
-    ('AmountKeypad', ({required urdu}) => AmountKeypad(onKey: (_) {})),
+    (
+      'AmountKeypad',
+      ({required urdu}) => AmountKeypad(onKey: (_) {}, currency: _pkr),
+    ),
     (
       'CategoryTile',
       // Tiles grow with their text, so 200% text and Nastaliq's tall lines

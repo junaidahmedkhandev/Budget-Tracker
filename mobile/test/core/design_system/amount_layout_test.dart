@@ -63,6 +63,7 @@ void main() {
               subtitle: 'Cash',
               amount: amount,
               kind: AmountKind.expense,
+              // Paisa on (MoneyFormatOptions' own default): the widest case.
               amountOptions: MoneyFormatOptions(grouping: grouping),
             ),
           ],
@@ -183,7 +184,7 @@ void main() {
   });
 
   group('StatTile amount', () {
-    const income = '+Rs${_nbsp}185,000.00';
+    const income = '+Rs${_nbsp}185,000';
 
     Future<void> pumpTile(WidgetTester tester, {required double width}) =>
         pumpComponent(
@@ -253,7 +254,7 @@ void main() {
         ),
         textScale: 2,
       );
-      return _paintedScale(tester, find.text('+Rs${_nbsp}185,000.00'));
+      return _paintedScale(tester, find.text('+Rs${_nbsp}185,000'));
     }
 
     expect(await scaleAt(natural.ceilToDouble()), closeTo(1, 0.001));
@@ -276,10 +277,7 @@ void main() {
     );
 
     void expectFullSize(WidgetTester tester) {
-      for (final text in [
-        '+Rs${_nbsp}185,000.00',
-        '${_minus}Rs${_nbsp}64,250.00',
-      ]) {
+      for (final text in ['+Rs${_nbsp}185,000', '${_minus}Rs${_nbsp}64,250']) {
         expect(_paintedScale(tester, find.text(text)), closeTo(1, 0.001));
       }
     }

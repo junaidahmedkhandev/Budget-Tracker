@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
+import 'package:kitaab/core/design_system/money_display.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/design_system/typography.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
+import 'package:kitaab/core/money/currency.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A key on the [AmountKeypad].
@@ -32,12 +34,26 @@ enum KeypadKey {
 /// and always lay out left to right with Western digits, as calculators do,
 /// also in Urdu. The entry screen (Phase 4) turns key presses into an amount.
 class AmountKeypad extends StatelessWidget {
-  const new({required this.onKey, this.showDecimal = true, super.key});
+  const new({
+    required this.onKey,
+    required this.currency,
+    this.decimals,
+    super.key,
+  });
 
   final ValueChanged<KeypadKey> onKey;
 
-  /// Off for currencies without minor units, and when decimals are off.
-  final bool showDecimal;
+  /// The currency being entered.
+  final Currency currency;
+
+  /// The user's decimals setting for [currency]; null means the default
+  /// ([defaultShowsDecimals]: off for PKR). PLAN §12.4: "." is hidden when
+  /// decimals are off.
+  final bool? decimals;
+
+  /// Never for a currency without minor units, whatever the setting.
+  bool get _showDecimal =>
+      currency.exponent > 0 && (decimals ?? defaultShowsDecimals(currency));
 
   static const List<List<KeypadKey>> _rows = [
     [KeypadKey.digit7, KeypadKey.digit8, KeypadKey.digit9, KeypadKey.divide],
@@ -58,7 +74,7 @@ class AmountKeypad extends StatelessWidget {
               children: [
                 for (final key in row)
                   Expanded(
-                    child: key == KeypadKey.decimal && !showDecimal
+                    child: key == KeypadKey.decimal && !_showDecimal
                         ? const SizedBox(height: AppSpacing.touchTarget + 8)
                         : _KeyButton(keypadKey: key, onKey: onKey),
                   ),

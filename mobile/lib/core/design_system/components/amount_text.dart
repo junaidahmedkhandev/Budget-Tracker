@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_lucide/flutter_lucide.dart';
+import 'package:kitaab/core/design_system/money_display.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/design_system/typography.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
@@ -42,7 +43,7 @@ class AmountText extends StatelessWidget {
     this.money, {
     this.kind = AmountKind.neutral,
     this.size = AmountSize.regular,
-    this.options = const MoneyFormatOptions(),
+    this.options,
     this.hidden = false,
     super.key,
   });
@@ -63,8 +64,10 @@ class AmountText extends StatelessWidget {
   final AmountKind kind;
   final AmountSize size;
 
-  /// Grouping, symbol and decimals come from the user's settings.
-  final MoneyFormatOptions options;
+  /// Grouping, symbol and decimals come from the user's settings. When a
+  /// screen passes none, the currency's defaults apply
+  /// ([defaultMoneyFormatOptions]: no paisa for PKR, SPEC F33).
+  final MoneyFormatOptions? options;
 
   /// Privacy mode: shows `Rs ••••`.
   final bool hidden;
@@ -115,6 +118,7 @@ class AmountText extends StatelessWidget {
       AmountSize.display => styles.amountDisplay,
     }.copyWith(color: color);
 
+    final options = this.options ?? defaultMoneyFormatOptions(money.currency);
     final text = hidden
         ? '${options.symbol ?? money.currency.symbol}\u00a0••••'
         : formatMoney(

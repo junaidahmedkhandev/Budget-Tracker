@@ -22,6 +22,15 @@ const _pkr = Currency(
 
 Money _rs(int rupees) => Money.of(rupees * 100, _pkr);
 
+const _usd = Currency(
+  code: 'USD',
+  exponent: 2,
+  symbol: r'$',
+  name: 'US Dollar',
+);
+
+const _jpy = Currency(code: 'JPY', exponent: 0, symbol: '¥', name: 'Yen');
+
 const _nbsp = '\u00a0';
 const _minus = '−';
 
@@ -33,10 +42,67 @@ void main() {
         AmountText(_rs(1250), kind: AmountKind.income),
       );
 
-      final text = tester.widget<Text>(find.text('+Rs${_nbsp}1,250.00'));
+      final text = tester.widget<Text>(find.text('+Rs${_nbsp}1,250'));
       expect(text.style!.color, AppColors.light.income);
       expect(text.style!.fontFeatures, [const FontFeature.tabularFigures()]);
       expect(find.byIcon(LucideIcons.arrow_down_left), findsOneWidget);
+    });
+
+    group('decimals when the screen passes no setting (SPEC F33)', () {
+      testWidgets('PKR: no paisa', (tester) async {
+        await pumpComponent(tester, AmountText(Money.of(125075, _pkr)));
+
+        // Rounded half away from zero for display, as formatMoney does.
+        expect(find.text('Rs${_nbsp}1,251'), findsOneWidget);
+      });
+
+      testWidgets('another currency with minor units: decimals on', (
+        tester,
+      ) async {
+        await pumpComponent(tester, AmountText(Money.of(125075, _usd)));
+
+        expect(find.text('\$${_nbsp}1,250.75'), findsOneWidget);
+      });
+
+      testWidgets('options a screen passes win: paisa on', (tester) async {
+        // MoneyFormatOptions itself defaults to decimals on, so passed
+        // options always carry a decimals choice.
+        await pumpComponent(
+          tester,
+          AmountText(
+            Money.of(125075, _pkr),
+            options: const MoneyFormatOptions(),
+          ),
+        );
+
+        expect(find.text('Rs${_nbsp}1,250.75'), findsOneWidget);
+      });
+
+      testWidgets('TransactionRow and StatTile follow the same default', (
+        tester,
+      ) async {
+        await pumpComponent(
+          tester,
+          SizedBox(
+            width: 360,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                TransactionRow(
+                  icon: LucideIcons.shopping_basket,
+                  title: 'Groceries',
+                  amount: Money.of(-125075, _pkr),
+                  kind: AmountKind.expense,
+                ),
+                StatTile(label: 'Income', amount: Money.of(9900050, _pkr)),
+              ],
+            ),
+          ),
+        );
+
+        expect(find.text('${_minus}Rs${_nbsp}1,251'), findsOneWidget);
+        expect(find.text('Rs${_nbsp}99,001'), findsOneWidget);
+      });
     });
 
     testWidgets('expense: − sign, expense color and ↗ icon', (tester) async {
@@ -154,7 +220,10 @@ void main() {
   group('AmountKeypad', () {
     testWidgets('reports each key, with 48 dp or larger keys', (tester) async {
       final pressed = <KeypadKey>[];
-      await pumpComponent(tester, AmountKeypad(onKey: pressed.add));
+      await pumpComponent(
+        tester,
+        AmountKeypad(onKey: pressed.add, currency: _pkr, decimals: true),
+      );
 
       for (final key in [
         KeypadKey.digit1,
@@ -178,20 +247,55 @@ void main() {
       expect(size.width, greaterThanOrEqualTo(AppSpacing.touchTarget));
     });
 
-    testWidgets('hides the decimal key when asked', (tester) async {
-      await pumpComponent(
-        tester,
-        AmountKeypad(onKey: (_) {}, showDecimal: false),
-      );
+    group('the decimal key (PLAN §12.4: hidden when decimals are off)', () {
+      final decimalKey = find.byKey(const Key('keypad.decimal'));
 
-      expect(find.byKey(const Key('keypad.decimal')), findsNothing);
+      testWidgets('PKR without a setting: hidden (SPEC F33)', (tester) async {
+        await pumpComponent(
+          tester,
+          AmountKeypad(onKey: (_) {}, currency: _pkr),
+        );
+
+        expect(decimalKey, findsNothing);
+      });
+
+      testWidgets('another currency without a setting: shown', (tester) async {
+        await pumpComponent(
+          tester,
+          AmountKeypad(onKey: (_) {}, currency: _usd),
+        );
+
+        expect(decimalKey, findsOneWidget);
+      });
+
+      testWidgets("the user's setting wins", (tester) async {
+        await pumpComponent(
+          tester,
+          AmountKeypad(onKey: (_) {}, currency: _usd, decimals: false),
+        );
+
+        expect(decimalKey, findsNothing);
+      });
+
+      testWidgets('never for a currency without minor units', (tester) async {
+        await pumpComponent(
+          tester,
+          AmountKeypad(onKey: (_) {}, currency: _jpy, decimals: true),
+        );
+
+        expect(decimalKey, findsNothing);
+      });
     });
 
     testWidgets('keeps the calculator layout in Urdu, with labels', (
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      await pumpComponent(tester, AmountKeypad(onKey: (_) {}), urdu: true);
+      await pumpComponent(
+        tester,
+        AmountKeypad(onKey: (_) {}, currency: _pkr),
+        urdu: true,
+      );
 
       final seven = tester.getCenter(find.byKey(const Key('keypad.digit7')));
       final nine = tester.getCenter(find.byKey(const Key('keypad.digit9')));
@@ -267,7 +371,7 @@ void main() {
       );
 
       expect(find.text('Income'), findsOneWidget);
-      expect(find.text('+Rs${_nbsp}1,000.00'), findsOneWidget);
+      expect(find.text('+Rs${_nbsp}1,000'), findsOneWidget);
     });
 
     testWidgets('BudgetBar says "Over budget" in text, not only in color', (
