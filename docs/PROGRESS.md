@@ -7,7 +7,18 @@
   brought level with `main`. Part B (Flutter) continues on the same branch, in **PR #3** into `main`
   (opened at push point 2; Dependabot took #2). Don't merge it: Phase 1 merges only when it's complete
   and CI is green. Phase 0 is approved and on `main`.
-- **Push point 2 is in progress.** Steps 9–14 were pushed and PR #3 opened (2026-12-04). First CI
+- **Push point 2 is done** (2026-12-05): PR #3 has all 9 checks green on `9e54cbe` (the bot's golden
+  commit after the owner's last push), and the owner pulled it. PR #3 stays open, not merged, until
+  Phase 1 is done.
+- **Stop point 2 is in progress** (2026-12-05). The owner installed Android Studio and tests on their
+  own phone over USB debugging. **Owner decision: no emulators for now** (ADR-0026 amendment): the
+  API 24 and 1–2 GB RAM checks moved to "Unverified items", to be done before release on a borrowed
+  old phone or on emulators then. Steps 15–18 run on the phone only. Setup checked and completed
+  (see "Development machine"). No Docker on this PC yet, and `config/dev.json` points at 10.0.2.2
+  (emulator only), so steps that need the API use `adb reverse` or are listed as unverified.
+- **Next action**: steps 15–18 on the phone (the plan table below), then **push point 3**.
+
+**History of push point 2** (kept for reference): steps 9–14 were pushed and PR #3 opened (2026-12-04). First CI
   results: `mobile` / checks, `security` and the backend build green; `mobile` / Android failed on `resValue` under AGP 9
   (and, on an earlier run, Maven Central's HTTP 429); oasdiff reported one deliberate breaking change;
   `goldens` failed only because no images existed. The owner added the `update-goldens` label, the
@@ -18,13 +29,12 @@
   three ABIs with 6 libraries each. Goldens passed against the bot's images, and oasdiff passed with
   the ignore file. The one failure was `check_manifest_reach.sh`: real aapt2 prints
   `minSdkVersion:'24'`, not `sdkVersion:'24'`.
-- **Next action: the owner pushes the commits after `ff29d13`** (not pushed): the badging fix
+- Then the owner pushed the commits after `ff29d13`: the badging fix
   (`92fd763`); the golden findings, no DEBUG banner (`b13dea2`), AmountText's icon (`dc72672`, then
   `0d92425`) and TransactionRow's amount (`ca960bb`, then `0c2a37a`); the amount-layout round
   (shared real-font loading `7610717`, StatTile tests `b8e8e53`, the gallery's StatTiles `3f86c47`,
   the 40% rule `598f163`); the decimals default (`b4afec9`, gallery samples `76f5a2d`); and the
-  PROGRESS updates. They change what goldens show, so `goldens` will fail until new images exist.
-  Then:
+  PROGRESS updates. They changed what goldens show, so the steps were:
   1. The owner removes and re-adds the `update-goldens` label. When the bot commits, approve its
      waiting runs and pull. Images that change: the four screen goldens (banner gone); every amount
      sample without paisa (the PKR default), plus a new AmountText sample with paisa on
@@ -37,8 +47,9 @@
      `update-goldens` label and add it again; if the bot's push is rejected because the branch moved,
      add it again. After the bot commits, approve its waiting runs in the Actions tab (closing and
      reopening the PR, or pushing the next commit, also works).
-  4. With CI green, Phase 1 continues at **STOP: Android Studio** (stop point 2).
-  5. After PR #3 merges: delete the entry in `contracts/oasdiff-err-ignore.txt`.
+  4. With CI green, Phase 1 continues at **STOP: Android Studio** (stop point 2). Done: the bot
+     committed `9e54cbe` and all 9 checks passed on it.
+- **Still open: after PR #3 merges**, delete the entry in `contracts/oasdiff-err-ignore.txt`.
 
 ### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
 
@@ -64,8 +75,8 @@ owner installs tools.
 | 13 | Design system A, Sukoon, in parts: **13.1** fonts, tokens, type scale, theme, contrast re-check · 13.2 components and the dev-only gallery · 13.3 goldens (light/dark × LTR/RTL × text scale 1.0/2.0, Linux only) | Flutter | **13.1 done**: Inter, Noto Nastaliq Urdu and Noto Naskh Arabic (variable fonts from google/fonts at a pinned commit, SHA-256 in `mobile/assets/fonts/README.md`, OFL texts on the licenses page; about 1.9 MB together); A's light and dark tokens, spacing, radius and motion; the PLAN §12.2 type scale with Nastaliq for Urdu and Inter with tabular figures for amounts; the theme follows the language and the system's dark mode, also on the data error screen; the contrast test re-checks every pair (4.5:1 text, 3:1 outline) and matches PLAN §12.1's ratios to within 0.06. 394 tests. **13.2 done**: AmountText (sign, symbol, tabular figures, kind color *and* icon, privacy mask, shrink-to-fit, always LTR), AmountKeypad (48 dp keys, haptics, LTR calculator layout in Urdu, spoken labels), CategoryTile, TransactionRow (pending and receipt badges), BudgetBar (striped fill *and* "Over budget" text, pace marker), StatTile, EmptyState, ErrorState, Skeleton (static, no shimmer), SyncStatusIndicator (icon *and* text, plural count), SettingsTile, SettingsSwitchTile, SectionHeader, AppTextField, AppBottomNav (centre Add); Lucide icons everywhere; the shell and More tab use them. The dev-only gallery (route and More entry exist only in the dev flavor) shows every component with dark, RTL (Urdu samples) and 2× text toggles, and joins the memory scenario. Its test renders every section in all 8 combinations; it found three real problems, now fixed: the gallery hid list-tile ink, the pending badge overflowed at 2× text, and fixed-aspect grid cells can't hold 200% text or Nastaliq (the Phase 4 category grid must let tiles grow; noted on CategoryTile). Mutation check: removing the badge fix fails the test. 422 tests. **13.3 done**: 128 golden tests (16 × 8) tagged `golden`: every gallery section (12, including the new CenteredScrollView) and four screens (Home, More, forced update, data error), each in light/dark × LTR/RTL × text 1.0/2.0, with the real fonts loaded (`test/goldens/flutter_test_config.dart`). They skip on Windows; **no images were made here** (owner, 2026-12-04). `GOLDENS_DRY_RUN=1` runs them all on any system without images: it found the forced-update and data error screens overflowing at 2× text (220 px on a 360 × 760 phone), now fixed with `CenteredScrollView`. `tool/update_goldens.ps1` with `tool/goldens/Dockerfile` (Ubuntu by digest, Flutter 3.50.1 by SHA-256; no community image exists for 3.50.1) regenerates them in local Docker, unverified until Docker is installed. **Step 13 done**: 422 tests pass, 128 goldens skipped here |
 | 14 | CI, in parts: **14.1** check tools · 14.2 workflows. **14.1 done**: `tool/check_16kb_alignment.pl` (reads the ELF program headers of every arm64-v8a and x86_64 library in an APK or AAB, needs only perl and unzip), `tool/coverage_gate.sh` (domain line coverage, 99.7% today against 90%), both with tests (`tool/test/ci_tools_test.sh`, 11 pass); the memory parser test now runs under pwsh on Linux too. The Dart license check with PLAN §4.1's allowlist passes locally: 134 packages (BSD-3-Clause 106, MIT 23, Apache-2.0 4, BSD-2-Clause 1). | — | |
 | 14.2 | CI: `mobile.yml` (analyze, format, tests with the coverage gate, the D17 generated-code check, the APK and AAB checks for ABIs, required features, minSdk and INTERNET, 16 KB alignment of 64-bit libraries, licenses, OSV-Scanner, goldens on Linux), the invisible-character check, and the Update goldens workflow. **Push point 2**: the owner pushes | Flutter | **done**: `mobile.yml` with three jobs: `checks` (format, analyze with riverpod_lint, the D17 generated-code check, tests with coverage, the 90% domain gate, the tool tests), `android` (dev release APK and AAB; the ABI check on both; minSdk 24, INTERNET and no required hardware from `aapt2`; 16 KB alignment of the 64-bit libraries with `check_16kb_alignment.pl` and `zipalign -P 16`; sizes in the run summary), `goldens` (Linux). `update-goldens.yml` regenerates the images on a branch in two jobs, started by the `update-goldens` label on a pull request from this repository whose head isn't `main` (or by `workflow_dispatch` once the workflow is on `main`). Both jobs use the PR's head commit, and the push to `HEAD:refs/heads/<branch>` fails if the branch moved, so images never pair with newer code. The jobs: so the write token never meets project code: `generate` (read-only token, no stored credentials) runs the tests with `--update-goldens` and uploads only the `.png` files; `commit` (write access, no Flutter, no project code) accepts only regular `.png` files with PNG magic bytes and safe lowercase paths under `test/goldens`, replaces the images and pushes. Artifact actions pinned by SHA: upload-artifact v7.0.2, download-artifact v8.0.2 (owner review before push point 2). `security.yml` gains `source-hygiene` (the invisible-character check and its tests) and `dart-dependencies` (OSV-Scanner 2.7.1 by SHA-256, clean locally on 142 packages; very_good_cli 1.7.0 license check, clean locally on 134). Flutter installs from Google's archive pinned by SHA-256 through `.github/actions/setup-flutter`. Running the generators again before committing found two stale Riverpod hashes, now regenerated: the D17 check works. **The golden images come from the Update goldens workflow after push point 2**: until then the `goldens` job has nothing to compare against and fails |
-| — | **STOP: Android Studio** and the phone, plus two emulators for the memory test: API 24 x86_64 with 1 GB RAM and API 36 x86_64 with 2 GB RAM (ADR-0026) | — | |
-| 15–18 | Run on the phone and both emulators, encrypted-DB spike (open time, APK size), Urdu font benchmark, the first memory measurement against PLAN §3.4, wrap-up. **Push point 3**, report | Android Studio, phone | |
+| — | **STOP: Android Studio** and the phone, plus two emulators for the memory test: API 24 x86_64 with 1 GB RAM and API 36 x86_64 with 2 GB RAM (ADR-0026) | — | **phone only** (owner, 2026-12-05): no emulators for now (ADR-0026 amendment); the API 24 and 1–2 GB checks are under "Unverified items", due before release. Android Studio installed by the owner. Claude checked the setup and, with the owner's approval, installed cmdline-tools 24.0 (17093898, SHA-1 checked), `platforms/android-36` and `ndk/28.2.13676358` with the new Android CLI, and accepted the licenses: the Android toolchain in `flutter doctor` is green. JDK: Android Studio's bundled OpenJDK 25.0.4.1 (owner's choice; CI uses 17) |
+| 15–18 | Run on the phone, encrypted-DB spike (open time, APK size), Urdu font benchmark, the first memory measurement against PLAN §3.4, wrap-up. **Push point 3**, report | Android Studio, phone | |
 
 **Decisions in the approved plan** (recorded in PLAN):
 - Placeholder app IDs `com.example.kitaab` (`.dev`, `.staging`); Kotlin/Gradle namespace `kitaab.app`
@@ -420,9 +431,9 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 
 ## Reference device
 
-- Model: **TBD** (the owner will send it). Low-end Android, 2–4 GB RAM. It's the §15 reference.
-- Emulators for the memory budget (ADR-0026), created at stop point 2: `kitaab_api24_1gb` (Android 7.0,
-  x86_64, 1 GB) and `kitaab_api36_2gb` (Android 16, x86_64, 2 GB).
+- Model: **TBD** (read over adb at stop point 2). Low-end Android, 2–4 GB RAM. It's the §15 reference.
+- **No emulators for now** (owner, 2026-12-05; ADR-0026 amendment). The API 24 / 1 GB and API 36 /
+  2 GB measurements are done before release, on a borrowed old phone or on emulators then.
 
 ## Development machine (checked 2026-12-02)
 
@@ -435,7 +446,8 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 | .NET SDK | 10.0.401 ✓ (update to the latest 10.0.4xx patch); 11.0.100 is also installed, so the repo pins 10.0 with `global.json` |
 | Node.js | v26.12.0 (not required) |
 | Python | Not installed (not required) |
-| Missing | GitHub CLI, Docker Desktop (WSL 2), WSL status unknown, Android Studio + SDK 36 / NDK / cmdline-tools |
+| Android (checked 2026-12-05) | Android Studio installed (owner). SDK at `C:\Users\Junaid\AppData\Local\Android\sdk` (`ANDROID_HOME` not set; Flutter finds it). platform-tools 37.0.3 (adb 1.0.41), build-tools 36.0.0, platforms android-36 and android-37.0, NDK 28.2.13676358 (Flutter 3.50.1's `ndkVersion`), cmdline-tools 24.0 in `cmdline-tools/latest`. Licenses accepted. JDK: Android Studio's JBR, OpenJDK 25.0.4.1 (none on PATH). Emulator 37.3.10 and an API 37 image with a `Medium_Phone` AVD came with Android Studio; unused. **`sdkmanager` is now a wrapper around the "Android CLI"** (`cmdline-tools/latest/bin/android.exe`): its `.bat` lets cmd split arguments at `;`, so install with `android.exe --no-metrics sdk install platforms/android-36 ndk/28.2.13676358` (slash names), with `JAVA_HOME` set to the JBR |
+| Missing | GitHub CLI, Docker Desktop (WSL 2), WSL status unknown. The Visual Studio C++ workload (Windows desktop builds only; not needed) |
 
 ## Setup required from the owner
 
@@ -454,10 +466,11 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   icon was too small to back up the color (after the owner's second round, 2026-12-05: the amount's
   font size at the user's text size, at least 16 px); and the transaction row's amount shrank (it
   now takes its natural width, or its own end-aligned line, at every text size; see "Amounts never
-  shrink" under Carried forward). `goldens` passed against the bot's images on the second run; the
-  new images from these fixes are still to be made and looked at: the icon beside the digits, the
-  rows at 1× and 2×, the StatTiles (side by side at 1×, stacked at 2×), and amounts without paisa
-  apart from the one paisa sample.
+  shrink" under Carried forward). `goldens` passed against the bot's images on the second run, and
+  the images with these fixes were made in `9e54cbe` and passed (2026-12-05). The owner's review of
+  them found two more, fixed at stop point 2: the gallery's paisa sample was red with the expense
+  icon but had no minus sign, and the paperclip and Pending clock icons didn't grow with the text.
+  Their new images come from the next `update-goldens` run.
 - **The label trigger and the guarded push** (`HEAD:refs/heads/<branch>`, rejected if the branch moved)
   worked on PR #3. The rejected-push case (the branch moved) hasn't happened yet.
 - **The Update goldens artifact check's symlink rule** wasn't exercised here (Git Bash can't make real
@@ -467,11 +480,17 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   plugin only. On a phone, check that a normal start reads the key, and if a device that loses its
   Keystore key after an OS update can be found, that it shows the data error screen and keeps the file.
 
-- **The memory budget on a device** (Phase 1 step 11.5, ADR-0026): nothing has run on a phone or
-  emulator yet, and the `dumpsys meminfo` fixtures were written from the documented layouts. At stop
-  point 2: run `tool/memory_check.ps1` on the 1 GB API 24 emulator, the 2 GB API 36 emulator and the
-  reference phone (and a 32-bit phone if one can be borrowed), read the Dart heap in DevTools, and
-  record the numbers here.
+- **The memory budget on a device** (Phase 1 step 11.5, ADR-0026): nothing has run on a phone yet,
+  and the `dumpsys meminfo` fixtures were written from the documented layouts. At stop point 2: run
+  `tool/memory_check.ps1` on the reference phone (and a 32-bit phone if one can be borrowed), read
+  the Dart heap in DevTools, and record the numbers here.
+- **Android 7.0 (API 24) and 1–2 GB RAM, before release** (owner, 2026-12-05; ADR-0026 amendment: no
+  emulators for now). Due in Phase 7, on a borrowed old phone or on emulators then:
+  - the app installs, starts and runs on Android 7.0 (API 24), the minSdk floor
+  - `tool/memory_check.ps1` within the PLAN §3.4 budget on a 1 GB phone (Android 7.0), and on a 2 GB
+    phone with a current Android version (16)
+  - TLS from Android 7.0 to every endpoint we use: the API, Sentry and PostHog (R20)
+  - until then, every phase measures on the reference phone only
 
 - **Native crash events checked for PII** (owner, after step 11): once the DSN exists, force a native
   Android crash and an ANR in the dev build, and check the events in Sentry carry no user, IP address,
@@ -596,6 +615,13 @@ checked. Verified during the review (2026-12-02):
       lakh they get their own line (Rs 1,250,000.00 163.9 px, Rs 12,50,000.00 163.9 px).
     - StatTile (half a 360 dp row is 160 px): income Rs 185,000 needs 155.0 px at 1× and 271.3 px at
       2×; spending Rs 64,250 144.4 px and 250.4 px.
+  - **Push point 2 done** (2026-12-05): all 9 checks green on PR #3 at `9e54cbe` (the bot's goldens);
+    the owner pulled it. PR #3 stays open until Phase 1 is done.
+  - Stop point 2 (2026-12-05): the owner installed Android Studio and decided on no emulators for now
+    (ADR-0026 amendment; the API 24 and 1–2 GB checks are unverified items due before release).
+    Claude checked the setup first and reported; with the owner's approval installed cmdline-tools,
+    platform 36 and NDK 28.2, and accepted the licenses. The `.fake` line in `.gitignore` appeared
+    again, uncommitted, and was left out of the commits (not Claude's).
   - Owner review before push point 2 (2026-12-04): Update goldens split into a read-only `generate`
     and a no-project-code `commit` job with an untrusted-artifact check; then, because "Run workflow"
     exists only for workflows on the default branch, it starts from the `update-goldens` PR label and

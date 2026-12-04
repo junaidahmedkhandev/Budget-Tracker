@@ -1,7 +1,8 @@
 # 0026. Install on as many Android phones as possible
 
-Status: Accepted (owner, 2026-12-02) · Changes: SPEC §2.2, §11 (Android), §15, §18 D15 · Amends: ADR-0014
-(16 KB check scope), ADR-0017 (D15 reason)
+Status: Accepted (owner, 2026-12-02); amended 2026-12-05 (no emulators until release, see the end) ·
+Changes: SPEC §2.2, §11 (Android), §15, §18 D15 · Amends: ADR-0014 (16 KB check scope), ADR-0017 (D15
+reason)
 
 ## Context
 The owner wants the app to install on as many Android phones as possible (Phase 1, 2026-12-02). Many
@@ -77,3 +78,31 @@ Checked on 2026-12-02, before deciding:
   lost-data recovery is used (Phase 4).
 - The memory numbers are starting targets set before any measurement. If the Phase 1 skeleton already
   uses most of the budget, Claude stops and asks before changing the numbers or the design.
+
+## Amendment (owner, 2026-12-05): no emulators until release
+### Context
+At Phase 1 stop point 2 the owner installed Android Studio and tests on their own phone over USB
+debugging. They decided not to use emulators for now.
+
+### Decision
+- Until release, the memory budget (PLAN §3.4) and every device check run **on the reference phone
+  only**, at stop point 2 and at every phase review.
+- These checks move to the unverified items in `docs/PROGRESS.md`. They must be done **before the v1
+  release** (Phase 7), on a borrowed old phone or on emulators then:
+  - the app starts and runs on Android 7.0 (API 24), the minSdk floor
+  - the memory scenario stays within the budget on a 1 GB phone, and on a 2 GB phone with a current
+    Android version
+  - TLS to every endpoint we use works on Android 7.0 (R20). This was planned on the API 24 emulator
+    against staging in Phase 4
+- This replaces the emulator runs in PLAN §17.1 (memory, every phase), §19 Phase 1 criterion 11 and
+  Phase 4 criterion 7 (TLS), §20 (stop point 2) and §21.2 until release. PLAN's text wasn't changed;
+  this amendment wins where they differ. PLAN §19 Phase 7 criterion 4 (the memory scenario on the 1 GB
+  API 24 emulator and the reference phone) still applies as written, or on a borrowed phone with the
+  same Android version and RAM.
+
+### Consequences
+- Problems that only show on Android 7.0 or with 1 GB of RAM (an API missing on 24, a root certificate,
+  the system killing the app under memory pressure) are found late, in Phase 7, not in the phase that
+  causes them. The reference phone's numbers set the trend in the meantime, and the CI checks (minSdk 24
+  in the APK, the three ABIs, no required hardware) still run on every push.
+- `minSdk` stays 24. Nothing in this amendment changes which phones Play offers the app to.
