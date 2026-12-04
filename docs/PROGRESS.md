@@ -9,14 +9,19 @@
 - **Next action: push point 2** (steps 9–14 are done and committed; nothing is pushed yet).
   1. The owner pushes `phase-1-foundations` with GitHub Desktop and opens PR #2 into `main` (don't
      merge it; Phase 1 merges only when it's complete and CI is green).
-  2. CI runs `backend`, `security` (now with source hygiene, OSV-Scanner and the Dart licenses) and the
-     new `mobile` workflow. Expected first-run issues are listed under "Push point 2: what to watch".
-  3. The owner runs **Update goldens** once on `phase-1-foundations` (Actions tab). After it commits the
-     images, pull in GitHub Desktop and review them, then start `mobile` with **Run workflow** on
-     `phase-1-foundations` in the Actions tab (or push the next commit). Re-running the earlier `mobile`
-     run doesn't help: a re-run uses its original commit, which has no images, and GitHub starts no
-     workflow for the bot's own push.
-  4. Claude fixes what CI finds, then Phase 1 continues at **STOP: Android Studio** (stop point 2).
+  2. Wait for CI: `backend`, `security` (now with source hygiene, OSV-Scanner and the Dart licenses) and
+     the new `mobile` workflow. Expected first-run issues are listed under "Push point 2: what to
+     watch"; `goldens` fails because no images exist yet.
+  3. Add the **`update-goldens`** label to PR #2. The Update goldens workflow makes the images for the
+     PR's head commit and the bot commits them to `phase-1-foundations`. (GitHub offers "Run workflow"
+     only for workflows that exist on the default branch, and these two don't yet, so the label is the
+     way to start it.)
+  4. After the bot commits, pull in GitHub Desktop and review the images (fonts, RTL, 2× text).
+  5. Close and reopen PR #2 to run `mobile` against them: GitHub starts no workflow for the bot's push,
+     and the "reopened" event runs on the current head. Pushing the next commit works too.
+  6. Later: to make new images, remove the label and add it again. If the bot's push is rejected
+     because the branch moved after the images were made, add the label again.
+  7. Claude fixes what CI finds, then Phase 1 continues at **STOP: Android Studio** (stop point 2).
 
 ### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
 
@@ -41,7 +46,7 @@ owner installs tools.
 | 12 | Encrypted database and the host part of the D1 spike | Flutter | done: ADR-0002 has the results (SQLite 3.54.1, SQLite3MultipleCiphers 2.7.1, FTS5 with `contentless_delete=1`, raw key, encryption proven, no temp files in a large sort, MIT). The key is created before the database; the database is in `files/db/`, excluded with the key files from backup and device transfer; an unreadable database is renamed aside, never deleted, and recorded for the Phase 2 recovery choice. 367 tests, analyze clean. The phone part of the spike is at stop point 2 |
 | 13 | Design system A, Sukoon, in parts: **13.1** fonts, tokens, type scale, theme, contrast re-check · 13.2 components and the dev-only gallery · 13.3 goldens (light/dark × LTR/RTL × text scale 1.0/2.0, Linux only) | Flutter | **13.1 done**: Inter, Noto Nastaliq Urdu and Noto Naskh Arabic (variable fonts from google/fonts at a pinned commit, SHA-256 in `mobile/assets/fonts/README.md`, OFL texts on the licenses page; about 1.9 MB together); A's light and dark tokens, spacing, radius and motion; the PLAN §12.2 type scale with Nastaliq for Urdu and Inter with tabular figures for amounts; the theme follows the language and the system's dark mode, also on the data error screen; the contrast test re-checks every pair (4.5:1 text, 3:1 outline) and matches PLAN §12.1's ratios to within 0.06. 394 tests. **13.2 done**: AmountText (sign, symbol, tabular figures, kind color *and* icon, privacy mask, shrink-to-fit, always LTR), AmountKeypad (48 dp keys, haptics, LTR calculator layout in Urdu, spoken labels), CategoryTile, TransactionRow (pending and receipt badges), BudgetBar (striped fill *and* "Over budget" text, pace marker), StatTile, EmptyState, ErrorState, Skeleton (static, no shimmer), SyncStatusIndicator (icon *and* text, plural count), SettingsTile, SettingsSwitchTile, SectionHeader, AppTextField, AppBottomNav (centre Add); Lucide icons everywhere; the shell and More tab use them. The dev-only gallery (route and More entry exist only in the dev flavor) shows every component with dark, RTL (Urdu samples) and 2× text toggles, and joins the memory scenario. Its test renders every section in all 8 combinations; it found three real problems, now fixed: the gallery hid list-tile ink, the pending badge overflowed at 2× text, and fixed-aspect grid cells can't hold 200% text or Nastaliq (the Phase 4 category grid must let tiles grow; noted on CategoryTile). Mutation check: removing the badge fix fails the test. 422 tests. **13.3 done**: 128 golden tests (16 × 8) tagged `golden`: every gallery section (12, including the new CenteredScrollView) and four screens (Home, More, forced update, data error), each in light/dark × LTR/RTL × text 1.0/2.0, with the real fonts loaded (`test/goldens/flutter_test_config.dart`). They skip on Windows; **no images were made here** (owner, 2026-12-04). `GOLDENS_DRY_RUN=1` runs them all on any system without images: it found the forced-update and data error screens overflowing at 2× text (220 px on a 360 × 760 phone), now fixed with `CenteredScrollView`. `tool/update_goldens.ps1` with `tool/goldens/Dockerfile` (Ubuntu by digest, Flutter 3.50.1 by SHA-256; no community image exists for 3.50.1) regenerates them in local Docker, unverified until Docker is installed. **Step 13 done**: 422 tests pass, 128 goldens skipped here |
 | 14 | CI, in parts: **14.1** check tools · 14.2 workflows. **14.1 done**: `tool/check_16kb_alignment.pl` (reads the ELF program headers of every arm64-v8a and x86_64 library in an APK or AAB, needs only perl and unzip), `tool/coverage_gate.sh` (domain line coverage, 99.7% today against 90%), both with tests (`tool/test/ci_tools_test.sh`, 11 pass); the memory parser test now runs under pwsh on Linux too. The Dart license check with PLAN §4.1's allowlist passes locally: 134 packages (BSD-3-Clause 106, MIT 23, Apache-2.0 4, BSD-2-Clause 1). | — | |
-| 14.2 | CI: `mobile.yml` (analyze, format, tests with the coverage gate, the D17 generated-code check, the APK and AAB checks for ABIs, required features, minSdk and INTERNET, 16 KB alignment of 64-bit libraries, licenses, OSV-Scanner, goldens on Linux), the invisible-character check, and the Update goldens workflow. **Push point 2**: the owner pushes | Flutter | **done**: `mobile.yml` with three jobs: `checks` (format, analyze with riverpod_lint, the D17 generated-code check, tests with coverage, the 90% domain gate, the tool tests), `android` (dev release APK and AAB; the ABI check on both; minSdk 24, INTERNET and no required hardware from `aapt2`; 16 KB alignment of the 64-bit libraries with `check_16kb_alignment.pl` and `zipalign -P 16`; sizes in the run summary), `goldens` (Linux). `update-goldens.yml` regenerates the images on a branch in two jobs, so the write token never meets project code: `generate` (read-only token, no stored credentials) runs the tests with `--update-goldens` and uploads only the `.png` files; `commit` (write access, no Flutter, no project code) accepts only regular `.png` files with PNG magic bytes and safe lowercase paths under `test/goldens`, replaces the images and pushes. Artifact actions pinned by SHA: upload-artifact v7.0.2, download-artifact v8.0.2 (owner review before push point 2). `security.yml` gains `source-hygiene` (the invisible-character check and its tests) and `dart-dependencies` (OSV-Scanner 2.7.1 by SHA-256, clean locally on 142 packages; very_good_cli 1.7.0 license check, clean locally on 134). Flutter installs from Google's archive pinned by SHA-256 through `.github/actions/setup-flutter`. Running the generators again before committing found two stale Riverpod hashes, now regenerated: the D17 check works. **The golden images come from the Update goldens workflow after push point 2**: until then the `goldens` job has nothing to compare against and fails |
+| 14.2 | CI: `mobile.yml` (analyze, format, tests with the coverage gate, the D17 generated-code check, the APK and AAB checks for ABIs, required features, minSdk and INTERNET, 16 KB alignment of 64-bit libraries, licenses, OSV-Scanner, goldens on Linux), the invisible-character check, and the Update goldens workflow. **Push point 2**: the owner pushes | Flutter | **done**: `mobile.yml` with three jobs: `checks` (format, analyze with riverpod_lint, the D17 generated-code check, tests with coverage, the 90% domain gate, the tool tests), `android` (dev release APK and AAB; the ABI check on both; minSdk 24, INTERNET and no required hardware from `aapt2`; 16 KB alignment of the 64-bit libraries with `check_16kb_alignment.pl` and `zipalign -P 16`; sizes in the run summary), `goldens` (Linux). `update-goldens.yml` regenerates the images on a branch in two jobs, started by the `update-goldens` label on a pull request from this repository whose head isn't `main` (or by `workflow_dispatch` once the workflow is on `main`). Both jobs use the PR's head commit, and the push to `HEAD:refs/heads/<branch>` fails if the branch moved, so images never pair with newer code. The jobs: so the write token never meets project code: `generate` (read-only token, no stored credentials) runs the tests with `--update-goldens` and uploads only the `.png` files; `commit` (write access, no Flutter, no project code) accepts only regular `.png` files with PNG magic bytes and safe lowercase paths under `test/goldens`, replaces the images and pushes. Artifact actions pinned by SHA: upload-artifact v7.0.2, download-artifact v8.0.2 (owner review before push point 2). `security.yml` gains `source-hygiene` (the invisible-character check and its tests) and `dart-dependencies` (OSV-Scanner 2.7.1 by SHA-256, clean locally on 142 packages; very_good_cli 1.7.0 license check, clean locally on 134). Flutter installs from Google's archive pinned by SHA-256 through `.github/actions/setup-flutter`. Running the generators again before committing found two stale Riverpod hashes, now regenerated: the D17 check works. **The golden images come from the Update goldens workflow after push point 2**: until then the `goldens` job has nothing to compare against and fails |
 | — | **STOP: Android Studio** and the phone, plus two emulators for the memory test: API 24 x86_64 with 1 GB RAM and API 36 x86_64 with 2 GB RAM (ADR-0026) | — | |
 | 15–18 | Run on the phone and both emulators, encrypted-DB spike (open time, APK size), Urdu font benchmark, the first memory measurement against PLAN §3.4, wrap-up. **Push point 3**, report | Android Studio, phone | |
 
@@ -96,8 +101,8 @@ owner installs tools.
 - `aapt2 dump badging`'s real output against `check_manifest_reach.sh` (the allowlist holds only
   `android.hardware.faketouch`; a plugin may add a permission that implies a feature).
 - `zipalign -c -P 16` needs build-tools 35 or later on the runner.
-- `goldens` fails until Update goldens has run once and `mobile` has been started on its commit
-  (Run workflow, or the next push).
+- `goldens` fails until the `update-goldens` label has made the images and `mobile` has run on the
+  bot's commit (close and reopen the PR, or push the next commit).
 
 **Watch items for Part B:**
 - **NFKC Unicode versions differ.** `unorm_dart` 0.3.4 has Unicode 18 data; the API's ICU (Ubuntu
@@ -341,10 +346,12 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
 
 ## Unverified items
 
-- **Golden images** (step 13.3): none exist yet. After push point 2 the owner runs the Update goldens
-  workflow once on `phase-1-foundations`, pulls its commit in GitHub Desktop, reviews the images (fonts,
-  RTL, 2× text), and starts `mobile` with Run workflow on the branch. The local route,
+- **Golden images** (step 13.3): none exist yet. After push point 2 the owner adds the `update-goldens`
+  label to PR #2, pulls the bot's commit in GitHub Desktop, reviews the images (fonts, RTL, 2× text),
+  and closes and reopens the PR so `mobile` compares against them. The local route,
   `tool/update_goldens.ps1`, also waits for Docker Desktop.
+- **The label trigger and the guarded push** (`HEAD:refs/heads/<branch>`, rejected if the branch moved)
+  run for the first time on PR #2.
 - **The Update goldens artifact check's symlink rule** wasn't exercised here (Git Bash can't make real
   symlinks); the other cases were tested locally against fake artifacts.
 
@@ -423,6 +430,10 @@ checked. Verified during the review (2026-12-02):
   - Step 10: Dart money, time, ID and text primitives; every Dart vector suite passes.
   - Step 14: CI. 14.1 the 16 KB alignment check and the coverage gate; 14.2 `mobile.yml`, Update goldens,
     and the security jobs for sources and Dart dependencies. Stopped at push point 2 for the owner.
+  - Owner review before push point 2 (2026-12-04): Update goldens split into a read-only `generate`
+    and a no-project-code `commit` job with an untrusted-artifact check; then, because "Run workflow"
+    exists only for workflows on the default branch, it starts from the `update-goldens` PR label and
+    pushes only onto the exact head commit it tested; `mobile` reruns by closing and reopening the PR.
   - Owner resumed after a usage limit (2026-12-04): restored the saved 13.2 WIP (`c0fd470`) without its
     accidental `sync-protocol.md` heading, finished 13.2 and 13.3, confirmed origin has no wip branch,
     and deleted the local `wip/stage-12-13-incomplete`.
