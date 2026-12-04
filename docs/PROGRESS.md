@@ -18,14 +18,19 @@
   three ABIs with 6 libraries each. Goldens passed against the bot's images, and oasdiff passed with
   the ignore file. The one failure was `check_manifest_reach.sh`: real aapt2 prints
   `minSdkVersion:'24'`, not `sdkVersion:'24'`.
-- **Next action: the owner pushes four commits** (after `ff29d13`, not pushed): the badging fix
-  (`92fd763`) and the three golden findings: no DEBUG banner (`b13dea2`), AmountText's icon sized
-  from its text (`dc72672`), and TransactionRow's amount on its own line at large text (`ca960bb`).
-  The last three change what goldens show, so `goldens` will fail until new images exist. Then:
+- **Next action: the owner pushes the commits after `ff29d13`** (not pushed): the badging fix
+  (`92fd763`); the golden findings, no DEBUG banner (`b13dea2`), AmountText's icon (`dc72672`, then
+  `0d92425`) and TransactionRow's amount (`ca960bb`, then `0c2a37a`); the amount-layout round
+  (shared real-font loading `7610717`, StatTile tests `b8e8e53`, the gallery's StatTiles `3f86c47`,
+  the 40% rule `598f163`); the decimals default (`b4afec9`, gallery samples `76f5a2d`); and the
+  PROGRESS updates. They change what goldens show, so `goldens` will fail until new images exist.
+  Then:
   1. The owner removes and re-adds the `update-goldens` label. When the bot commits, approve its
-     waiting runs and pull. Images that change: the four screen goldens (banner gone), and the
-     AmountText, TransactionRow and StatTile component goldens (bigger kind icon; TransactionRow at 2×
-     also moves the amount to its own line).
+     waiting runs and pull. Images that change: the four screen goldens (banner gone); every amount
+     sample without paisa (the PKR default), plus a new AmountText sample with paisa on
+     (Rs 1,250.75); the kind icon at the font size (16 px at 1×); TransactionRow (in the 400 px
+     golden window both rows stay beside the title at 1× and move to their own line at 2×);
+     StatTile (side by side at 1×, one per row at 2×). Look at them before going on.
   2. Wait for `backend`, `security` and `mobile` on PR #3. The manifest step now prints the whole
      badging output if it fails again.
   3. Claude fixes what CI finds. To make new images after a change that affects them, remove the
@@ -90,6 +95,30 @@ owner installs tools.
 - The 2 MB request-body limit is configured on Kestrel. It gets its test with the first endpoint that
   accepts a body (Phase 2), against a real Kestrel server, because the in-memory test server doesn't
   apply Kestrel limits.
+- **Amounts never shrink unless they can't fit** (owner, 2026-12-05). AmountText shrinks only when it
+  is wider than all the space it's given, so every layout that puts an amount beside something must
+  measure first (`AmountText.naturalWidth`, `StatTile.naturalWidth`) and move the amount to its own
+  line or stack. TransactionRow does this itself (the text keeps at least 40% of the row; on a
+  360 dp phone at 1× every amount up to Rs 1 crore stays beside the title without paisa, up to
+  Rs 9,99,999.00 with). **For the Phase 2 home screen: StatTiles placed side by side must stack one
+  per row at large text sizes**: on a 360 dp phone half a row is 160 px, and an income tile for
+  Rs 185,000 needs 155 px at 1× and 271 px at 2× (181 px at 1× with paisa on, so with paisa they
+  stack at 1× too). Decide with `naturalWidth`, as the gallery's StatTile sample does. Layout tests
+  that depend on text width load the real fonts (`test/helpers/real_fonts.dart`).
+- **The decimals default** (owner, 2026-12-05; SPEC F33, PLAN §6.2: off for PKR). It lives in one
+  place, `lib/core/design_system/money_display.dart`: `defaultShowsDecimals(currency)` (off for PKR,
+  on for other currencies with minor units, never without them) and `defaultMoneyFormatOptions`.
+  AmountText, TransactionRow and StatTile take nullable options (null = that default), and
+  AmountKeypad takes the currency and a nullable `decimals` setting. **How it connects to the
+  Phase 2 setting** (`user_settings.decimals_by_currency`, a keyed map such as `{"PKR": true}`, empty
+  by default): one provider builds a screen's `MoneyFormatOptions` for a currency from the user's
+  settings: grouping, symbol, and decimals = the map's entry for that currency, or
+  `defaultShowsDecimals(currency)` when it has none. So an empty map means the SPEC default on the
+  device as well. Screens pass those options to the components, and the same decimals value to
+  AmountKeypad. A gap to know about: options a screen builds by hand carry `MoneyFormatOptions`'
+  own `decimals: true` (paisa on), because only the absence of options falls back to the currency.
+  Closing that gap means making `MoneyFormatOptions.decimals` nullable, which is a change to the
+  money type itself; that needs the owner's approval and wasn't made.
 
 **Owner setup:**
 - The owner pushes with GitHub Desktop until GitHub CLI is set up. At push point 1 (2026-12-02) `gh`
@@ -422,11 +451,13 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   RTL mirrors, nothing overflows. At 2× the long Urdu screens run past the fold and scroll as
   designed. Three findings, fixed on the owner's instruction (2026-12-04), each with widget tests:
   the screens showed Flutter's DEBUG banner (both MaterialApps now turn it off); AmountText's kind
-  icon was too small to back up the color (it now fills the amount's line at the user's text size,
-  at least 20 px); and the transaction row's amount shrank back to about 1× at 2× text (above 1×
-  it now gets its own end-aligned line when it doesn't fit beside the text). `goldens` passed
-  against the bot's images on the second run; the new images from these fixes are still to be made
-  and looked at: check the bigger icon and the 2× rows look right.
+  icon was too small to back up the color (after the owner's second round, 2026-12-05: the amount's
+  font size at the user's text size, at least 16 px); and the transaction row's amount shrank (it
+  now takes its natural width, or its own end-aligned line, at every text size; see "Amounts never
+  shrink" under Carried forward). `goldens` passed against the bot's images on the second run; the
+  new images from these fixes are still to be made and looked at: the icon beside the digits, the
+  rows at 1× and 2×, the StatTiles (side by side at 1×, stacked at 2×), and amounts without paisa
+  apart from the one paisa sample.
 - **The label trigger and the guarded push** (`HEAD:refs/heads/<branch>`, rejected if the branch moved)
   worked on PR #3. The rejected-push case (the branch moved) hasn't happened yet.
 - **The Update goldens artifact check's symlink rule** wasn't exercised here (Git Bash can't make real
@@ -525,8 +556,46 @@ checked. Verified during the review (2026-12-02):
     - TransactionRow: above 1× text, an amount that doesn't fit beside the text gets its own
       end-aligned line at full size; 1× unchanged.
     - Each golden fix has widget tests that fail on the old code (432 Flutter tests pass; the golden
-      dry run passes all 128). Images not regenerated (the owner
-      re-adds the label after pushing). Stopped for the owner to push.
+      dry run passes all 128). Images not regenerated (the owner re-adds the label after pushing).
+      Stopped for the owner to push.
+  - Amount layout round (owner, 2026-12-05; before the push, so goldens are regenerated once):
+    - Real-font loading shared (`test/helpers/real_fonts.dart`, used by the golden config and the new
+      `amount_layout_test.dart`); `pumpComponent` moved to `test/helpers/component_app.dart`.
+    - Measured with the real fonts on a 360 dp phone at 1×, the old 2:1 split gave the amount 88 px:
+      "−Rs 12,500.00" (118.2 px of text) shrank to 0.65 with the pushed 12.8 px icon and 0.60 with
+      the 24 px icon; "−Rs 1,25,000.00" (133.3 px) to 0.59 and 0.55; "−Rs 1,250.00" (107.6 px) to
+      0.71 and 0.65.
+    - AmountText's icon: the font size at the user's text size (16 px at 1×), minimum 16 px.
+    - TransactionRow: the amount takes its natural width and the text the rest, at every text size;
+      own end-aligned line when the text would get less than half the free space (264 px on a
+      360 dp phone, so the amount may use 132 px: Rs 1,250.00 needs 127.6 px with the icon and stays
+      beside; Rs 12,500.00 needs 138.2 px and Rs 1,25,000.00 153.3 px, so they get their own line);
+      shrinks only when wider than the whole row.
+    - StatTile already shrank only when wider than the tile; tests at 2× pin it. `naturalWidth`
+      added; the gallery's StatTile sample stacks when a tile wouldn't fit its half.
+    - BudgetBar and the keypad show no AmountText; the gallery's AmountText column already gives
+      each amount the full width.
+    - A raw U+00A0 reached `amount_layout_test.dart` through Claude's tool input even inside a quoted
+      heredoc; caught by the invisible-character check before the next commit and fixed there.
+      Write `\u` escapes with `perl … chr(92)` and run the check before each commit.
+  - 40% rule (owner, 2026-12-05): with "half", every amount of Rs 10,000 or more with paisa took two
+    lines on a 360 dp phone. The text now keeps at least 40% of the free space, so the amount may
+    use 158.4 of 264 px. Tests: Rs 1,25,000.00 beside the title at 1×, Rs 12,50,000.00 on its own
+    line.
+  - Decimals default (owner, 2026-12-05): SPEC F33 and PLAN §6.2 say decimals are off for PKR by
+    default; the components defaulted to `MoneyFormatOptions()` (paisa on), and nothing reads a
+    setting yet (the Settings screen is Phase 6, `decimals_by_currency` syncs from Phase 2). Now the
+    components and the keypad take the default from the currency (see "The decimals default" under
+    Carried forward); `formatMoney` and the `money.format` vectors are unchanged. The gallery shows
+    the default plus one sample with paisa on.
+  - Re-measured under the 40% rule (real fonts, 360 dp phone, 1×, expense with its 16 px icon; the
+    amount may use 158.4 px). Everything was full size.
+    - Paisa off: every amount measured stays beside the title, from Rs 1,250 (101.8 px) up to
+      Rs 1 crore: Rs 10,000,000 (148.8 px) and Rs 1,00,00,000 (153.3 px).
+    - Paisa on: up to Rs 999,999.00 (148.8 px) and Rs 9,99,999.00 (153.3 px) stay beside; from ten
+      lakh they get their own line (Rs 1,250,000.00 163.9 px, Rs 12,50,000.00 163.9 px).
+    - StatTile (half a 360 dp row is 160 px): income Rs 185,000 needs 155.0 px at 1× and 271.3 px at
+      2×; spending Rs 64,250 144.4 px and 250.4 px.
   - Owner review before push point 2 (2026-12-04): Update goldens split into a read-only `generate`
     and a no-project-code `commit` job with an untrusted-artifact check; then, because "Run workflow"
     exists only for workflows on the default branch, it starts from the `update-goldens` PR label and
