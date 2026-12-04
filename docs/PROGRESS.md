@@ -4,24 +4,27 @@
 
 - **Current state**: **Phase 1 (Foundations) is in progress** on branch `phase-1-foundations`.
   Steps 1–8 were merged into `main` through PR #1 with CI green (2026-12-02), and the branch was then
-  brought level with `main`. Part B (Flutter) continues on the same branch; **open a new PR at push
-  point 2** (owner, 2026-12-02). Phase 0 is approved and on `main`.
-- **Next action: push point 2** (steps 9–14 are done and committed; nothing is pushed yet).
-  1. The owner pushes `phase-1-foundations` with GitHub Desktop and opens PR #2 into `main` (don't
-     merge it; Phase 1 merges only when it's complete and CI is green).
-  2. Wait for CI: `backend`, `security` (now with source hygiene, OSV-Scanner and the Dart licenses) and
-     the new `mobile` workflow. Expected first-run issues are listed under "Push point 2: what to
-     watch"; `goldens` fails because no images exist yet.
-  3. Add the **`update-goldens`** label to PR #2. The Update goldens workflow makes the images for the
-     PR's head commit and the bot commits them to `phase-1-foundations`. (GitHub offers "Run workflow"
-     only for workflows that exist on the default branch, and these two don't yet, so the label is the
-     way to start it.)
-  4. After the bot commits, pull in GitHub Desktop and review the images (fonts, RTL, 2× text).
-  5. Close and reopen PR #2 to run `mobile` against them: GitHub starts no workflow for the bot's push,
-     and the "reopened" event runs on the current head. Pushing the next commit works too.
-  6. Later: to make new images, remove the label and add it again. If the bot's push is rejected
-     because the branch moved after the images were made, add the label again.
-  7. Claude fixes what CI finds, then Phase 1 continues at **STOP: Android Studio** (stop point 2).
+  brought level with `main`. Part B (Flutter) continues on the same branch, in **PR #3** into `main`
+  (opened at push point 2; Dependabot took #2). Don't merge it: Phase 1 merges only when it's complete
+  and CI is green. Phase 0 is approved and on `main`.
+- **Push point 2 is in progress.** Steps 9–14 were pushed and PR #3 opened (2026-12-04). First CI
+  results: `mobile` / checks, `security` and the backend build green; `mobile` / Android failed on `resValue` under AGP 9
+  (and, on an earlier run, Maven Central's HTTP 429); oasdiff reported one deliberate breaking change;
+  `goldens` failed only because no images existed. The owner added the `update-goldens` label, the
+  bot committed the 128 images (`da4e9ae`), and the owner pulled them. GitHub held the runs the bot's
+  push started as "Action required" until the owner approved them.
+- **Next action: the owner pushes the CI fixes** (committed after `da4e9ae`, not pushed): the launcher
+  name as a manifest placeholder, AGP 9.3.3, the Gradle cache, and the oasdiff ignore entry. None of
+  them changes what a golden shows, so the images don't need regenerating. Then:
+  1. Wait for `backend`, `security` and `mobile` on PR #3. The Android build gets further than before,
+     so it may show the next first-build issue (see "Push point 2: what to watch" and the AGP 9 notes
+     under "Watch items for Part B").
+  2. Claude fixes what CI finds. To make new images after a change that affects them, remove the
+     `update-goldens` label and add it again; if the bot's push is rejected because the branch moved,
+     add it again. After the bot commits, approve its waiting runs in the Actions tab (closing and
+     reopening the PR, or pushing the next commit, also works).
+  3. With CI green, Phase 1 continues at **STOP: Android Studio** (stop point 2).
+  4. After PR #3 merges: delete the entry in `contracts/oasdiff-err-ignore.txt`.
 
 ### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
 
@@ -108,7 +111,8 @@ owner installs tools.
   PR #3's runs (GitHub's scoping); `main` saves its own on its first push run after the merge. Check
   on the next run: "Save the Gradle cache" ran, and the run after it logs a cache hit.
 - `goldens` fails until the `update-goldens` label has made the images and `mobile` has run on the
-  bot's commit (close and reopen the PR, or push the next commit).
+  bot's commit (approve its waiting runs in the Actions tab; closing and reopening the PR, or pushing
+  the next commit, also works).
 
 **Watch items for Part B:**
 - **NFKC Unicode versions differ.** `unorm_dart` 0.3.4 has Unicode 18 data; the API's ICU (Ubuntu
@@ -396,12 +400,19 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
 
 ## Unverified items
 
-- **Golden images** (step 13.3): none exist yet. After push point 2 the owner adds the `update-goldens`
-  label to PR #2, pulls the bot's commit in GitHub Desktop, reviews the images (fonts, RTL, 2× text),
-  and closes and reopens the PR so `mobile` compares against them. The local route,
-  `tool/update_goldens.ps1`, also waits for Docker Desktop.
+- **Golden images** (step 13.3): made by the Update goldens workflow on PR #3 and committed by the bot
+  (`da4e9ae`, 128 images); the owner pulled them. Still to see: `goldens` passing against them on the
+  next `mobile` run. The local route, `tool/update_goldens.ps1`, still waits for Docker Desktop.
+  Claude's look at a sample (2026-12-04; data error, forced update, Home and More in Urdu RTL 2× and
+  dark, the transaction row, AmountText, the keypad): Inter and Nastaliq render with no empty boxes,
+  RTL mirrors, nothing overflows. At 2× the long Urdu screens run past the fold and scroll as
+  designed. For the owner to decide, nothing changed yet: the four screen goldens show Flutter's
+  red-and-white DEBUG banner in a top corner (the component goldens turn it off with
+  `debugShowCheckedModeBanner: false`, the screens don't); AmountText's kind icon (the arrow beside
+  an amount) is about 7 px, too small to back up the color; and in the transaction row at 2× text
+  the amount shrinks back to about 1× size.
 - **The label trigger and the guarded push** (`HEAD:refs/heads/<branch>`, rejected if the branch moved)
-  run for the first time on PR #2.
+  worked on PR #3. The rejected-push case (the branch moved) hasn't happened yet.
 - **The Update goldens artifact check's symlink rule** wasn't exercised here (Git Bash can't make real
   symlinks); the other cases were tested locally against fake artifacts.
 
@@ -480,6 +491,12 @@ checked. Verified during the review (2026-12-02):
   - Step 10: Dart money, time, ID and text primitives; every Dart vector suite passes.
   - Step 14: CI. 14.1 the 16 KB alignment check and the coverage gate; 14.2 `mobile.yml`, Update goldens,
     and the security jobs for sources and Dart dependencies. Stopped at push point 2 for the owner.
+  - Push point 2 (2026-12-04): the owner pushed and opened PR #3; the bot committed the golden images.
+    Claude reviewed a sample of them, then fixed the first CI results in separate commits: the
+    launcher name as a manifest placeholder (AGP 9 turned resValues off), AGP 9.3.3 after reading the
+    AGP 9.0–9.3 notes, the Gradle cache, and an oasdiff ignore entry for the deliberate
+    `/v1/config` change. Docs now say PR #3, and that the bot's push starts workflows that wait for
+    approval. Stopped for the owner to push.
   - Owner review before push point 2 (2026-12-04): Update goldens split into a read-only `generate`
     and a no-project-code `commit` job with an untrusted-artifact check; then, because "Run workflow"
     exists only for workflows on the default branch, it starts from the `update-goldens` PR label and

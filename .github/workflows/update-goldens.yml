@@ -14,9 +14,10 @@
 # the head branch. If the branch moved in the meantime, the push is rejected instead of pairing the
 # images with newer code: add the label again.
 #
-# Afterwards: pull the bot's commit in GitHub Desktop and review the images. GitHub starts no
-# workflow for a push made with the workflow token, so close and reopen the pull request (the
-# "reopened" event runs on the current head), or push the next commit, to run "mobile" against them.
+# Afterwards: pull the bot's commit in GitHub Desktop and review the images. The bot's push does
+# start backend, security and mobile, but GitHub holds those runs as "Action required" until they're
+# approved: approve the waiting runs in the Actions tab so "mobile" compares against the new images.
+# Closing and reopening the pull request, or pushing the next commit, also works.
 name: Update goldens
 
 on:

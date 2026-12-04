@@ -2044,8 +2044,10 @@ Because the app works offline, a short server outage doesn't stop anyone using i
     - They're tagged `golden` and skipped on Windows.
     - Updating them takes one action: add the **`update-goldens`** label to the branch's pull request
       (the Update goldens workflow regenerates them on Linux and commits them to the branch; it can also
-      be run from the Actions tab once it's on `main`). Then close and reopen the pull request so
-      `mobile` compares against the new images. Or run `mobile/tool/update_goldens.ps1`, which does
+      be run from the Actions tab once it's on `main`). The bot's commit starts the workflows, but
+      GitHub holds them as "Action required": approve the waiting runs in the Actions tab so `mobile`
+      compares against the new images (closing and reopening the pull request, or pushing the next
+      commit, also works). Or run `mobile/tool/update_goldens.ps1`, which does
       the same in a local Docker container (`mobile/tool/goldens/Dockerfile`: Ubuntu pinned by digest, Flutter
       3.50.1 pinned by its SHA-256; there's no community image for 3.50.1).
     - `GOLDENS_DRY_RUN=1 flutter test test/goldens` runs every golden test on any system, checking that
