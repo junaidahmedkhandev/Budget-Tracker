@@ -100,19 +100,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('beside the amount, the title keeps at least half the space', (
-      tester,
-    ) async {
-      await pumpRow(tester, textScale: 1, amount: _rs(-1250));
-
-      const free = _phone - 2 * AppSpacing.gutter - 40 - 2 * AppSpacing.md;
-      final column = tester.getSize(
-        find.ancestor(of: title, matching: find.byType(Column)).first,
-      );
-      expect(column.width, greaterThanOrEqualTo(free / 2));
-    });
-
-    testWidgets('a lakh at 1x on a phone: its own line, full size', (
+    testWidgets('a lakh at 1x on a phone: beside the title, full size', (
       tester,
     ) async {
       await pumpRow(
@@ -123,6 +111,39 @@ void main() {
       );
 
       final amount = find.text('${_minus}Rs${_nbsp}1,25,000.00');
+      expect(besideTitle(tester, amount), isTrue);
+      expect(_paintedScale(tester, amount), closeTo(1, 0.001));
+    });
+
+    testWidgets('beside the amount, the title keeps at least 40% of space', (
+      tester,
+    ) async {
+      // The widest amount here that stays beside the title.
+      await pumpRow(
+        tester,
+        textScale: 1,
+        amount: _rs(-125000),
+        grouping: DigitGrouping.southAsian,
+      );
+
+      const free = _phone - 2 * AppSpacing.gutter - 40 - 2 * AppSpacing.md;
+      final column = tester.getSize(
+        find.ancestor(of: title, matching: find.byType(Column)).first,
+      );
+      expect(column.width, greaterThanOrEqualTo(free * 0.4));
+    });
+
+    testWidgets('ten lakh at 1x on a phone: its own line, full size', (
+      tester,
+    ) async {
+      await pumpRow(
+        tester,
+        textScale: 1,
+        amount: _rs(-1250000),
+        grouping: DigitGrouping.southAsian,
+      );
+
+      final amount = find.text('${_minus}Rs${_nbsp}12,50,000.00');
       expect(_paintedScale(tester, amount), closeTo(1, 0.001));
       expectOwnLineAtEnd(tester, rtl: false);
     });

@@ -87,7 +87,7 @@ class CategoryTile extends StatelessWidget {
 ///
 /// The amount is never shrunk below the user's text size if it can fit: it
 /// takes its natural width beside the text, and the text takes the rest. When
-/// that would leave the text less than half of the space after the leading
+/// that would leave the text less than 40% of the space after the leading
 /// icon and gaps, the amount gets its own line instead, aligned to the end,
 /// across the row's full width. It shrinks only as a last resort, when it's
 /// wider than the whole row. This holds at every text size. The row measures
@@ -122,8 +122,10 @@ class TransactionRow extends StatelessWidget {
   final VoidCallback? onTap;
 
   /// Beside the amount, the text keeps at least this share of the space
-  /// after the leading icon and the two gaps.
-  static const double _minTextShare = 0.5;
+  /// after the leading icon and the two gaps. 40% rather than half, so that
+  /// typical amounts stay on one line on a 360 dp phone at 1× (owner,
+  /// 2026-12-05).
+  static const double _minTextShare = 0.4;
 
   /// Whether the amount moves to its own line in a row [width] wide (the
   /// space inside the padding): when, at the user's text size, it would leave
