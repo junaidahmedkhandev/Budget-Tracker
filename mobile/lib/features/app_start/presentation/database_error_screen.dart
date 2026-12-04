@@ -1,5 +1,6 @@
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:kitaab/core/design_system/app_theme.dart';
+import 'package:kitaab/core/design_system/components/centered_scroll_view.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -128,10 +129,11 @@ class _DatabaseErrorScreenState extends State<DatabaseErrorScreen> {
     final textTheme = Theme.of(context).textTheme;
     return Scaffold(
       body: SafeArea(
-        child: Padding(
+        // Scrolls at 200% text instead of overflowing (PLAN §12.2).
+        child: CenteredScrollView(
           padding: const EdgeInsetsDirectional.all(24),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Icon(LucideIcons.lock_keyhole, size: 48),

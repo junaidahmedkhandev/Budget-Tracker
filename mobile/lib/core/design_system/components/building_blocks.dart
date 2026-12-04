@@ -216,10 +216,18 @@ class AppTextField extends StatelessWidget {
 
 /// A destination in [AppBottomNav].
 class AppNavDestination {
-  const new({required this.icon, required this.label, this.isAdd = false});
+  const new({
+    required this.icon,
+    required this.label,
+    this.id,
+    this.isAdd = false,
+  });
 
   final IconData icon;
   final String label;
+
+  /// A stable name for tests and tools: the destination gets `Key('nav.<id>')`.
+  final String? id;
 
   /// The centre Add button: emphasised, and opens a screen instead of a tab.
   final bool isAdd;
@@ -247,6 +255,7 @@ class AppBottomNav extends StatelessWidget {
       destinations: [
         for (final destination in destinations)
           NavigationDestination(
+            key: destination.id == null ? null : Key('nav.${destination.id}'),
             icon: destination.isAdd
                 ? DecoratedBox(
                     decoration: BoxDecoration(

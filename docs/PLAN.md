@@ -2044,7 +2044,10 @@ Because the app works offline, a short server outage doesn't stop anyone using i
     - They're tagged `golden` and skipped on Windows.
     - Updating them takes one action: run the **Update goldens** workflow on the branch, which
       regenerates them on Linux and commits them. Or run `mobile/tool/update_goldens.ps1`, which does
-      the same in a local Docker container.
+      the same in a local Docker container (`mobile/tool/goldens/Dockerfile`: Ubuntu pinned by digest, Flutter
+      3.50.1 pinned by its SHA-256; there's no community image for 3.50.1).
+    - `GOLDENS_DRY_RUN=1 flutter test test/goldens` runs every golden test on any system, checking that
+      each screen builds without an exception, and compares and writes no images (Phase 1).
   - Drift migration tests.
   - Integration tests for onboarding, offline add → sync, guest upgrade and conflict resolution. They
     run on an Android emulator in CI on tags and weekly, and on the reference phone at each phase review.

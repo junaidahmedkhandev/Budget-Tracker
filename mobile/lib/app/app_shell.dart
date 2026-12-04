@@ -37,21 +37,32 @@ class AppShell extends StatelessWidget {
           );
         },
         destinations: [
-          AppNavDestination(icon: LucideIcons.house, label: l10n.navHome),
           AppNavDestination(
+            id: 'home',
+            icon: LucideIcons.house,
+            label: l10n.navHome,
+          ),
+          AppNavDestination(
+            id: 'transactions',
             icon: LucideIcons.receipt,
             label: l10n.navTransactions,
           ),
           AppNavDestination(
+            id: 'add',
             icon: LucideIcons.plus,
             label: l10n.navAdd,
             isAdd: true,
           ),
           AppNavDestination(
+            id: 'reports',
             icon: LucideIcons.chart_pie,
             label: l10n.navReports,
           ),
-          AppNavDestination(icon: LucideIcons.ellipsis, label: l10n.navMore),
+          AppNavDestination(
+            id: 'more',
+            icon: LucideIcons.ellipsis,
+            label: l10n.navMore,
+          ),
         ],
       ),
     );

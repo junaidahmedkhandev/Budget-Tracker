@@ -1,6 +1,7 @@
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kitaab/core/config/app_info.dart';
+import 'package:kitaab/core/design_system/components/centered_scroll_view.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -27,10 +28,11 @@ class ForcedUpdateScreen extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     return Scaffold(
       body: SafeArea(
-        child: Padding(
+        // Scrolls at 200% text instead of overflowing (PLAN §12.2).
+        child: CenteredScrollView(
           padding: const EdgeInsetsDirectional.all(24),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Icon(LucideIcons.smartphone, size: 48),
