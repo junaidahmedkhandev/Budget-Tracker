@@ -6,9 +6,14 @@
   Steps 1–8 were merged into `main` through PR #1 with CI green (2026-12-02), and the branch was then
   brought level with `main`. Part B (Flutter) continues on the same branch; **open a new PR at push
   point 2** (owner, 2026-12-02). Phase 0 is approved and on `main`.
-- **Next action**: continue with the first step below that isn't marked done. Commit after each step.
-  Right now: step 14.2 (14.1 is done). Flutter 3.50.1 is installed at `E:\FLutterSDK\flutter` (see the Flutter stop
-  row). The owner restarts VS Code and then says "continue".
+- **Next action: push point 2** (steps 9–14 are done and committed; nothing is pushed yet).
+  1. The owner pushes `phase-1-foundations` with GitHub Desktop and opens PR #2 into `main` (don't
+     merge it; Phase 1 merges only when it's complete and CI is green).
+  2. CI runs `backend`, `security` (now with source hygiene, OSV-Scanner and the Dart licenses) and the
+     new `mobile` workflow. Expected first-run issues are listed under "Push point 2: what to watch".
+  3. The owner runs **Update goldens** once on `phase-1-foundations` (Actions tab), reviews the
+     committed images, and reruns `mobile` so the `goldens` job compares against them.
+  4. Claude fixes what CI finds, then Phase 1 continues at **STOP: Android Studio** (stop point 2).
 
 ### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
 
@@ -33,7 +38,7 @@ owner installs tools.
 | 12 | Encrypted database and the host part of the D1 spike | Flutter | done: ADR-0002 has the results (SQLite 3.54.1, SQLite3MultipleCiphers 2.7.1, FTS5 with `contentless_delete=1`, raw key, encryption proven, no temp files in a large sort, MIT). The key is created before the database; the database is in `files/db/`, excluded with the key files from backup and device transfer; an unreadable database is renamed aside, never deleted, and recorded for the Phase 2 recovery choice. 367 tests, analyze clean. The phone part of the spike is at stop point 2 |
 | 13 | Design system A, Sukoon, in parts: **13.1** fonts, tokens, type scale, theme, contrast re-check · 13.2 components and the dev-only gallery · 13.3 goldens (light/dark × LTR/RTL × text scale 1.0/2.0, Linux only) | Flutter | **13.1 done**: Inter, Noto Nastaliq Urdu and Noto Naskh Arabic (variable fonts from google/fonts at a pinned commit, SHA-256 in `mobile/assets/fonts/README.md`, OFL texts on the licenses page; about 1.9 MB together); A's light and dark tokens, spacing, radius and motion; the PLAN §12.2 type scale with Nastaliq for Urdu and Inter with tabular figures for amounts; the theme follows the language and the system's dark mode, also on the data error screen; the contrast test re-checks every pair (4.5:1 text, 3:1 outline) and matches PLAN §12.1's ratios to within 0.06. 394 tests. **13.2 done**: AmountText (sign, symbol, tabular figures, kind color *and* icon, privacy mask, shrink-to-fit, always LTR), AmountKeypad (48 dp keys, haptics, LTR calculator layout in Urdu, spoken labels), CategoryTile, TransactionRow (pending and receipt badges), BudgetBar (striped fill *and* "Over budget" text, pace marker), StatTile, EmptyState, ErrorState, Skeleton (static, no shimmer), SyncStatusIndicator (icon *and* text, plural count), SettingsTile, SettingsSwitchTile, SectionHeader, AppTextField, AppBottomNav (centre Add); Lucide icons everywhere; the shell and More tab use them. The dev-only gallery (route and More entry exist only in the dev flavor) shows every component with dark, RTL (Urdu samples) and 2× text toggles, and joins the memory scenario. Its test renders every section in all 8 combinations; it found three real problems, now fixed: the gallery hid list-tile ink, the pending badge overflowed at 2× text, and fixed-aspect grid cells can't hold 200% text or Nastaliq (the Phase 4 category grid must let tiles grow; noted on CategoryTile). Mutation check: removing the badge fix fails the test. 422 tests. **13.3 done**: 120 golden tests tagged `golden`: every gallery section (12, including the new CenteredScrollView) and four screens (Home, More, forced update, data error), each in light/dark × LTR/RTL × text 1.0/2.0, with the real fonts loaded (`test/goldens/flutter_test_config.dart`). They skip on Windows; **no images were made here** (owner, 2026-12-04). `GOLDENS_DRY_RUN=1` runs them all on any system without images: it found the forced-update and data error screens overflowing at 2× text (220 px on a 360 × 760 phone), now fixed with `CenteredScrollView`. `tool/update_goldens.ps1` with `tool/goldens/Dockerfile` (Ubuntu by digest, Flutter 3.50.1 by SHA-256; no community image exists for 3.50.1) regenerates them in local Docker, unverified until Docker is installed. **Step 13 done**: 422 tests pass, 120 goldens skipped here |
 | 14 | CI, in parts: **14.1** check tools · 14.2 workflows. **14.1 done**: `tool/check_16kb_alignment.pl` (reads the ELF program headers of every arm64-v8a and x86_64 library in an APK or AAB, needs only perl and unzip), `tool/coverage_gate.sh` (domain line coverage, 99.7% today against 90%), both with tests (`tool/test/ci_tools_test.sh`, 11 pass); the memory parser test now runs under pwsh on Linux too. The Dart license check with PLAN §4.1's allowlist passes locally: 134 packages (BSD-3-Clause 106, MIT 23, Apache-2.0 4, BSD-2-Clause 1). | — | |
-| 14.2 | CI: `mobile.yml` (analyze, format, tests with the coverage gate, the D17 generated-code check, the APK and AAB checks for ABIs, required features, minSdk and INTERNET, 16 KB alignment of 64-bit libraries, licenses, OSV-Scanner, goldens on Linux), the invisible-character check, and the Update goldens workflow. **Push point 2**: the owner pushes | Flutter | **The golden images come from the Update goldens workflow after push point 2**: until the owner runs it once on the branch, the golden step in `mobile.yml` has no images to compare against |
+| 14.2 | CI: `mobile.yml` (analyze, format, tests with the coverage gate, the D17 generated-code check, the APK and AAB checks for ABIs, required features, minSdk and INTERNET, 16 KB alignment of 64-bit libraries, licenses, OSV-Scanner, goldens on Linux), the invisible-character check, and the Update goldens workflow. **Push point 2**: the owner pushes | Flutter | **done**: `mobile.yml` with three jobs: `checks` (format, analyze with riverpod_lint, the D17 generated-code check, tests with coverage, the 90% domain gate, the tool tests), `android` (dev release APK and AAB; the ABI check on both; minSdk 24, INTERNET and no required hardware from `aapt2`; 16 KB alignment of the 64-bit libraries with `check_16kb_alignment.pl` and `zipalign -P 16`; sizes in the run summary), `goldens` (Linux). `update-goldens.yml` regenerates the images on a branch and commits them. `security.yml` gains `source-hygiene` (the invisible-character check and its tests) and `dart-dependencies` (OSV-Scanner 2.7.1 by SHA-256, clean locally on 142 packages; very_good_cli 1.7.0 license check, clean locally on 134). Flutter installs from Google's archive pinned by SHA-256 through `.github/actions/setup-flutter`. Running the generators again before committing found two stale Riverpod hashes, now regenerated: the D17 check works. **The golden images come from the Update goldens workflow after push point 2**: until then the `goldens` job has nothing to compare against and fails |
 | — | **STOP: Android Studio** and the phone, plus two emulators for the memory test: API 24 x86_64 with 1 GB RAM and API 36 x86_64 with 2 GB RAM (ADR-0026) | — | |
 | 15–18 | Run on the phone and both emulators, encrypted-DB spike (open time, APK size), Urdu font benchmark, the first memory measurement against PLAN §3.4, wrap-up. **Push point 3**, report | Android Studio, phone | |
 
@@ -80,6 +85,15 @@ owner installs tools.
 - **32-bit ARM:** the owner will try to borrow an old 32-bit phone at stop point 2. If one is available,
   step 15 installs the dev release APK on it, runs the memory scenario, and records the result; until
   then armeabi-v7a stays unverified (ADR-0026).
+
+**Push point 2: what to watch on the first `mobile` run** (none of it could run on this PC):
+- The Android Gradle build (first ever): `resValue` in `productFlavors` under AGP 9.3.1 (works only
+  with `android.newDsl=false`), the NDK 28.2 download, JDK 17, and the flavored output paths
+  (`app-dev-release.apk`, `bundle/devRelease/app-dev-release.aab`).
+- `aapt2 dump badging`'s real output against `check_manifest_reach.sh` (the allowlist holds only
+  `android.hardware.faketouch`; a plugin may add a permission that implies a feature).
+- `zipalign -c -P 16` needs build-tools 35 or later on the runner.
+- `goldens` fails until Update goldens has run once.
 
 **Watch items for Part B:**
 - **NFKC Unicode versions differ.** `unorm_dart` 0.3.4 has Unicode 18 data; the API's ICU (Ubuntu
@@ -400,6 +414,11 @@ checked. Verified during the review (2026-12-02):
     ABIs. Wrote ADR-0026; updated SPEC, PLAN, ADR-0014 and ADR-0017.
   - Step 9: created the Flutter project in `mobile/` with the device-reach settings and check scripts.
   - Step 10: Dart money, time, ID and text primitives; every Dart vector suite passes.
+  - Step 14: CI. 14.1 the 16 KB alignment check and the coverage gate; 14.2 `mobile.yml`, Update goldens,
+    and the security jobs for sources and Dart dependencies. Stopped at push point 2 for the owner.
+  - Owner resumed after a usage limit (2026-12-04): restored the saved 13.2 WIP (`c0fd470`) without its
+    accidental `sync-protocol.md` heading, finished 13.2 and 13.3, confirmed origin has no wip branch,
+    and deleted the local `wip/stage-12-13-incomplete`.
   - Step 13.3: goldens for every component and the Phase 1 screens, Linux only, no images yet;
     full-screen messages scroll at 200% text.
   - Step 13.2: components, the dev-only gallery and their tests (resumed from the owner's saved WIP
