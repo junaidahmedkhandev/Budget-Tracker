@@ -1,0 +1,162 @@
+import 'package:flutter_lucide/flutter_lucide.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kitaab/core/design_system/components/amount_text.dart';
+import 'package:kitaab/core/design_system/components/list_items.dart';
+import 'package:kitaab/core/design_system/tokens.dart';
+import 'package:kitaab/core/money/currency.dart';
+import 'package:kitaab/core/money/money.dart';
+import 'package:kitaab/core/money/money_format.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../helpers/component_app.dart';
+import '../../helpers/real_fonts.dart';
+
+const _pkr = Currency(
+  code: 'PKR',
+  exponent: 2,
+  symbol: 'Rs',
+  name: 'Pakistani Rupee',
+);
+
+Money _rs(int rupees) => Money.of(rupees * 100, _pkr);
+
+const _nbsp = ' ';
+const _minus = '−';
+
+/// A phone's width in dp: the narrow end of the phones the app targets.
+const double _phone = 360;
+
+/// How much shrink-to-fit scaled [text] down: painted width over laid-out
+/// width (1 = full size).
+double _paintedScale(WidgetTester tester, Finder text) {
+  final painted = tester.getBottomRight(text).dx - tester.getTopLeft(text).dx;
+  return painted.abs() / tester.getSize(text).width;
+}
+
+/// Amount layout with the app's real fonts (Inter, Nastaliq, Lucide): widths
+/// decide whether an amount fits, and the test font's full-em glyphs would
+/// make every amount far too wide.
+void main() {
+  setUpAll(loadRealFonts);
+
+  group('TransactionRow amount', () {
+    final title = find.text('Groceries');
+
+    Future<void> pumpRow(
+      WidgetTester tester, {
+      required double textScale,
+      required Money amount,
+      DigitGrouping grouping = DigitGrouping.international,
+      bool urdu = false,
+    }) => pumpComponent(
+      tester,
+      SizedBox(
+        width: _phone,
+        // In a list, as on the screens: a row's height follows its content.
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            TransactionRow(
+              icon: LucideIcons.shopping_basket,
+              title: 'Groceries',
+              subtitle: 'Cash',
+              amount: amount,
+              kind: AmountKind.expense,
+              amountOptions: MoneyFormatOptions(grouping: grouping),
+            ),
+          ],
+        ),
+      ),
+      textScale: textScale,
+      urdu: urdu,
+    );
+
+    bool besideTitle(WidgetTester tester, Finder amount) =>
+        tester.getTopLeft(amount).dy < tester.getBottomLeft(title).dy;
+
+    void expectOwnLineAtEnd(WidgetTester tester, {required bool rtl}) {
+      final row = tester.getRect(find.byType(TransactionRow));
+      final amount = tester.getRect(find.byType(AmountText));
+      expect(amount.top, greaterThanOrEqualTo(tester.getRect(title).bottom));
+      expect(
+        amount.top,
+        greaterThanOrEqualTo(tester.getRect(find.text('Cash')).bottom),
+      );
+      if (rtl) {
+        expect(amount.left, closeTo(row.left + AppSpacing.gutter, 0.5));
+      } else {
+        expect(amount.right, closeTo(row.right - AppSpacing.gutter, 0.5));
+      }
+    }
+
+    testWidgets('a typical amount at 1x on a phone: beside the title, '
+        'full size', (tester) async {
+      await pumpRow(tester, textScale: 1, amount: _rs(-1250));
+
+      final amount = find.text('${_minus}Rs${_nbsp}1,250.00');
+      expect(besideTitle(tester, amount), isTrue);
+      expect(_paintedScale(tester, amount), closeTo(1, 0.001));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('beside the amount, the title keeps at least half the space', (
+      tester,
+    ) async {
+      await pumpRow(tester, textScale: 1, amount: _rs(-1250));
+
+      const free = _phone - 2 * AppSpacing.gutter - 40 - 2 * AppSpacing.md;
+      final column = tester.getSize(
+        find.ancestor(of: title, matching: find.byType(Column)).first,
+      );
+      expect(column.width, greaterThanOrEqualTo(free / 2));
+    });
+
+    testWidgets('a lakh at 1x on a phone: its own line, full size', (
+      tester,
+    ) async {
+      await pumpRow(
+        tester,
+        textScale: 1,
+        amount: _rs(-125000),
+        grouping: DigitGrouping.southAsian,
+      );
+
+      final amount = find.text('${_minus}Rs${_nbsp}1,25,000.00');
+      expect(_paintedScale(tester, amount), closeTo(1, 0.001));
+      expectOwnLineAtEnd(tester, rtl: false);
+    });
+
+    testWidgets('at 2x: its own line, full size, at the end', (tester) async {
+      await pumpRow(tester, textScale: 2, amount: _rs(-1250));
+
+      final amount = find.text('${_minus}Rs${_nbsp}1,250.00');
+      expect(_paintedScale(tester, amount), closeTo(1, 0.001));
+      expectOwnLineAtEnd(tester, rtl: false);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('at 2x in Urdu: its own line, at the end (the left)', (
+      tester,
+    ) async {
+      await pumpRow(tester, textScale: 2, amount: _rs(-1250), urdu: true);
+
+      final amount = find.text('${_minus}Rs${_nbsp}1,250.00');
+      expect(_paintedScale(tester, amount), closeTo(1, 0.001));
+      expectOwnLineAtEnd(tester, rtl: true);
+    });
+
+    testWidgets('wider than the whole row: shrinks to fit, as a last resort', (
+      tester,
+    ) async {
+      await pumpRow(tester, textScale: 2, amount: _rs(-9000000000));
+
+      final amount = find.text('${_minus}Rs${_nbsp}9,000,000,000.00');
+      expect(_paintedScale(tester, amount), lessThan(1));
+      final row = tester.getRect(find.byType(TransactionRow));
+      final shown = tester.getRect(find.byType(AmountText));
+      expect(shown.left, greaterThanOrEqualTo(row.left + AppSpacing.gutter));
+      expect(shown.right, lessThanOrEqualTo(row.right - AppSpacing.gutter));
+      expect(tester.takeException(), isNull);
+    });
+  });
+}

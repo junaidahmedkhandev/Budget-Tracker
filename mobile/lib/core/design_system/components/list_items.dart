@@ -85,13 +85,14 @@ class CategoryTile extends StatelessWidget {
 /// A transaction in a list (PLAN §12.4): icon, title (payee or category),
 /// subtitle (account · note), amount, and pending and receipt badges.
 ///
-/// At the default text size and below, the amount sits beside the text and
-/// shrinks to fit its third of the row. At larger text sizes it is never
-/// shrunk below the user's size: when it doesn't fit beside the text, it gets
-/// its own line, aligned to the end, across the row's full width. (It shrinks
-/// only if even that line is too narrow.) The row measures its width with a
-/// [LayoutBuilder], so don't place it where intrinsic sizes are asked for
-/// (IntrinsicHeight, IntrinsicWidth).
+/// The amount is never shrunk below the user's text size if it can fit: it
+/// takes its natural width beside the text, and the text takes the rest. When
+/// that would leave the text less than half of the space after the leading
+/// icon and gaps, the amount gets its own line instead, aligned to the end,
+/// across the row's full width. It shrinks only as a last resort, when it's
+/// wider than the whole row. This holds at every text size. The row measures
+/// its width with a [LayoutBuilder], so don't place it where intrinsic sizes
+/// are asked for (IntrinsicHeight, IntrinsicWidth).
 class TransactionRow extends StatelessWidget {
   const new({
     required this.icon,
@@ -120,22 +121,20 @@ class TransactionRow extends StatelessWidget {
   final bool hidden;
   final VoidCallback? onTap;
 
-  /// Whether the amount moves to its own line: only above the default text
-  /// size, and only when at that size it's wider than its third of a row
-  /// [width] wide (the space inside the padding).
+  /// Beside the amount, the text keeps at least this share of the space
+  /// after the leading icon and the two gaps.
+  static const double _minTextShare = 0.5;
+
+  /// Whether the amount moves to its own line in a row [width] wide (the
+  /// space inside the padding): when, at the user's text size, it would leave
+  /// the text less than [_minTextShare] of the free space.
   static bool _amountGetsOwnLine(
     BuildContext context,
     AmountText amount,
     double width,
   ) {
-    final fontSize = AppTextStyles.of(context).amount.fontSize!;
-    if (MediaQuery.textScalerOf(context).scale(fontSize) <= fontSize) {
-      return false;
-    }
-    // The side-by-side row: the leading icon and two gaps are fixed; the
-    // text takes flex 2 and the amount at most flex 1 of what's left.
     final free = width - 2 * _leadingRadius - 2 * AppSpacing.md;
-    return amount.naturalWidth(context) > free / 3;
+    return amount.naturalWidth(context) > free * (1 - _minTextShare);
   }
 
   @override
@@ -229,11 +228,11 @@ class TransactionRow extends StatelessWidget {
                 children: [
                   leading,
                   const SizedBox(width: AppSpacing.md),
-                  // The text gets two thirds; the amount shrinks to fit the
-                  // rest.
-                  Expanded(flex: 2, child: details),
+                  // The amount takes its natural width (it fits, so it isn't
+                  // shrunk); the text takes the rest.
+                  Expanded(child: details),
                   const SizedBox(width: AppSpacing.md),
-                  Flexible(child: amountText),
+                  amountText,
                 ],
               );
             },
