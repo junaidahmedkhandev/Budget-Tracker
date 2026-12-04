@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/design_system/typography.dart';
@@ -45,6 +47,19 @@ class AmountText extends StatelessWidget {
     super.key,
   });
 
+  /// The kind icon never gets smaller than this, even at small text sizes:
+  /// below it the arrow is too small to back up the color for color-blind
+  /// users (PLAN §12). Lucide's arrows fill about 40% of their box, so this
+  /// draws an arrow of about 8 px.
+  static const double minIconSize = 20;
+
+  /// The kind icon fills the amount's line: the style's line height at the
+  /// user's text size, so it grows with the text (never below [minIconSize]).
+  static double iconSizeFor(TextStyle style, TextScaler textScaler) => math.max(
+    minIconSize,
+    textScaler.scale(style.fontSize!) * (style.height ?? 1),
+  );
+
   final Money money;
   final AmountKind kind;
   final AmountSize size;
@@ -55,8 +70,9 @@ class AmountText extends StatelessWidget {
   /// Privacy mode: shows `Rs ••••`.
   final bool hidden;
 
-  @override
-  Widget build(BuildContext context) {
+  ({String text, TextStyle style, IconData? icon, double iconSize}) _resolve(
+    BuildContext context,
+  ) {
     final colors = AppColors.of(context);
     final styles = AppTextStyles.of(context);
     final color = switch (kind) {
@@ -90,9 +106,21 @@ class AmountText extends StatelessWidget {
                   : options.sign,
             ),
           );
+    return (
+      text: text,
+      style: style,
+      icon: icon,
+      iconSize: iconSizeFor(style, MediaQuery.textScalerOf(context)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = _resolve(context);
+    final icon = resolved.icon;
 
     return Semantics(
-      label: hidden ? context.l10n.amountHidden : text,
+      label: hidden ? context.l10n.amountHidden : resolved.text,
       excludeSemantics: true,
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -102,12 +130,12 @@ class AmountText extends StatelessWidget {
           textDirection: TextDirection.ltr,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: style.fontSize! * 0.8, color: color),
+              Icon(icon, size: resolved.iconSize, color: resolved.style.color),
               const SizedBox(width: AppSpacing.xs),
             ],
             Text(
-              text,
-              style: style,
+              resolved.text,
+              style: resolved.style,
               maxLines: 1,
               softWrap: false,
               textDirection: TextDirection.ltr,

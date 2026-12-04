@@ -23,16 +23,23 @@ const _pkr = Currency(
 
 Money _rs(int rupees) => Money.of(rupees * 100, _pkr);
 
-/// Pumps [child] in the Sukoon theme, in English or Urdu.
+/// Pumps [child] in the Sukoon theme, in English or Urdu, at [textScale] times
+/// the default text size.
 Future<void> pumpComponent(
   WidgetTester tester,
   Widget child, {
   bool urdu = false,
   Brightness brightness = Brightness.light,
+  double textScale = 1,
 }) async {
   final locale = urdu ? AppLocales.urdu : AppLocales.english;
   await tester.pumpWidget(
     MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
       locale: locale,
       supportedLocales: AppLocales.supported,
       localizationsDelegates: const [
@@ -132,6 +139,61 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byType(FittedBox), findsOneWidget);
+    });
+
+    group('kind icon size (backs up the color for color-blind users)', () {
+      Future<({double icon, double lineHeight})> measure(
+        WidgetTester tester, {
+        required double textScale,
+        AmountSize size = AmountSize.regular,
+      }) async {
+        await pumpComponent(
+          tester,
+          AmountText(_rs(1250), kind: AmountKind.income, size: size),
+          textScale: textScale,
+        );
+        return (
+          icon: tester.getSize(find.byIcon(LucideIcons.arrow_down_left)).height,
+          lineHeight: tester.getSize(find.text('+Rs${_nbsp}1,250.00')).height,
+        );
+      }
+
+      testWidgets('fills the amount line at the default text size', (
+        tester,
+      ) async {
+        final m = await measure(tester, textScale: 1);
+
+        // The regular amount style: 16 px text on a 24 px line.
+        expect(m.lineHeight, 24);
+        expect(m.icon, m.lineHeight);
+      });
+
+      testWidgets('grows with the text size', (tester) async {
+        final normal = await measure(tester, textScale: 1);
+        final large = await measure(tester, textScale: 2);
+
+        expect(large.lineHeight, 48);
+        expect(large.icon, large.lineHeight);
+        expect(large.icon, 2 * normal.icon);
+      });
+
+      testWidgets('follows the amount style', (tester) async {
+        final display = await measure(
+          tester,
+          textScale: 1,
+          size: AmountSize.display,
+        );
+
+        expect(display.icon, display.lineHeight);
+        expect(display.icon, greaterThan(24));
+      });
+
+      testWidgets('never gets smaller than the minimum', (tester) async {
+        final small = await measure(tester, textScale: 0.5);
+
+        expect(small.lineHeight, 12);
+        expect(small.icon, AmountText.minIconSize);
+      });
     });
   });
 
