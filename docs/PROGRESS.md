@@ -136,7 +136,7 @@ owner installs tools.
   wasn't installed, so the owner pushes and pastes the CI errors. Claude's session has no GitHub
   credentials.
 - The repo stays at `E:\C Work\GitHub\Budget-Tracker` on Windows build 21996 (PLAN R16).
-- The reference phone's model is still to be sent.
+- The reference phone is the owner's Redmi Note 11 (6 GB, Android 13); see "Reference device".
 - The app ID uses a placeholder until the domain is chosen, before Phase 2. So does the launcher name:
   "Budget Tracker" (+ " Dev"/" Staging"), set once in `mobile/android/app/build.gradle.kts` and in
   the iOS `Info.plist`, because "Kitaab" is never user-facing (ADR-0019).
@@ -431,7 +431,25 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 
 ## Reference device
 
-- Model: **TBD** (read over adb at stop point 2). Low-end Android, 2–4 GB RAM. It's the §15 reference.
+The §15 reference, the owner's own phone, connected over USB debugging. Read over adb on 2026-12-05:
+
+| Item | Value |
+|---|---|
+| Model | **Redmi Note 11** (Xiaomi `2201117TG`, device `spes`, product `spes_global`) |
+| Android | **13 (API 33)**, HyperOS 1.0 (`OS1.0.8.0.TGCMIXM`, MIUI `V816`), security patch 2024-10-01 |
+| SoC | Qualcomm Snapdragon 680 (`SM6225`, platform `bengal`) |
+| RAM | **6 GB** (`MemTotal` 5,789,436 kB; 2.1 GB available when read). Not a low-RAM build (`ro.config.low_ram` unset). Dalvik heap growth limit 256 MB |
+| ABIs | `arm64-v8a`, `armeabi-v7a`, `armeabi` (`zygote64_32`: runs 32-bit apps) |
+| Screen | 1080 × 2400 px at 440 dpi, about 393 × 873 dp |
+| Page size | 4 KB |
+| Storage | `/data` 102 GB, 6.1 GB free (94% used) |
+
+- **The RAM is above the spec's range.** SPEC §15 and ADR-0016 describe the reference phone as low-end
+  with 2–4 GB; this one has 6 GB. Its PSS and RSS readings are still valid against the absolute
+  PLAN §3.4 budget, but it doesn't show low-memory kills or the speed of a 2 GB phone. Raised with
+  the owner at push point 3; the spec wasn't changed.
+- **32-bit ARM can be checked on it**: `adb install --abi armeabi-v7a` installs the 32-bit libraries
+  from the universal APK, so armeabi-v7a runs on real hardware without a borrowed phone (ADR-0026).
 - **No emulators for now** (owner, 2026-12-05; ADR-0026 amendment). The API 24 / 1 GB and API 36 /
   2 GB measurements are done before release, on a borrowed old phone or on emulators then.
 
