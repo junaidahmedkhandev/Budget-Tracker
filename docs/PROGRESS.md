@@ -130,6 +130,32 @@ owner installs tools.
   resource, so it can't be localized. That's fine for the placeholder "Budget Tracker" (ADR-0019); an
   Urdu launcher name later moves to string resources in each flavor's source set. CI now checks the dev
   APK's `application-label` is "Budget Tracker Dev".
+- **AGP 9 read-through** (2026-12-04, against the AGP 9.0–9.3 release notes, because CI shows one
+  Android error per run and this PC can't build Android). Checked `settings.gradle.kts`, both
+  `build.gradle.kts` files, `gradle.properties`, the wrapper and the manifests:
+  - **Changed: AGP 9.3.1 → 9.3.3** (same minor line, still Gradle 9.5.0). The 9.3.2 notes fix "AGP 9.3
+    lint crashes on JDK 17 --- NoSuchMethodError: java.util.List.removeLast()", and release builds run
+    lint-vital on the JDK 17 that CI uses. 9.3.3 fixes "AGP intermittently produces dex files that
+    fail verification and crash app on launch" and an R8 file name that's invalid on Windows. The
+    Flutter 3.50.1 template still writes 9.3.1, so `flutter create` output will differ from ours here.
+  - **Fine as is**: Gradle 9.5.0 (9.3's minimum), JDK 17, NDK pinned to Flutter's 28.2.13676358 (also AGP 9's default), KGP 2.4.20 (9.x needs
+    2.2.10+). `targetSdk` is set, so the new targetSdk-from-compileSdk default doesn't apply.
+    `android.useAndroidX=true` is now the default anyway. `MainActivity` uses no `R` constants, so the
+    non-final app R class changes nothing. The Flutter plugin uses `proguard-android-optimize.txt` (not
+    the now-disallowed `proguard-android.txt`) and adds `proguard-rules.pro` only if it exists, so
+    `android.proguard.failOnMissingFiles` doesn't fail.
+  - **Kept, with a deadline**: `android.newDsl=false` and `android.builtInKotlin=false` come from the
+    Flutter template (its Gradle plugin still uses the old variant API and applies `kotlin-android`
+    itself). The 9.0 notes say the `newDsl` opt-out goes away in AGP 10.0; moving to AGP 10 waits for
+    a Flutter release that supports it.
+  - **Can't verify until the build runs**: AGP 9's R8 changes on our plugins' code and consumer rules
+    (strict full-mode keep rules, global options in consumer rules now disallowed, 9.1 repackaging
+    into the default package, 9.2 `-keepattributes` wildcards), which could break the release build or
+    only show at runtime (reflection or JNI in sentry_flutter, flutter_secure_storage, sqlite3,
+    device_info_plus); lint-vital findings on the manifest; build tools 36.0.0 (AGP 9's minimum) on
+    the runner, or AGP downloading them; whether 9.3.3 works with Flutter 3.50.1's
+    Gradle plugin (it's a patch release, so expected). Runtime effects are checked on the phone at stop
+    point 2.
 - **The `flutter: 3.50.1` pin in `mobile/pubspec.yaml` must change with any Flutter upgrade.** Pub
   refuses to resolve on any other Flutter version, so the SDK, `pubspec.yaml`, CI's Flutter version
   and PLAN §4.3 move together in one commit.
@@ -293,6 +319,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | mocktail (dev) | 1.0.5 | MIT | Test doubles | 1 |
 | riverpod_lint (analyzer plugin) | 3.2.0 | MIT | Riverpod lints through `plugins:` in `analysis_options.yaml` | 1 |
 | integration_test (SDK, dev) | SDK | BSD-3-Clause | The memory scenario (11.5) | 1 |
+| Android Gradle Plugin / Kotlin Gradle Plugin / Gradle | 9.3.3 / 2.4.20 / 9.5.0 | Apache-2.0 | The Android build (Flutter 3.50.1 template versions, with AGP raised from 9.3.1 for the 9.3.2 and 9.3.3 fixes) | 1 |
 | Images: `postgres:18.7`, `chrislusf/seaweedfs:4.56`, `axllent/mailpit:v1.34.1`, `dotnet/sdk:10.0.404-noble`, `dotnet/aspnet:10.0.15-noble-chiseled-extra` | by digest | PostgreSQL, Apache-2.0, MIT, MIT, MIT | Local services, tests and the API image (Testcontainers also pulls its `testcontainers/ryuk` cleanup image, MIT) | 1 |
 | CI: actions/checkout 7.0.1, actions/setup-dotnet 6.1.0 | by SHA | MIT | Workflows | 1 |
 | CI tools: gitleaks 8.30.1, Trivy 0.77.0, oasdiff 1.41.0 | by SHA-256 | MIT, Apache-2.0, Apache-2.0 | Secret scan, image scan, OpenAPI breaking changes. Not updated by Dependabot | 1 |
