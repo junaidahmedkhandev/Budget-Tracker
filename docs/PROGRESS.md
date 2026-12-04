@@ -162,6 +162,16 @@ owner installs tools.
     the runner, or AGP downloading them; whether 9.3.3 works with Flutter 3.50.1's
     Gradle plugin (it's a patch release, so expected). Runtime effects are checked on the phone at stop
     point 2.
+- **One accepted OpenAPI breaking change, to remove after PR #3 merges.** oasdiff on PR #3 reported
+  `[response-property-pattern-removed]` for `GET /v1/config`: the 400 response's `status` lost its
+  pattern `^-?(?:0|[1-9]\d*)$`, a deliberate result of strict JSON numbers (step 11.1). No client
+  uses the API yet. `contracts/oasdiff-err-ignore.txt` accepts exactly that change through oasdiff's
+  `--err-ignore`, and the check stays on. Tested locally with oasdiff 1.41.0 (Windows build, checked
+  against the release checksums): with the file, main's document against ours passes; without the
+  entry (comments only) it fails; a different status, a different method, or the check ID alone
+  doesn't match; and removing the path from a copy still fails as `api-path-removed-without-deprecation`.
+  **Once PR #3 is merged into `main`, delete the entry** (keep the file and its comments for the next
+  accepted change).
 - **The `flutter: 3.50.1` pin in `mobile/pubspec.yaml` must change with any Flutter upgrade.** Pub
   refuses to resolve on any other Flutter version, so the SDK, `pubspec.yaml`, CI's Flutter version
   and PLAN §4.3 move together in one commit.

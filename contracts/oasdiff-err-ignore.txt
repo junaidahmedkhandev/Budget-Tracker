@@ -1,0 +1,9 @@
+# Breaking changes accepted on purpose, passed to `oasdiff breaking --err-ignore` by the backend
+# workflow (oasdiff 1.41.0). oasdiff reads every line: a line is an entry when it has a method, a path
+# (the first field starting with a slash) and the change's text as oasdiff prints it, matched without
+# case. Lines without a path match nothing. Keep paths out of comment lines.
+#
+# Strict JSON numbers (Phase 1 step 11.1): the 400 ProblemDetails `status` became a plain integer, so
+# its string pattern went away. No client uses the API yet. Remove this entry once PR #3 is merged
+# into main, because main's document will no longer have the pattern.
+GET /v1/config the `status` response's property pattern `^-?(?:0|[1-9]\d*)$` was removed for the status `400`
