@@ -20,7 +20,7 @@ const _pkr = Currency(
 
 Money _rs(int rupees) => Money.of(rupees * 100, _pkr);
 
-const _nbsp = ' ';
+const _nbsp = '\u00a0';
 const _minus = '−';
 
 /// A phone's width in dp: the narrow end of the phones the app targets.
@@ -156,6 +156,45 @@ void main() {
       final shown = tester.getRect(find.byType(AmountText));
       expect(shown.left, greaterThanOrEqualTo(row.left + AppSpacing.gutter));
       expect(shown.right, lessThanOrEqualTo(row.right - AppSpacing.gutter));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('StatTile amount', () {
+    const income = '+Rs${_nbsp}185,000.00';
+
+    Future<void> pumpTile(WidgetTester tester, {required double width}) =>
+        pumpComponent(
+          tester,
+          SizedBox(
+            width: width,
+            child: StatTile(
+              label: 'Income',
+              amount: _rs(185000),
+              kind: AmountKind.income,
+            ),
+          ),
+          textScale: 2,
+        );
+
+    testWidgets('at 2x, full size when it fits the tile', (tester) async {
+      // A tile across a phone, inside the screen's gutters.
+      await pumpTile(tester, width: _phone - 2 * AppSpacing.gutter);
+
+      expect(_paintedScale(tester, find.text(income)), closeTo(1, 0.001));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('at 2x, shrinks only when wider than the tile', (tester) async {
+      // Half a phone: the case the Phase 2 home screen must avoid by
+      // stacking its tiles at large text sizes.
+      await pumpTile(tester, width: 160);
+
+      expect(_paintedScale(tester, find.text(income)), lessThan(1));
+      final tile = tester.getRect(find.byType(StatTile));
+      final shown = tester.getRect(find.byType(AmountText));
+      expect(shown.left, greaterThanOrEqualTo(tile.left));
+      expect(shown.right, lessThanOrEqualTo(tile.right));
       expect(tester.takeException(), isNull);
     });
   });
