@@ -104,7 +104,9 @@ void main() {
     final withPaisa = texts.where(RegExp(r'\.\d\d$').hasMatch).toList();
     // The default (SPEC F33), and one sample where the user turned paisa on.
     expect(withPaisa, hasLength(1));
-    expect(withPaisa.single, endsWith('1,250.75'));
+    // An expense: red with the expense icon, so it carries the minus sign too
+    // (owner's golden review, 2026-12-05).
+    expect(withPaisa.single, '\u2212Rs\u00a01,250.75');
     expect(texts.where((text) => text.endsWith('12,34,567')), hasLength(1));
   });
 

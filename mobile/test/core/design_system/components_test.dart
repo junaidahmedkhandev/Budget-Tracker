@@ -357,6 +357,38 @@ void main() {
       semantics.dispose();
     });
 
+    // The badge icons grow with the text, like AmountText's kind icon
+    // (owner's golden review, 2026-12-05), and never get smaller than their
+    // size at 1×.
+    for (final (scale, clock, paperclip) in const [
+      (0.85, 14.0, 16.0),
+      (1.0, 14.0, 16.0),
+      (2.0, 28.0, 32.0),
+    ]) {
+      testWidgets('TransactionRow badge icons at ${scale}x text', (
+        tester,
+      ) async {
+        await pumpComponent(
+          tester,
+          TransactionRow(
+            icon: LucideIcons.shopping_basket,
+            title: 'Groceries',
+            amount: _rs(-1250),
+            kind: AmountKind.expense,
+            pending: true,
+            hasAttachment: true,
+          ),
+          textScale: scale,
+        );
+
+        double sizeOf(IconData icon) =>
+            tester.widget<Icon>(find.byIcon(icon)).size!;
+        expect(sizeOf(LucideIcons.clock), clock);
+        expect(sizeOf(LucideIcons.paperclip), paperclip);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('StatTile shows its label and amount', (tester) async {
       await pumpComponent(
         tester,

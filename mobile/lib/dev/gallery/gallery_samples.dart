@@ -47,7 +47,7 @@ abstract final class GallerySamples {
           ),
           // The user turned paisa on (MoneyFormatOptions' decimals default).
           AmountText(
-            Money.of(125075, _pkr),
+            Money.of(-125075, _pkr),
             kind: AmountKind.expense,
             options: const MoneyFormatOptions(),
           ),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:kitaab/core/design_system/components/amount_text.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
@@ -177,7 +179,7 @@ class TransactionRow extends StatelessWidget {
                   label: l10n.badgeAttachment,
                   child: Icon(
                     LucideIcons.paperclip,
-                    size: 16,
+                    size: _badgeIconSize(context, 16),
                     color: colors.onSurfaceVariant,
                   ),
                 ),
@@ -245,6 +247,12 @@ class TransactionRow extends StatelessWidget {
   }
 }
 
+/// A badge icon's size: [base] at 1×, growing with the user's text size like
+/// AmountText's kind icon, so it stays readable beside its text at 200%;
+/// never smaller than [base].
+double _badgeIconSize(BuildContext context, double base) =>
+    math.max(base, MediaQuery.textScalerOf(context).scale(base));
+
 class _Badge extends StatelessWidget {
   const new({required this.icon, required this.text});
 
@@ -257,7 +265,7 @@ class _Badge extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: colors.warning),
+        Icon(icon, size: _badgeIconSize(context, 14), color: colors.warning),
         const SizedBox(width: AppSpacing.xxs),
         // Flexible: at large text sizes the badge wraps instead of overflowing.
         Flexible(
