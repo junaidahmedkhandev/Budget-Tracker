@@ -70,6 +70,29 @@ class AmountText extends StatelessWidget {
   /// Privacy mode: shows `Rs ••••`.
   final bool hidden;
 
+  /// The width this amount takes at the user's text size before any
+  /// shrink-to-fit, so a layout can give it its own line instead of letting
+  /// it shrink (TransactionRow at large text sizes).
+  double naturalWidth(BuildContext context) {
+    final resolved = _resolve(context);
+    final painter = TextPainter(
+      text: TextSpan(
+        text: resolved.text,
+        style: DefaultTextStyle.of(context).style.merge(resolved.style),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+      locale: Localizations.maybeLocaleOf(context),
+    )..layout();
+    final textWidth = painter.width;
+    painter.dispose();
+    final icon = resolved.icon == null
+        ? 0.0
+        : resolved.iconSize + AppSpacing.xs;
+    return icon + textWidth;
+  }
+
   ({String text, TextStyle style, IconData? icon, double iconSize}) _resolve(
     BuildContext context,
   ) {

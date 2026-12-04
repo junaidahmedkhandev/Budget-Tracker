@@ -84,6 +84,14 @@ class CategoryTile extends StatelessWidget {
 
 /// A transaction in a list (PLAN §12.4): icon, title (payee or category),
 /// subtitle (account · note), amount, and pending and receipt badges.
+///
+/// At the default text size and below, the amount sits beside the text and
+/// shrinks to fit its third of the row. At larger text sizes it is never
+/// shrunk below the user's size: when it doesn't fit beside the text, it gets
+/// its own line, aligned to the end, across the row's full width. (It shrinks
+/// only if even that line is too narrow.) The row measures its width with a
+/// [LayoutBuilder], so don't place it where intrinsic sizes are asked for
+/// (IntrinsicHeight, IntrinsicWidth).
 class TransactionRow extends StatelessWidget {
   const new({
     required this.icon,
@@ -99,6 +107,8 @@ class TransactionRow extends StatelessWidget {
     super.key,
   });
 
+  static const double _leadingRadius = 20;
+
   final IconData icon;
   final String title;
   final String? subtitle;
@@ -110,11 +120,77 @@ class TransactionRow extends StatelessWidget {
   final bool hidden;
   final VoidCallback? onTap;
 
+  /// Whether the amount moves to its own line: only above the default text
+  /// size, and only when at that size it's wider than its third of a row
+  /// [width] wide (the space inside the padding).
+  static bool _amountGetsOwnLine(
+    BuildContext context,
+    AmountText amount,
+    double width,
+  ) {
+    final fontSize = AppTextStyles.of(context).amount.fontSize!;
+    if (MediaQuery.textScalerOf(context).scale(fontSize) <= fontSize) {
+      return false;
+    }
+    // The side-by-side row: the leading icon and two gaps are fixed; the
+    // text takes flex 2 and the amount at most flex 1 of what's left.
+    final free = width - 2 * _leadingRadius - 2 * AppSpacing.md;
+    return amount.naturalWidth(context) > free / 3;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final styles = AppTextStyles.of(context);
     final l10n = context.l10n;
+
+    final leading = CircleAvatar(
+      radius: _leadingRadius,
+      backgroundColor: colors.surfaceContainer,
+      child: Icon(icon, size: 20, color: colors.onSurfaceVariant),
+    );
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: styles.body.copyWith(color: colors.onSurface),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        if (subtitle != null)
+          Text(
+            subtitle!,
+            style: styles.bodySmall.copyWith(color: colors.onSurfaceVariant),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        if (pending || hasAttachment)
+          Wrap(
+            spacing: AppSpacing.sm,
+            children: [
+              if (pending)
+                _Badge(icon: LucideIcons.clock, text: l10n.badgePending),
+              if (hasAttachment)
+                Semantics(
+                  label: l10n.badgeAttachment,
+                  child: Icon(
+                    LucideIcons.paperclip,
+                    size: 16,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+    final amountText = AmountText(
+      amount,
+      kind: kind,
+      options: amountOptions,
+      hidden: hidden,
+    );
+
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
@@ -124,68 +200,43 @@ class TransactionRow extends StatelessWidget {
             horizontal: AppSpacing.gutter,
             vertical: AppSpacing.sm,
           ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: colors.surfaceContainer,
-                child: Icon(icon, size: 20, color: colors.onSurfaceVariant),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              // The text gets two thirds; the amount shrinks to fit the rest.
-              Expanded(
-                flex: 2,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (_amountGetsOwnLine(
+                context,
+                amountText,
+                constraints.maxWidth,
+              )) {
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      title,
-                      style: styles.body.copyWith(color: colors.onSurface),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                    Row(
+                      children: [
+                        leading,
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(child: details),
+                      ],
                     ),
-                    if (subtitle != null)
-                      Text(
-                        subtitle!,
-                        style: styles.bodySmall.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    if (pending || hasAttachment)
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        children: [
-                          if (pending)
-                            _Badge(
-                              icon: LucideIcons.clock,
-                              text: l10n.badgePending,
-                            ),
-                          if (hasAttachment)
-                            Semantics(
-                              label: l10n.badgeAttachment,
-                              child: Icon(
-                                LucideIcons.paperclip,
-                                size: 16,
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                        ],
-                      ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: amountText,
+                    ),
                   ],
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Flexible(
-                child: AmountText(
-                  amount,
-                  kind: kind,
-                  options: amountOptions,
-                  hidden: hidden,
-                ),
-              ),
-            ],
+                );
+              }
+              return Row(
+                children: [
+                  leading,
+                  const SizedBox(width: AppSpacing.md),
+                  // The text gets two thirds; the amount shrinks to fit the
+                  // rest.
+                  Expanded(flex: 2, child: details),
+                  const SizedBox(width: AppSpacing.md),
+                  Flexible(child: amountText),
+                ],
+              );
+            },
           ),
         ),
       ),
