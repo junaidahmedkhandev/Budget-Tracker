@@ -33,21 +33,25 @@ android {
         // abiFilters; CI checks the result with tool/check_apk_abis.sh (ADR-0026).
     }
 
+    // The launcher name comes from a manifest placeholder (`android:label="${appName}"`), not
+    // resValue: AGP 9 turns the resValues build feature off by default, and placeholders need no
+    // build feature and no generated resource. To localize the name later (Urdu), move it to string
+    // resources in each flavor's source set (src/<flavor>/res/values*/strings.xml).
     flavorDimensions += "environment"
     productFlavors {
         create("dev") {
             dimension = "environment"
             applicationIdSuffix = ".dev"
-            resValue("string", "app_name", "$productName Dev")
+            manifestPlaceholders["appName"] = "$productName Dev"
         }
         create("staging") {
             dimension = "environment"
             applicationIdSuffix = ".staging"
-            resValue("string", "app_name", "$productName Staging")
+            manifestPlaceholders["appName"] = "$productName Staging"
         }
         create("prod") {
             dimension = "environment"
-            resValue("string", "app_name", productName)
+            manifestPlaceholders["appName"] = productName
         }
     }
 

@@ -95,8 +95,8 @@ owner installs tools.
   then armeabi-v7a stays unverified (ADR-0026).
 
 **Push point 2: what to watch on the first `mobile` run** (none of it could run on this PC):
-- The Android Gradle build (first ever): `resValue` in `productFlavors` under AGP 9.3.1 (works only
-  with `android.newDsl=false`), the NDK 28.2 download, JDK 17, and the flavored output paths
+- The Android Gradle build (first ever): the launcher name (a manifest placeholder since the first
+  run; see "Watch items for Part B"), the NDK 28.2 download, JDK 17, and the flavored output paths
   (`app-dev-release.apk`, `bundle/devRelease/app-dev-release.aab`).
 - `aapt2 dump badging`'s real output against `check_manifest_reach.sh` (the allowlist holds only
   `android.hardware.faketouch`; a plugin may add a permission that implies a feature).
@@ -119,11 +119,17 @@ owner installs tools.
   `unnecessary_type_name_in_constructor`, so constructors are written `const new(...)`,
   `factory of(...)`; `dart fix --apply` converts them.
 - **`decimal` isn't used** (PLAN §4.3 updated): `BigInt` does exact rates and rounding, like C#.
-- **The Android Gradle config hasn't been compiled yet.** There's no Android SDK on this PC until stop
-  point 2, so `mobile/android/app/build.gradle.kts` (flavors, `resValue`, explicit SDK levels) is first
-  built by CI in step 14. Watch `resValue` in `productFlavors` under AGP 9.3.1: it works today only
-  because the template sets `android.newDsl=false` in `gradle.properties`. If CI rejects it, generate
-  the `app_name` resource per flavor another way and record it here.
+- **The Android Gradle config is built only by CI so far.** There's no Android SDK on this PC until stop
+  point 2. The first `mobile` run (PR #3) failed with "Product Flavor dev contains custom resource
+  values, but the feature is disabled": AGP 9.0 changed `android.defaults.buildfeatures.resvalues` from
+  true to false. **Decision: the launcher name moved from `resValue` to a manifest placeholder**
+  (`manifestPlaceholders["appName"]` per flavor, `android:label="${appName}"`), rather than turning
+  `buildFeatures.resValues` back on. Why: placeholders need no build feature and no generated resource,
+  AGP 9 changed nothing about them, and the Flutter Gradle plugin's own `applicationName` placeholder
+  sets one key on `defaultConfig`, so the two merge. The cost: the label is a plain string, not a
+  resource, so it can't be localized. That's fine for the placeholder "Budget Tracker" (ADR-0019); an
+  Urdu launcher name later moves to string resources in each flavor's source set. CI now checks the dev
+  APK's `application-label` is "Budget Tracker Dev".
 - **The `flutter: 3.50.1` pin in `mobile/pubspec.yaml` must change with any Flutter upgrade.** Pub
   refuses to resolve on any other Flutter version, so the SDK, `pubspec.yaml`, CI's Flutter version
   and PLAN §4.3 move together in one commit.

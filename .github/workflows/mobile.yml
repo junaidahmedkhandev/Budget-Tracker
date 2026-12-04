@@ -113,6 +113,13 @@ jobs:
           build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           AAPT2="$build_tools/aapt2" bash tool/check_manifest_reach.sh "$APK"
 
+      - name: The dev flavor's launcher name (manifest placeholder, ADR-0019)
+        run: |
+          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          label="$("$build_tools/aapt2" dump badging "$APK" | sed -n "s/^application-label:'\(.*\)'$/\1/p")"
+          echo "application-label: $label"
+          [ "$label" = "Budget Tracker Dev" ] || { echo "::error::Expected the label 'Budget Tracker Dev'."; exit 1; }
+
       - name: 16 KB alignment of the 64-bit libraries (ADR-0014)
         run: |
           perl tool/check_16kb_alignment.pl "$APK"
