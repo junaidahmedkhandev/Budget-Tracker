@@ -49,16 +49,15 @@ class AmountText extends StatelessWidget {
 
   /// The kind icon never gets smaller than this, even at small text sizes:
   /// below it the arrow is too small to back up the color for color-blind
-  /// users (PLAN §12). Lucide's arrows fill about 40% of their box, so this
-  /// draws an arrow of about 8 px.
-  static const double minIconSize = 20;
+  /// users (PLAN §12).
+  static const double minIconSize = 16;
 
-  /// The kind icon fills the amount's line: the style's line height at the
-  /// user's text size, so it grows with the text (never below [minIconSize]).
-  static double iconSizeFor(TextStyle style, TextScaler textScaler) => math.max(
-    minIconSize,
-    textScaler.scale(style.fontSize!) * (style.height ?? 1),
-  );
+  /// The kind icon is as big as the amount's font size at the user's text
+  /// size (16 px at 1×, 32 px at 2× for a regular amount), so it grows with
+  /// the text; never below [minIconSize]. Not the line height: a 24 px icon
+  /// beside 16 px digits looks heavier than the number.
+  static double iconSizeFor(TextStyle style, TextScaler textScaler) =>
+      math.max(minIconSize, textScaler.scale(style.fontSize!));
 
   final Money money;
   final AmountKind kind;

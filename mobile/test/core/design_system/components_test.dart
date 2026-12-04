@@ -108,7 +108,7 @@ void main() {
     });
 
     group('kind icon size (backs up the color for color-blind users)', () {
-      Future<({double icon, double lineHeight})> measure(
+      Future<double> iconSize(
         WidgetTester tester, {
         required double textScale,
         AmountSize size = AmountSize.regular,
@@ -118,47 +118,35 @@ void main() {
           AmountText(_rs(1250), kind: AmountKind.income, size: size),
           textScale: textScale,
         );
-        return (
-          icon: tester.getSize(find.byIcon(LucideIcons.arrow_down_left)).height,
-          lineHeight: tester.getSize(find.text('+Rs${_nbsp}1,250.00')).height,
-        );
+        return tester.getSize(find.byIcon(LucideIcons.arrow_down_left)).height;
       }
 
-      testWidgets('fills the amount line at the default text size', (
+      testWidgets('matches the font size at the default text size', (
         tester,
       ) async {
-        final m = await measure(tester, textScale: 1);
-
-        // The regular amount style: 16 px text on a 24 px line.
-        expect(m.lineHeight, 24);
-        expect(m.icon, m.lineHeight);
+        // The regular amount style is 16 px text on a 24 px line; an icon the
+        // height of the line looks heavier than the digits.
+        expect(await iconSize(tester, textScale: 1), 16);
       });
 
       testWidgets('grows with the text size', (tester) async {
-        final normal = await measure(tester, textScale: 1);
-        final large = await measure(tester, textScale: 2);
-
-        expect(large.lineHeight, 48);
-        expect(large.icon, large.lineHeight);
-        expect(large.icon, 2 * normal.icon);
+        expect(await iconSize(tester, textScale: 2), 32);
       });
 
       testWidgets('follows the amount style', (tester) async {
-        final display = await measure(
-          tester,
-          textScale: 1,
-          size: AmountSize.display,
+        expect(
+          await iconSize(tester, textScale: 1, size: AmountSize.display),
+          36,
         );
-
-        expect(display.icon, display.lineHeight);
-        expect(display.icon, greaterThan(24));
+        expect(
+          await iconSize(tester, textScale: 2, size: AmountSize.large),
+          56,
+        );
       });
 
       testWidgets('never gets smaller than the minimum', (tester) async {
-        final small = await measure(tester, textScale: 0.5);
-
-        expect(small.lineHeight, 12);
-        expect(small.icon, AmountText.minIconSize);
+        expect(AmountText.minIconSize, 16);
+        expect(await iconSize(tester, textScale: 0.5), 16);
       });
     });
   });
