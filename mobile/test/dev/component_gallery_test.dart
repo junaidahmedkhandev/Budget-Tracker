@@ -2,9 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/app/app.dart';
 import 'package:kitaab/app/routes.dart';
 import 'package:kitaab/core/config/app_config.dart';
+import 'package:kitaab/core/design_system/components/amount_text.dart';
 import 'package:kitaab/dev/gallery/component_gallery.dart';
+import 'package:kitaab/dev/gallery/gallery_samples.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../helpers/component_app.dart';
 import '../helpers/test_app.dart';
 
 /// The dev-only component gallery (PLAN §19 Phase 1 item 8).
@@ -76,6 +79,33 @@ void main() {
         }
       }
     }
+  });
+
+  testWidgets('the AmountText samples show no paisa, apart from one', (
+    tester,
+  ) async {
+    final sample = GallerySamples.sections
+        .firstWhere((section) => section.$1 == 'AmountText')
+        .$2;
+    await pumpComponent(
+      tester,
+      SingleChildScrollView(child: sample(urdu: false)),
+    );
+
+    final texts = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byType(AmountText),
+            matching: find.byType(Text),
+          ),
+        )
+        .map((text) => text.data!)
+        .toList();
+    final withPaisa = texts.where(RegExp(r'\.\d\d$').hasMatch).toList();
+    // The default (SPEC F33), and one sample where the user turned paisa on.
+    expect(withPaisa, hasLength(1));
+    expect(withPaisa.single, endsWith('1,250.75'));
+    expect(texts.where((text) => text.endsWith('12,34,567')), hasLength(1));
   });
 
   testWidgets('other flavors have neither the route nor the More entry', (

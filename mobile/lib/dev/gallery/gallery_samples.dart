@@ -31,16 +31,25 @@ abstract final class GallerySamples {
       'AmountText',
       ({required urdu}) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        // The default display: no paisa for PKR (SPEC F33).
         children: [
           AmountText(_rs(185000), size: AmountSize.display),
           AmountText(_rs(1250), kind: AmountKind.income),
           AmountText(_rs(-340), kind: AmountKind.expense),
           AmountText(_rs(5000), kind: AmountKind.transfer),
+          // The South Asian grouping setting, paisa still off.
           AmountText(
             _rs(1234567),
             options: const MoneyFormatOptions(
               grouping: DigitGrouping.southAsian,
+              decimals: false,
             ),
+          ),
+          // The user turned paisa on (MoneyFormatOptions' decimals default).
+          AmountText(
+            Money.of(125075, _pkr),
+            kind: AmountKind.expense,
+            options: const MoneyFormatOptions(),
           ),
           AmountText(_rs(98765), hidden: true),
         ],
