@@ -79,8 +79,11 @@ current.
     the Update goldens workflow, or `powershell -File tool/update_goldens.ps1` (Docker) · any system,
     no images: `GOLDENS_DRY_RUN=1 flutter test test/goldens`
   - APK and AAB checks (ADR-0026): `tool/check_apk_abis.sh --require libflutter.so --require
-  libapp.so <apk|aab>`, `tool/check_manifest_reach.sh <apk>` (needs aapt2; minSdk, INTERNET, required features); their tests:
-  `bash tool/test/check_scripts_test.sh`
+  libapp.so <apk|aab>`, `tool/check_manifest_reach.sh <apk>` (needs aapt2; minSdk, INTERNET, required features),
+    `perl tool/check_16kb_alignment.pl <apk|aab>` (64-bit libraries); their tests:
+    `bash tool/test/check_scripts_test.sh` · `bash tool/test/ci_tools_test.sh`
+  - domain coverage gate (≥ 90%, PLAN §17.1): `flutter test --coverage --exclude-tags golden`, then
+    `bash tool/coverage_gate.sh coverage/lcov.info 90 lib/core/money lib/core/time lib/core/ids lib/core/text lib/core/errors`
 - Format: `dotnet format` · `dart format .`
 - Invisible and bidi characters (repo-wide; CI from step 14): `perl .github/scripts/check_invisible_chars.pl`;
   its tests: `bash .github/scripts/test/check_invisible_chars_test.sh`
