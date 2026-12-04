@@ -15,6 +15,9 @@ abstract final class Routes {
   static const reports = '/reports';
   static const more = '/more';
   static const update = '/update';
+
+  /// Dev flavor only.
+  static const gallery = '/dev/gallery';
 }
 
 /// The redirect guards, in order (PLAN §3.4): forced update, then onboarding

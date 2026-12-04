@@ -1,3 +1,4 @@
+import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:kitaab/core/design_system/app_theme.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
@@ -133,7 +134,7 @@ class _DatabaseErrorScreenState extends State<DatabaseErrorScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.lock_clock_outlined, size: 48),
+              const Icon(LucideIcons.lock_keyhole, size: 48),
               const SizedBox(height: 16),
               Text(
                 l10n.databaseErrorTitle,

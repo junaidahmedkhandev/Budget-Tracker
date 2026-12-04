@@ -1,10 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kitaab/app/routes.dart';
+import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/forced_update.dart';
 import 'package:kitaab/core/design_system/app_theme.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
+import 'package:kitaab/dev/gallery/component_gallery.dart';
 import 'package:kitaab/features/app_update/presentation/forced_update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -36,6 +38,12 @@ GoRouter appRouter(Ref ref) {
         path: Routes.update,
         builder: (context, state) => const ForcedUpdateScreen(),
       ),
+      // The component gallery exists only in the dev flavor (PLAN §11.1).
+      if (ref.read(appConfigProvider).flavor == Flavor.dev)
+        GoRoute(
+          path: Routes.gallery,
+          builder: (context, state) => const ComponentGallery(),
+        ),
     ],
   );
   ref.onDispose(router.dispose);

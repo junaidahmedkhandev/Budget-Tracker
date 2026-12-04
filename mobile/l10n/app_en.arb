@@ -107,5 +107,82 @@
   "databaseStartFreshConfirm": "Set aside and start fresh",
   "@databaseStartFreshConfirm": {
     "description": "Confirms setting the data aside and starting empty."
+  },
+  "amountHidden": "Amount hidden",
+  "@amountHidden": {
+    "description": "Screen-reader label for an amount hidden by privacy mode."
+  },
+  "keypadDelete": "Delete",
+  "@keypadDelete": {
+    "description": "Keypad key that deletes the last digit."
+  },
+  "keypadDecimal": "Decimal point",
+  "@keypadDecimal": {
+    "description": "Keypad key for the decimal point."
+  },
+  "keypadPlus": "Plus",
+  "@keypadPlus": {
+    "description": "Keypad key: add."
+  },
+  "keypadMinus": "Minus",
+  "@keypadMinus": {
+    "description": "Keypad key: subtract."
+  },
+  "keypadTimes": "Times",
+  "@keypadTimes": {
+    "description": "Keypad key: multiply."
+  },
+  "keypadDivide": "Divide",
+  "@keypadDivide": {
+    "description": "Keypad key: divide."
+  },
+  "badgePending": "Pending",
+  "@badgePending": {
+    "description": "Badge on a transaction that hasn't cleared yet."
+  },
+  "badgeAttachment": "Has a receipt",
+  "@badgeAttachment": {
+    "description": "Screen-reader label for the receipt badge on a transaction."
+  },
+  "budgetOver": "Over budget",
+  "@budgetOver": {
+    "description": "Text shown on a budget bar when spending is above the budget."
+  },
+  "budgetPace": "Expected by today",
+  "@budgetPace": {
+    "description": "Screen-reader label for the pace marker on a budget bar."
+  },
+  "stateLoading": "Loading",
+  "@stateLoading": {
+    "description": "Screen-reader label while content loads."
+  },
+  "stateErrorRetry": "Try again",
+  "@stateErrorRetry": {
+    "description": "Button on an error state that retries."
+  },
+  "syncSynced": "Synced",
+  "@syncSynced": {
+    "description": "Sync status: everything is saved to the server."
+  },
+  "syncSyncing": "Syncing",
+  "@syncSyncing": {
+    "description": "Sync status: sending and receiving changes."
+  },
+  "syncOffline": "Offline",
+  "@syncOffline": {
+    "description": "Sync status: no connection; changes are kept on the phone."
+  },
+  "syncError": "Sync problem",
+  "@syncError": {
+    "description": "Sync status: the last sync failed."
+  },
+  "syncPending": "{count, plural, =1{1 change waiting} other{{count} changes waiting}}",
+  "@syncPending": {
+    "description": "Sync status: changes on this phone not yet sent.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

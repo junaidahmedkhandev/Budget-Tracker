@@ -32,6 +32,7 @@ final testAppConfig = AppConfig(
 ProviderContainer createTestContainer({
   AppDatabase? database,
   Map<String, String> settings = const {},
+  AppConfig? config,
   List<Override> overrides = const [],
 }) {
   final db = database ?? AppDatabase(NativeDatabase.memory());
@@ -40,7 +41,7 @@ ProviderContainer createTestContainer({
       appDatabaseProvider.overrideWithValue(db),
       initialSettingsProvider.overrideWithValue(settings),
       appInfoProvider.overrideWithValue(testAppInfo),
-      appConfigProvider.overrideWithValue(testAppConfig),
+      appConfigProvider.overrideWithValue(config ?? testAppConfig),
       ...overrides,
     ],
   );
@@ -58,11 +59,13 @@ Future<ProviderContainer> pumpApp(
   WidgetTester tester, {
   AppDatabase? database,
   Map<String, String> settings = const {},
+  AppConfig? config,
   List<Override> overrides = const [],
 }) async {
   final container = createTestContainer(
     database: database,
     settings: settings,
+    config: config,
     overrides: overrides,
   );
   await tester.pumpWidget(

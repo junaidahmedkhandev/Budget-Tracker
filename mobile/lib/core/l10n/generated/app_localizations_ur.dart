@@ -94,4 +94,66 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get databaseStartFreshConfirm => 'الگ رکھیں اور نئے سرے سے شروع کریں';
+
+  @override
+  String get amountHidden => 'رقم چھپی ہوئی ہے';
+
+  @override
+  String get keypadDelete => 'مٹائیں';
+
+  @override
+  String get keypadDecimal => 'اعشاریہ';
+
+  @override
+  String get keypadPlus => 'جمع';
+
+  @override
+  String get keypadMinus => 'منفی';
+
+  @override
+  String get keypadTimes => 'ضرب';
+
+  @override
+  String get keypadDivide => 'تقسیم';
+
+  @override
+  String get badgePending => 'زیر التوا';
+
+  @override
+  String get badgeAttachment => 'رسید منسلک ہے';
+
+  @override
+  String get budgetOver => 'بجٹ سے زیادہ';
+
+  @override
+  String get budgetPace => 'آج تک متوقع';
+
+  @override
+  String get stateLoading => 'لوڈ ہو رہا ہے';
+
+  @override
+  String get stateErrorRetry => 'دوبارہ کوشش کریں';
+
+  @override
+  String get syncSynced => 'محفوظ ہو گیا';
+
+  @override
+  String get syncSyncing => 'ہم آہنگ ہو رہا ہے';
+
+  @override
+  String get syncOffline => 'آف لائن';
+
+  @override
+  String get syncError => 'ہم آہنگی میں مسئلہ';
+
+  @override
+  String syncPending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تبدیلیاں باقی ہیں',
+      one: '1 تبدیلی باقی ہے',
+    );
+    return '$_temp0';
+  }
 }

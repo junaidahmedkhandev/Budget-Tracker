@@ -94,4 +94,66 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get databaseStartFreshConfirm => 'Set aside and start fresh';
+
+  @override
+  String get amountHidden => 'Amount hidden';
+
+  @override
+  String get keypadDelete => 'Delete';
+
+  @override
+  String get keypadDecimal => 'Decimal point';
+
+  @override
+  String get keypadPlus => 'Plus';
+
+  @override
+  String get keypadMinus => 'Minus';
+
+  @override
+  String get keypadTimes => 'Times';
+
+  @override
+  String get keypadDivide => 'Divide';
+
+  @override
+  String get badgePending => 'Pending';
+
+  @override
+  String get badgeAttachment => 'Has a receipt';
+
+  @override
+  String get budgetOver => 'Over budget';
+
+  @override
+  String get budgetPace => 'Expected by today';
+
+  @override
+  String get stateLoading => 'Loading';
+
+  @override
+  String get stateErrorRetry => 'Try again';
+
+  @override
+  String get syncSynced => 'Synced';
+
+  @override
+  String get syncSyncing => 'Syncing';
+
+  @override
+  String get syncOffline => 'Offline';
+
+  @override
+  String get syncError => 'Sync problem';
+
+  @override
+  String syncPending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes waiting',
+      one: '1 change waiting',
+    );
+    return '$_temp0';
+  }
 }

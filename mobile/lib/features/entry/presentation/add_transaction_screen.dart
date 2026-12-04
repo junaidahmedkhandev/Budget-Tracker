@@ -1,3 +1,4 @@
+import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kitaab/core/design_system/components/empty_state.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
@@ -15,7 +16,7 @@ class AddTransactionScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(l10n.addTransactionTitle),
         leading: IconButton(
-          icon: const Icon(Icons.close),
+          icon: const Icon(LucideIcons.x),
           tooltip: l10n.actionClose,
           onPressed: () => context.pop(),
         ),

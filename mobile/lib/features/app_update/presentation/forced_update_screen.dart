@@ -1,3 +1,4 @@
+import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kitaab/core/config/app_info.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
@@ -32,7 +33,7 @@ class ForcedUpdateScreen extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.system_update, size: 48),
+              const Icon(LucideIcons.smartphone, size: 48),
               const SizedBox(height: 16),
               Text(
                 l10n.forcedUpdateTitle,

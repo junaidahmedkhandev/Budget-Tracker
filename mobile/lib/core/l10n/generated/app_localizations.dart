@@ -259,6 +259,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set aside and start fresh'**
   String get databaseStartFreshConfirm;
+
+  /// Screen-reader label for an amount hidden by privacy mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount hidden'**
+  String get amountHidden;
+
+  /// Keypad key that deletes the last digit.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get keypadDelete;
+
+  /// Keypad key for the decimal point.
+  ///
+  /// In en, this message translates to:
+  /// **'Decimal point'**
+  String get keypadDecimal;
+
+  /// Keypad key: add.
+  ///
+  /// In en, this message translates to:
+  /// **'Plus'**
+  String get keypadPlus;
+
+  /// Keypad key: subtract.
+  ///
+  /// In en, this message translates to:
+  /// **'Minus'**
+  String get keypadMinus;
+
+  /// Keypad key: multiply.
+  ///
+  /// In en, this message translates to:
+  /// **'Times'**
+  String get keypadTimes;
+
+  /// Keypad key: divide.
+  ///
+  /// In en, this message translates to:
+  /// **'Divide'**
+  String get keypadDivide;
+
+  /// Badge on a transaction that hasn't cleared yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get badgePending;
+
+  /// Screen-reader label for the receipt badge on a transaction.
+  ///
+  /// In en, this message translates to:
+  /// **'Has a receipt'**
+  String get badgeAttachment;
+
+  /// Text shown on a budget bar when spending is above the budget.
+  ///
+  /// In en, this message translates to:
+  /// **'Over budget'**
+  String get budgetOver;
+
+  /// Screen-reader label for the pace marker on a budget bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected by today'**
+  String get budgetPace;
+
+  /// Screen-reader label while content loads.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading'**
+  String get stateLoading;
+
+  /// Button on an error state that retries.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get stateErrorRetry;
+
+  /// Sync status: everything is saved to the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced'**
+  String get syncSynced;
+
+  /// Sync status: sending and receiving changes.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing'**
+  String get syncSyncing;
+
+  /// Sync status: no connection; changes are kept on the phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get syncOffline;
+
+  /// Sync status: the last sync failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync problem'**
+  String get syncError;
+
+  /// Sync status: changes on this phone not yet sent.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 change waiting} other{{count} changes waiting}}'**
+  String syncPending(int count);
 }
 
 class _AppLocalizationsDelegate

@@ -13,8 +13,8 @@ import 'package:material_ui/material_ui.dart';
 /// PSS from outside at the same time.
 ///
 /// The scenario grows each phase (PLAN §3.4). Phase 1: cold start, the five
-/// destinations, Urdu and RTL, dark mode, all repeated. The component gallery
-/// joins in step 13.
+/// destinations, Urdu and RTL, dark mode and the component gallery, all
+/// repeated.
 ///
 /// Run it on a device in profile mode, because memory in debug mode means
 /// little. `tool/memory_check.ps1` runs it with `flutter drive --profile`.
@@ -57,7 +57,23 @@ void main() {
       sample('round $round: dark mode');
       tester.platformDispatcher.clearPlatformBrightnessTestValue();
 
+      // The dev-only component gallery: every component, flipped through
+      // dark, RTL and 2x text, then scrolled end to end.
       await tapAndSettle(find.text('مزید').last);
+      await tapAndSettle(find.byKey(const Key('more.gallery')));
+      for (final chip in ['gallery.dark', 'gallery.rtl', 'gallery.largeText']) {
+        await tapAndSettle(find.byKey(Key(chip)));
+      }
+      await tester.fling(
+        find.byType(ListView).last,
+        const Offset(0, -20000),
+        5000,
+      );
+      await tester.pumpAndSettle();
+      sample('round $round: component gallery');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
       await tapAndSettle(find.byKey(const Key('more.language')));
       await tapAndSettle(find.byKey(const Key('language.en')));
       await tapAndSettle(find.text('Home').last);

@@ -1,5 +1,12 @@
+import 'dart:async';
+
+import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:kitaab/app/routes.dart';
+import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/crash/crash_reporting.dart';
+import 'package:kitaab/core/design_system/components/building_blocks.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,23 +24,31 @@ class MoreScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(l10n.navMore)),
       body: ListView(
         children: [
-          ListTile(
+          SettingsTile(
             key: const Key('more.language'),
-            leading: const Icon(Icons.language),
-            title: Text(l10n.settingsLanguage),
-            subtitle: Text(_languageName(l10n, locale)),
+            icon: LucideIcons.languages,
+            title: l10n.settingsLanguage,
+            subtitle: _languageName(l10n, locale),
             onTap: () => _chooseLanguage(context, ref, locale),
           ),
-          SwitchListTile(
+          SettingsSwitchTile(
             key: const Key('more.crashReports'),
-            secondary: const Icon(Icons.bug_report_outlined),
-            title: Text(l10n.settingsCrashReports),
-            subtitle: Text(l10n.settingsCrashReportsDetail),
+            icon: LucideIcons.bug,
+            title: l10n.settingsCrashReports,
+            subtitle: l10n.settingsCrashReportsDetail,
             value: ref.watch(crashReportingProvider),
             onChanged: (enabled) => ref
                 .read(crashReportingProvider.notifier)
                 .setEnabled(enabled: enabled),
           ),
+          // Dev builds only; not user-facing, so not localized.
+          if (ref.watch(appConfigProvider).flavor == Flavor.dev)
+            SettingsTile(
+              key: const Key('more.gallery'),
+              icon: LucideIcons.layout_grid,
+              title: 'Component gallery',
+              onTap: () => unawaited(context.push(Routes.gallery)),
+            ),
         ],
       ),
     );
@@ -57,7 +72,7 @@ class MoreScreen extends ConsumerWidget {
               child: Row(
                 children: [
                   Expanded(child: Text(_languageName(l10n, locale))),
-                  if (locale == current) const Icon(Icons.check),
+                  if (locale == current) const Icon(LucideIcons.check),
                 ],
               ),
             ),
