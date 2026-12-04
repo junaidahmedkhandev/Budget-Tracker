@@ -271,6 +271,11 @@ class _Badge extends StatelessWidget {
 }
 
 /// A label and an amount, for home and report summaries (PLAN §12.4).
+///
+/// The amount gets the tile's full width and shrinks only when it's wider
+/// than the tile. Tiles placed side by side must check [naturalWidth] and
+/// stack one per row when a tile would be narrower (the component gallery
+/// does; the Phase 2 home screen must too).
 class StatTile extends StatelessWidget {
   const new({
     required this.label,
@@ -287,12 +292,25 @@ class StatTile extends StatelessWidget {
   final MoneyFormatOptions amountOptions;
   final bool hidden;
 
+  static const double _padding = AppSpacing.lg;
+
+  AmountText get _amountText =>
+      AmountText(amount, kind: kind, options: amountOptions, hidden: hidden);
+
+  /// The width this tile needs to show its amount at full size at the user's
+  /// text size: the amount, the padding and the card's margin.
+  double naturalWidth(BuildContext context) {
+    final margin =
+        Theme.of(context).cardTheme.margin ?? const EdgeInsets.all(4);
+    return _amountText.naturalWidth(context) + 2 * _padding + margin.horizontal;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     return Card(
       child: Padding(
-        padding: const EdgeInsetsDirectional.all(AppSpacing.lg),
+        padding: const EdgeInsetsDirectional.all(_padding),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -305,12 +323,7 @@ class StatTile extends StatelessWidget {
             const SizedBox(height: AppSpacing.xs),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: AmountText(
-                amount,
-                kind: kind,
-                options: amountOptions,
-                hidden: hidden,
-              ),
+              child: _amountText,
             ),
           ],
         ),

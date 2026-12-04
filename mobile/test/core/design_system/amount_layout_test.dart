@@ -6,6 +6,7 @@ import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/money/currency.dart';
 import 'package:kitaab/core/money/money.dart';
 import 'package:kitaab/core/money/money_format.dart';
+import 'package:kitaab/dev/gallery/gallery_samples.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/component_app.dart';
@@ -196,6 +197,98 @@ void main() {
       expect(shown.left, greaterThanOrEqualTo(tile.left));
       expect(shown.right, lessThanOrEqualTo(tile.right));
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('StatTile.naturalWidth is exactly what its amount needs', (
+    tester,
+  ) async {
+    late double natural;
+    await pumpComponent(
+      tester,
+      Builder(
+        builder: (context) {
+          natural = StatTile(
+            label: 'Income',
+            amount: _rs(185000),
+            kind: AmountKind.income,
+          ).naturalWidth(context);
+          return const SizedBox();
+        },
+      ),
+      textScale: 2,
+    );
+
+    Future<double> scaleAt(double width) async {
+      await pumpComponent(
+        tester,
+        SizedBox(
+          width: width,
+          child: StatTile(
+            label: 'Income',
+            amount: _rs(185000),
+            kind: AmountKind.income,
+          ),
+        ),
+        textScale: 2,
+      );
+      return _paintedScale(tester, find.text('+Rs${_nbsp}185,000.00'));
+    }
+
+    expect(await scaleAt(natural.ceilToDouble()), closeTo(1, 0.001));
+    expect(await scaleAt(natural - 2), lessThan(1));
+  });
+
+  group('gallery StatTile sample', () {
+    final sample = GallerySamples.sections
+        .firstWhere((section) => section.$1 == 'StatTile')
+        .$2;
+
+    Future<void> pumpSample(
+      WidgetTester tester, {
+      required double width,
+      required double textScale,
+    }) => pumpComponent(
+      tester,
+      SizedBox(width: width, child: sample(urdu: false)),
+      textScale: textScale,
+    );
+
+    void expectFullSize(WidgetTester tester) {
+      for (final text in [
+        '+Rs${_nbsp}185,000.00',
+        '${_minus}Rs${_nbsp}64,250.00',
+      ]) {
+        expect(_paintedScale(tester, find.text(text)), closeTo(1, 0.001));
+      }
+    }
+
+    testWidgets('at 2x on a phone: one tile per row, amounts full size', (
+      tester,
+    ) async {
+      await pumpSample(
+        tester,
+        width: _phone - 2 * AppSpacing.gutter,
+        textScale: 2,
+      );
+
+      final tiles = find.byType(StatTile);
+      expect(
+        tester.getRect(tiles.at(1)).top,
+        greaterThanOrEqualTo(tester.getRect(tiles.at(0)).bottom),
+      );
+      expectFullSize(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('when both amounts fit: side by side, full size', (
+      tester,
+    ) async {
+      await pumpSample(tester, width: 600, textScale: 1);
+
+      final tiles = find.byType(StatTile);
+      expect(tester.getRect(tiles.at(1)).top, tester.getRect(tiles.at(0)).top);
+      expectFullSize(tester);
     });
   });
 }

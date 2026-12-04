@@ -112,25 +112,45 @@ abstract final class GallerySamples {
     ),
     (
       'StatTile',
-      ({required urdu}) => Row(
-        children: [
-          Expanded(
-            child: StatTile(
-              label: urdu ? 'آمدن' : 'Income',
-              amount: _rs(185000),
-              kind: AmountKind.income,
-            ),
+      ({required urdu}) {
+        final tiles = [
+          StatTile(
+            label: urdu ? 'آمدن' : 'Income',
+            amount: _rs(185000),
+            kind: AmountKind.income,
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: StatTile(
-              label: urdu ? 'خرچ' : 'Spending',
-              amount: _rs(-64250),
-              kind: AmountKind.expense,
-            ),
+          StatTile(
+            label: urdu ? 'خرچ' : 'Spending',
+            amount: _rs(-64250),
+            kind: AmountKind.expense,
           ),
-        ],
-      ),
+        ];
+        // Side by side only when every amount fits its half at full size;
+        // otherwise one per row, so no amount shrinks (the rule for the
+        // Phase 2 home screen).
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final half = (constraints.maxWidth - AppSpacing.sm) / 2;
+            if (tiles.every((tile) => tile.naturalWidth(context) <= half)) {
+              return Row(
+                children: [
+                  Expanded(child: tiles[0]),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: tiles[1]),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                tiles[0],
+                const SizedBox(height: AppSpacing.sm),
+                tiles[1],
+              ],
+            );
+          },
+        );
+      },
     ),
     (
       'States',
