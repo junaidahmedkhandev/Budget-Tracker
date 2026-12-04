@@ -13,18 +13,27 @@
   `goldens` failed only because no images existed. The owner added the `update-goldens` label, the
   bot committed the 128 images (`da4e9ae`), and the owner pulled them. GitHub held the runs the bot's
   push started as "Action required" until the owner approved them.
-- **Next action: the owner pushes the CI fixes** (committed after `da4e9ae`, not pushed): the launcher
-  name as a manifest placeholder, AGP 9.3.3, the Gradle cache, and the oasdiff ignore entry. None of
-  them changes what a golden shows, so the images don't need regenerating. Then:
-  1. Wait for `backend`, `security` and `mobile` on PR #3. The Android build gets further than before,
-     so it may show the next first-build issue (see "Push point 2: what to watch" and the AGP 9 notes
-     under "Watch items for Part B").
-  2. Claude fixes what CI finds. To make new images after a change that affects them, remove the
+- **Second CI round** (after the owner pushed `ff29d13`): 8 of 9 checks green. The Android build
+  works: the dev release APK (67.6 MB) and AAB (65.5 MB) built, and `check_apk_abis` passed for all
+  three ABIs with 6 libraries each. Goldens passed against the bot's images, and oasdiff passed with
+  the ignore file. The one failure was `check_manifest_reach.sh`: real aapt2 prints
+  `minSdkVersion:'24'`, not `sdkVersion:'24'`.
+- **Next action: the owner pushes four commits** (after `ff29d13`, not pushed): the badging fix
+  (`92fd763`) and the three golden findings: no DEBUG banner (`b13dea2`), AmountText's icon sized
+  from its text (`dc72672`), and TransactionRow's amount on its own line at large text (`ca960bb`).
+  The last three change what goldens show, so `goldens` will fail until new images exist. Then:
+  1. The owner removes and re-adds the `update-goldens` label. When the bot commits, approve its
+     waiting runs and pull. Images that change: the four screen goldens (banner gone), and the
+     AmountText, TransactionRow and StatTile component goldens (bigger kind icon; TransactionRow at 2×
+     also moves the amount to its own line).
+  2. Wait for `backend`, `security` and `mobile` on PR #3. The manifest step now prints the whole
+     badging output if it fails again.
+  3. Claude fixes what CI finds. To make new images after a change that affects them, remove the
      `update-goldens` label and add it again; if the bot's push is rejected because the branch moved,
      add it again. After the bot commits, approve its waiting runs in the Actions tab (closing and
      reopening the PR, or pushing the next commit, also works).
-  3. With CI green, Phase 1 continues at **STOP: Android Studio** (stop point 2).
-  4. After PR #3 merges: delete the entry in `contracts/oasdiff-err-ignore.txt`.
+  4. With CI green, Phase 1 continues at **STOP: Android Studio** (stop point 2).
+  5. After PR #3 merges: delete the entry in `contracts/oasdiff-err-ignore.txt`.
 
 ### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
 
@@ -102,7 +111,11 @@ owner installs tools.
   run; see "Watch items for Part B"), the NDK 28.2 download, JDK 17, and the flavored output paths
   (`app-dev-release.apk`, `bundle/devRelease/app-dev-release.aab`).
 - `aapt2 dump badging`'s real output against `check_manifest_reach.sh` (the allowlist holds only
-  `android.hardware.faketouch`; a plugin may add a permission that implies a feature).
+  `android.hardware.faketouch`; a plugin may add a permission that implies a feature). The second
+  run failed on the format: aapt2 prints `minSdkVersion:'24'`. The script now follows aapt2's source
+  (`tools/aapt2/dump/DumpManifest.cpp`), accepts old aapt's `sdkVersion:` too, also checks the
+  launcher name (`--label`), and prints the whole badging output on any failure. Still unseen: the
+  real feature lines, which the run stopped before reporting.
 - `zipalign -c -P 16` needs build-tools 35 or later on the runner.
 - **The Gradle cache** (added after PR #3's first runs: Maven Central once answered HTTP 429 while
   Gradle resolved plugins). The `android` job restores `~/.gradle/caches` and `~/.gradle/wrapper`, and
@@ -139,7 +152,8 @@ owner installs tools.
   sets one key on `defaultConfig`, so the two merge. The cost: the label is a plain string, not a
   resource, so it can't be localized. That's fine for the placeholder "Budget Tracker" (ADR-0019); an
   Urdu launcher name later moves to string resources in each flavor's source set. CI now checks the dev
-  APK's `application-label` is "Budget Tracker Dev".
+  APK's launcher name is "Budget Tracker Dev" (`check_manifest_reach.sh --label`: `application-label:`,
+  or the always-printed `application: label=` when the APK has no default-locale resources).
 - **AGP 9 read-through** (2026-12-04, against the AGP 9.0–9.3 release notes, because CI shows one
   Android error per run and this PC can't build Android). Checked `settings.gradle.kts`, both
   `build.gradle.kts` files, `gradle.properties`, the wrapper and the manifests:
@@ -406,11 +420,13 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   Claude's look at a sample (2026-12-04; data error, forced update, Home and More in Urdu RTL 2× and
   dark, the transaction row, AmountText, the keypad): Inter and Nastaliq render with no empty boxes,
   RTL mirrors, nothing overflows. At 2× the long Urdu screens run past the fold and scroll as
-  designed. For the owner to decide, nothing changed yet: the four screen goldens show Flutter's
-  red-and-white DEBUG banner in a top corner (the component goldens turn it off with
-  `debugShowCheckedModeBanner: false`, the screens don't); AmountText's kind icon (the arrow beside
-  an amount) is about 7 px, too small to back up the color; and in the transaction row at 2× text
-  the amount shrinks back to about 1× size.
+  designed. Three findings, fixed on the owner's instruction (2026-12-04), each with widget tests:
+  the screens showed Flutter's DEBUG banner (both MaterialApps now turn it off); AmountText's kind
+  icon was too small to back up the color (it now fills the amount's line at the user's text size,
+  at least 20 px); and the transaction row's amount shrank back to about 1× at 2× text (above 1×
+  it now gets its own end-aligned line when it doesn't fit beside the text). `goldens` passed
+  against the bot's images on the second run; the new images from these fixes are still to be made
+  and looked at: check the bigger icon and the 2× rows look right.
 - **The label trigger and the guarded push** (`HEAD:refs/heads/<branch>`, rejected if the branch moved)
   worked on PR #3. The rejected-push case (the branch moved) hasn't happened yet.
 - **The Update goldens artifact check's symlink rule** wasn't exercised here (Git Bash can't make real
@@ -497,6 +513,20 @@ checked. Verified during the review (2026-12-02):
     AGP 9.0–9.3 notes, the Gradle cache, and an oasdiff ignore entry for the deliberate
     `/v1/config` change. Docs now say PR #3, and that the bot's push starts workflows that wait for
     approval. Stopped for the owner to push.
+  - Second CI round on PR #3 (2026-12-04): 8 of 9 green; Android builds. Fixed in separate commits:
+    - `check_manifest_reach.sh` read aapt2's format from its source (`minSdkVersion:`; `sdkVersion:`
+      still accepted), took over the launcher-name check (`--label`, one CI step instead of two),
+      counts `uses-feature-sdk-23` as required, and prints the whole badging output on failure.
+      Found on the way: a declared required feature made the script exit silently (grep with no
+      match under `pipefail`); the old test checked only the exit code. Fixtures now follow the real
+      layout; 52 script tests.
+    - No DEBUG banner in `KitaabApp` and `DatabaseErrorApp`.
+    - AmountText's kind icon fills the amount's line at the user's text size (minimum 20 px).
+    - TransactionRow: above 1× text, an amount that doesn't fit beside the text gets its own
+      end-aligned line at full size; 1× unchanged.
+    - Each golden fix has widget tests that fail on the old code (432 Flutter tests pass; the golden
+      dry run passes all 128). Images not regenerated (the owner
+      re-adds the label after pushing). Stopped for the owner to push.
   - Owner review before push point 2 (2026-12-04): Update goldens split into a read-only `generate`
     and a no-project-code `commit` job with an untrusted-artifact check; then, because "Run workflow"
     exists only for workflows on the default branch, it starts from the `update-goldens` PR label and
