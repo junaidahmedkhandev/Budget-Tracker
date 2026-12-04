@@ -20,6 +20,8 @@ class DatabaseErrorApp extends StatelessWidget {
       WidgetsBinding.instance.platformDispatcher.locale,
     ).languageCode;
     return MaterialApp(
+      // No DEBUG ribbon, as in the app (KitaabApp).
+      debugShowCheckedModeBanner: false,
       onGenerateTitle: (context) => context.l10n.appName,
       supportedLocales: AppLocales.supported,
       localizationsDelegates: const [

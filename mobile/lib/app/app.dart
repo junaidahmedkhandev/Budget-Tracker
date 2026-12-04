@@ -58,6 +58,9 @@ class KitaabApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final locale = ref.watch(appLocaleProvider);
     return MaterialApp.router(
+      // No DEBUG ribbon in debug builds: it covers the app bar's corner, and
+      // the screen goldens would capture it.
+      debugShowCheckedModeBanner: false,
       onGenerateTitle: (context) => context.l10n.appName,
       routerConfig: ref.watch(appRouterProvider),
       locale: locale,

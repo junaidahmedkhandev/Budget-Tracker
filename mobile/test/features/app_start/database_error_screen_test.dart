@@ -49,6 +49,12 @@ void main() {
     expect(startFreshButton, findsNothing);
   });
 
+  testWidgets('shows no DEBUG banner', (tester) async {
+    await pump(tester);
+
+    expect(find.byType(CheckedModeBanner), findsNothing);
+  });
+
   testWidgets('Try again runs the retry and says when it still fails', (
     tester,
   ) async {

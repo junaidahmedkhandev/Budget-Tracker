@@ -28,6 +28,12 @@ void main() {
     }
   });
 
+  testWidgets('shows no DEBUG banner', (tester) async {
+    await pumpApp(tester);
+
+    expect(find.byType(CheckedModeBanner), findsNothing);
+  });
+
   testWidgets('switches tabs and keeps the bar selection in step', (
     tester,
   ) async {
