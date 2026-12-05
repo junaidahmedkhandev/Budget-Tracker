@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 7-11 (API 24-30) Auto Backup. Same exclusions as data_extraction_rules.xml (ADR-0002). -->
+<full-backup-content>
+    <exclude domain="file" path="db" />
+    <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+</full-backup-content>

@@ -46,12 +46,19 @@ builder.Services.AddRequestDecompression();
 builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy =>
     policy.WithOrigins([.. http.AllowedOrigins]).AllowAnyHeader().AllowAnyMethod()));
 builder.Services.ConfigureHttpJsonOptions(json =>
-    json.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
+{
+    // Unknown fields are rejected (PLAN §15.1). Numbers must be JSON numbers: the web defaults also
+    // accept "12345" for 12345, which is looser input than the API allows, and makes the OpenAPI
+    // document type every integer as "integer or string".
+    json.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
+    json.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+});
 builder.Services.AddHealthChecks();
 builder.Services.AddOpenApi(openApi => openApi.AddDocumentTransformer((document, _, _) =>
 {
     document.Info.Title = "Kitaab API";
     document.Info.Version = "v1";
+    OpenResponseSchemas.Apply(document);
     return Task.CompletedTask;
 }));
 builder.Services.AddApplicationHandlers();

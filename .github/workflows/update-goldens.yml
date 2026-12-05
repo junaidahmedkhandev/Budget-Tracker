@@ -1,0 +1,169 @@
+# Regenerates the golden images on Linux and commits them to a branch (PLAN §17.1).
+#
+# How to run it: add the "update-goldens" label to the branch's pull request. Only a pull request
+# from this repository (not a fork) whose head branch isn't main is accepted. To make new images
+# later, remove the label and add it again. (workflow_dispatch is kept too, but GitHub offers "Run
+# workflow" only for workflows that exist on the default branch.)
+#
+# Two jobs, so the write token never meets project code:
+# - "generate" runs our tests and every pub package with a read-only token and no stored
+#   credentials, and uploads only the .png files.
+# - "commit" has write access but runs no project code and no Flutter. It treats the artifact as
+#   untrusted: anything other than .png files under test/goldens fails the job.
+# Both check out the pull request's head commit, and "commit" pushes that commit plus the images to
+# the head branch. If the branch moved in the meantime, the push is rejected instead of pairing the
+# images with newer code: add the label again.
+#
+# Afterwards: pull the bot's commit in GitHub Desktop and review the images. The bot's push does
+# start backend, security and mobile, but GitHub holds those runs as "Action required" until they're
+# approved: approve the waiting runs in the Actions tab so "mobile" compares against the new images.
+# Closing and reopening the pull request, or pushing the next commit, also works.
+name: Update goldens
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+env:
+  # The exact commit to make images for, and the branch to push them to.
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  HEAD_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+
+jobs:
+  generate:
+    name: Regenerate on Linux (read-only)
+    if: >-
+      (github.event_name == 'pull_request'
+        && github.event.label.name == 'update-goldens'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && github.event.pull_request.head.ref != 'main')
+      || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-flutter
+
+      - name: Regenerate
+        run: |
+          flutter pub get
+          flutter test --tags golden --update-goldens
+
+      - name: Stage only the images, with paths relative to test/goldens
+        run: |
+          out="$RUNNER_TEMP/goldens-out"
+          mkdir -p "$out"
+          cd test/goldens
+          find . -type f -name '*.png' -print0 | xargs -0 cp --parents --target-directory="$out"
+          find "$out" -type f | wc -l
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: goldens
+          path: ${{ runner.temp }}/goldens-out
+          if-no-files-found: error
+          retention-days: 1
+
+  commit:
+    name: Check and commit the images (no project code)
+    needs: generate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.HEAD_SHA }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: goldens
+          path: ${{ runner.temp }}/goldens-in
+
+      - name: Accept only .png files with safe paths (the artifact is untrusted)
+        run: |
+          in="$RUNNER_TEMP/goldens-in"
+          cd "$in"
+          bad=0
+          # Only regular files and folders: no links, devices or anything else.
+          if [ -n "$(find . -mindepth 1 ! -type f ! -type d -print -quit)" ]; then
+            echo "::error::The artifact holds something other than files and folders."
+            find . -mindepth 1 ! -type f ! -type d
+            bad=1
+          fi
+          count=0
+          while IFS= read -r -d '' file; do
+            rel="${file#./}"
+            count=$((count + 1))
+            if [[ "$rel" == /* || "$rel" == *..* || "$rel" == *[!a-z0-9_./]* || "$rel" != *.png ]]; then
+              echo "::error::Rejected path: $rel"
+              bad=1
+              continue
+            fi
+            magic="$(head -c 8 "$file" | od -An -tx1 | tr -d '[:space:]')"
+            if [ "$magic" != "89504e470d0a1a0a" ]; then
+              echo "::error::Not a PNG file: $rel"
+              bad=1
+            fi
+          done < <(find . -type f -print0)
+          if [ "$count" -eq 0 ]; then
+            echo "::error::The artifact holds no images."
+            bad=1
+          fi
+          echo "Checked $count images."
+          exit "$bad"
+
+      - name: Replace the images in mobile/test/goldens
+        run: |
+          in="$RUNNER_TEMP/goldens-in"
+          dest="mobile/test/goldens"
+          # Remove the old images so goldens of removed tests don't linger; the tests stay.
+          find "$dest" -type f -name '*.png' -delete
+          (cd "$in" && find . -type f -name '*.png' -print0) | while IFS= read -r -d '' file; do
+            rel="${file#./}"
+            mkdir -p "$dest/$(dirname "$rel")"
+            cp "$in/$rel" "$dest/$rel"
+          done
+
+      - name: Commit and push to the head branch (fails if it moved)
+        run: |
+          git add -- mobile/test/goldens
+          if git diff --cached --quiet; then
+            echo "The goldens are unchanged."
+            exit 0
+          fi
+          git diff --cached --name-only -- . ':!mobile/test/goldens' | grep . && {
+            echo "::error::Something outside mobile/test/goldens is staged."
+            exit 1
+          }
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "test(mobile): update golden images" \
+                     -m "Generated by the Update goldens workflow for ${HEAD_SHA::7} on ${HEAD_BRANCH}."
+          # A plain push of HEAD (the checked-out head commit plus the images) is a fast-forward only
+          # if the branch is still at that commit; otherwise it's rejected. No --force.
+          if ! git push origin "HEAD:refs/heads/${HEAD_BRANCH}"; then
+            echo "::error::The branch moved after ${HEAD_SHA::7}. Remove the update-goldens label and add it again."
+            exit 1
+          fi

@@ -64,10 +64,40 @@ current.
     commands are at the end of `infra/.env.example`)
   - add migration: `dotnet ef migrations add <Name> --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --output-dir Persistence/Migrations`
   - apply migrations: `dotnet ef database update --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --connection "<conn>"`, or the bundle: `dotnet ef migrations bundle …` then `./efbundle --connection "<conn>"`
-- Mobile: get packages / code generation / analyze / test / run each flavor: TBD
+- Mobile (run in `mobile/`; Flutter 3.50.1):
+  - `flutter pub get` · `flutter analyze` · `flutter test`
+  - run: `flutter run --flavor dev --dart-define-from-file=config/dev.json` (staging and prod need
+    their API URL first; see `mobile/config/README.md`)
+  - code generation (outputs committed, ADR-0008): `dart run build_runner build` (Riverpod, Drift) ·
+    `flutter gen-l10n` · `dart run swagger_parser` (DTOs from `contracts/openapi.json`)
+  - Drift schema change: bump `schemaVersion`, then `dart run drift_dev make-migrations` (snapshot,
+    steps and tests)
+  - device runs (profile, development phone; `flutter drive` uninstalls the dev app afterwards):
+    `flutter drive --profile --flavor dev --dart-define-from-file=config/dev.json
+    --driver=test_driver/integration_test.dart --target=integration_test/<test>.dart -d <serial>`
+    for `database_spike_test` (ADR-0002) and `urdu_font_benchmark_test` (ADR-0015, add `--no-dds`);
+    results in `build/integration_response_data.json`
+  - memory budget on a device (PLAN §3.4, ADR-0027; MiB): `powershell -File tool/memory_check.ps1 -Device
+    <serial>` (Home on the compiled release build and the profile scenario with
+    `test_driver/memory_driver.dart`, at 720x1600, screen always reset); its parser test:
+    `powershell -File tool/test/memory_check_parser_test.ps1`
+  - goldens (Linux only, PLAN §17.1; skipped elsewhere): `flutter test --tags golden` · update:
+    the Update goldens workflow, or `powershell -File tool/update_goldens.ps1` (Docker) · any system,
+    no images: `GOLDENS_DRY_RUN=1 flutter test test/goldens`
+  - APK and AAB checks (ADR-0026): `tool/check_apk_abis.sh --require libflutter.so --require
+  libapp.so <apk|aab>`, `tool/check_manifest_reach.sh [--label NAME] <apk>` (needs aapt2, or `AAPT2=<path>`; minSdk,
+    INTERNET, required features, launcher name), `perl tool/check_16kb_alignment.pl <apk|aab>` (64-bit libraries); their tests:
+    `bash tool/test/check_scripts_test.sh` · `bash tool/test/ci_tools_test.sh`
+  - domain coverage gate (≥ 90%, PLAN §17.1): `flutter test --coverage --exclude-tags golden`, then
+    `bash tool/coverage_gate.sh coverage/lcov.info 90 lib/core/money lib/core/time lib/core/ids lib/core/text lib/core/errors`
 - Format: `dotnet format` · `dart format .`
+- Invisible and bidi characters (repo-wide; CI from step 14): `perl .github/scripts/check_invisible_chars.pl`;
+  its tests: `bash .github/scripts/test/check_invisible_chars_test.sh`
 - Shared test vectors: C# runs them inside `Kitaab.UnitTests` (`TestVectors/`, one runner per suite;
-  the catalog test checks `contracts/test-vectors/catalog.json`). Dart: TBD in Part B
+  the catalog test checks `contracts/test-vectors/catalog.json`). Dart (in `mobile/`): `flutter test
+  test/test_vectors` (one registry, `runners.dart`; its catalog test checks the same file and that the
+  bundled `assets/seed/currencies.json` is byte-identical). Dart coverage: `flutter test --coverage`
+  (writes `coverage/lcov.info`; the gate is wired in `mobile.yml` in step 14)
 
 ## Phases
 Build in **vertical slices**: each phase delivers the backend, sync, and

@@ -1,6 +1,5 @@
-# Supply-chain and secret checks (PLAN §4.1, §15.1; Phase 1 acceptance item 2). Also runs weekly, so
-# new advisories are caught for code that hasn't changed. The Dart checks (OSV-Scanner on
-# pubspec.lock, the Dart license check) join when mobile/ exists.
+# Supply-chain, secret and source checks (PLAN §4.1, §15.1; Phase 1 acceptance item 2). Also runs
+# weekly, so new advisories are caught for code that hasn't changed.
 name: security
 
 # Branches run through their pull request, and main on push, so a commit is checked once.
@@ -78,3 +77,51 @@ jobs:
 
       - name: Licenses match the allowlist (PLAN §4.1)
         run: dotnet nuget-license --input Kitaab.slnx --include-transitive --allowed-license-types allowed-licenses.json
+
+  source-hygiene:
+    name: No raw invisible or bidi characters in sources (Trojan Source)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check every tracked source file
+        run: perl .github/scripts/check_invisible_chars.pl
+
+      - name: The check's own tests
+        run: bash .github/scripts/test/check_invisible_chars_test.sh
+
+  dart-dependencies:
+    name: Dart vulnerabilities and licenses
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install OSV-Scanner 2.7.1
+        working-directory: .
+        run: |
+          curl --fail --silent --show-error --location --output /tmp/osv-scanner \
+            https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  /tmp/osv-scanner" | sha256sum --check
+          chmod +x /tmp/osv-scanner
+
+      - name: Known vulnerabilities in pubspec.lock
+        run: /tmp/osv-scanner scan source --lockfile=pubspec.lock
+
+      - uses: ./.github/actions/setup-flutter
+
+      - name: Licenses match the allowlist (PLAN §4.1)
+        run: |
+          flutter pub get
+          dart pub global activate very_good_cli 1.7.0
+          dart pub global run very_good_cli:very_good packages check licenses \
+            --dependency-type=direct-main --dependency-type=direct-dev --dependency-type=transitive \
+            --allowed=MIT,BSD-2-Clause,BSD-3-Clause,Apache-2.0,ISC,Zlib,Unicode-3.0

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ (API 31+): cloud backup and device-to-device transfer (ADR-0002, PLAN §8). The
+     encrypted database and its key never leave the phone this way, so a restored or new phone never
+     gets a database without its key. The account (sync) and backup files (F31) restore data instead.
+     Paths must match lib/core/db/encrypted_database.dart and flutter_secure_storage's defaults; a test
+     checks them (test/android/backup_rules_test.dart). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="db" />
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="db" />
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+    </device-transfer>
+</data-extraction-rules>

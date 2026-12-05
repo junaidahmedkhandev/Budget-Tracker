@@ -1,0 +1,27 @@
+# Installs Flutter 3.50.1 from Google's release archive, checked against the SHA-256 that Google
+# publishes in releases_linux.json (PLAN §4.3). The same pins are in mobile/tool/goldens/Dockerfile.
+# A Flutter upgrade changes both, plus mobile/pubspec.yaml's `flutter:` constraint.
+name: Set up Flutter
+description: Flutter 3.50.1 stable, pinned by SHA-256, with analytics off.
+runs:
+  using: composite
+  steps:
+    - name: Download and check Flutter 3.50.1
+      shell: bash
+      run: |
+        archive=stable/linux/flutter_linux_3.50.1-stable.tar.xz
+        curl --fail --silent --show-error --location --output "$RUNNER_TEMP/flutter.tar.xz" \
+          "https://storage.googleapis.com/flutter_infra_release/releases/$archive"
+        echo "4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678  $RUNNER_TEMP/flutter.tar.xz" \
+          | sha256sum --check
+        tar --extract --xz --file "$RUNNER_TEMP/flutter.tar.xz" --directory "$RUNNER_TEMP"
+        rm "$RUNNER_TEMP/flutter.tar.xz"
+        echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+    - name: Configure Flutter
+      shell: bash
+      run: |
+        git config --global --add safe.directory "$RUNNER_TEMP/flutter"
+        flutter config --no-analytics
+        dart --disable-analytics
+        flutter --version

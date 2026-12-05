@@ -1,0 +1,17 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 7654321 Realtime: 7654321
+
+** MEMINFO in pid 9876 [com.example.kitaab.dev] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    24576    24500        0        0    26000    40960    30000    10960
+        TOTAL   123456   100000    15000        0   190000    53248    36144    17104
+
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:     7000                          14000
+         Native Heap:    24500                          26000
+
+           TOTAL PSS:   123456            TOTAL RSS:   190000       TOTAL SWAP PSS:        0

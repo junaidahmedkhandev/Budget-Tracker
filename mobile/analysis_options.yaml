@@ -1,0 +1,21 @@
+include: package:very_good_analysis/analysis_options.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    # Generated code is checked by regenerating it in CI (ADR-0008), not by our lints.
+    - "**/*.g.dart"
+    - lib/core/api/generated/**
+    - lib/core/l10n/generated/**
+    - test/drift/**/generated/**
+
+linter:
+  rules:
+    # This is an app, not a published package: documenting every public member would mostly restate
+    # names. Comments explain intent where it isn't obvious instead (owner-approved, Phase 1).
+    public_member_api_docs: false
+
+plugins:
+  riverpod_lint: 3.2.0

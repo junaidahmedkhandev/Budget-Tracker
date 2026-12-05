@@ -1,0 +1,136 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kitaab/app/app.dart';
+import 'package:kitaab/core/config/app_config.dart';
+import 'package:kitaab/core/config/app_info.dart';
+import 'package:kitaab/core/config/app_version.dart';
+import 'package:kitaab/core/db/app_database.dart';
+import 'package:kitaab/core/db/database_connection.dart';
+import 'package:kitaab/core/settings/local_settings.dart';
+
+/// The app version tests run as.
+const testAppVersion = AppVersion(1, 4, 0);
+
+const testAppInfo = AppInfo(
+  version: testAppVersion,
+  packageName: 'com.example.kitaab.dev',
+);
+
+final testAppConfig = AppConfig(
+  flavor: Flavor.dev,
+  apiBaseUrl: Uri.parse('http://10.0.2.2:8080'),
+);
+
+/// A container like the one `main` builds, on an in-memory database, as if
+/// [settings] had been saved.
+ProviderContainer createTestContainer({
+  AppDatabase? database,
+  Map<String, String> settings = const {},
+  AppConfig? config,
+  List<Override> overrides = const [],
+}) {
+  final db = database ?? AppDatabase(NativeDatabase.memory());
+  final container = ProviderContainer(
+    overrides: [
+      appDatabaseProvider.overrideWithValue(db),
+      initialSettingsProvider.overrideWithValue(settings),
+      appInfoProvider.overrideWithValue(testAppInfo),
+      appConfigProvider.overrideWithValue(config ?? testAppConfig),
+      ...overrides,
+    ],
+  );
+  addTearDown(() async {
+    container.dispose();
+    if (database == null) {
+      await db.close();
+    }
+  });
+  return container;
+}
+
+/// Pumps the app with [createTestContainer].
+Future<ProviderContainer> pumpApp(
+  WidgetTester tester, {
+  AppDatabase? database,
+  Map<String, String> settings = const {},
+  AppConfig? config,
+  List<Override> overrides = const [],
+}) async {
+  final container = createTestContainer(
+    database: database,
+    settings: settings,
+    config: config,
+    overrides: overrides,
+  );
+  await tester.pumpWidget(
+    UncontrolledProviderScope(container: container, child: const KitaabApp()),
+  );
+  await tester.pumpAndSettle();
+  return container;
+}
+
+/// A remote config body as the server sends it.
+Map<String, Object?> remoteConfigJson({
+  String minSupportedVersion = '1.0.0',
+  String latestVersion = '1.4.0',
+}) => {
+  'minSupportedVersion': minSupportedVersion,
+  'latestVersion': latestVersion,
+  'flags': <String, Object?>{},
+  'killSwitches': <String, Object?>{},
+  'notices': <Object?>[],
+  'maintenance': {'active': false, 'message': null},
+};
+
+/// The stored form of a cached remote config (`config.remote_cache`).
+String cachedConfigSetting({
+  required String minSupportedVersion,
+  String etag = '"v1"',
+}) => jsonEncode({
+  'etag': etag,
+  'config': remoteConfigJson(minSupportedVersion: minSupportedVersion),
+});
+
+/// Answers Dio requests from a function and records them.
+class FakeHttpAdapter implements HttpClientAdapter {
+  new(this.respond);
+
+  final ResponseBody Function(RequestOptions request) respond;
+  final List<RequestOptions> requests = [];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    return respond(options);
+  }
+
+  @override
+  void close({bool force = false}) {}
+
+  /// A JSON response.
+  static ResponseBody json(
+    Object? body, {
+    int status = 200,
+    Map<String, List<String>> headers = const {},
+  }) => ResponseBody.fromString(
+    jsonEncode(body),
+    status,
+    headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+      ...headers,
+    },
+  );
+
+  /// An empty response with [status].
+  static ResponseBody empty(int status) => ResponseBody.fromString('', status);
+}

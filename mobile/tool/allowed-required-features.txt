@@ -1,0 +1,6 @@
+# Hardware features the APK may require (ADR-0026). Everything else must be android:required="false".
+# One feature per line; '#' starts a comment. Adding a line needs the owner's approval.
+
+# Android implies this for every app ("default feature for all apps"). Phones, tablets and
+# Chromebooks all provide it.
+android.hardware.faketouch

@@ -1,0 +1,4 @@
+# Test tags (`flutter test --tags golden` / `--exclude-tags golden`).
+tags:
+  # Golden image tests: made and compared on Linux only (PLAN §17.1). On other systems they skip.
+  golden: {}

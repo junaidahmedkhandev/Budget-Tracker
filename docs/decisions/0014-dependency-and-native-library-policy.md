@@ -23,8 +23,10 @@ Android 15 and later. The Dart code generators all pin the same `analyzer` packa
   - The Dart generators are pinned as one compatible set: today `analyzer 14.x`, `build 5.0.x`,
     `source_gen 4.x`, `dart_style 3.x`.
   - The set is upgraded only as a whole, in its own commit, and must pass the D17 regeneration check.
-- **16 KB pages.** CI checks every `.so` in every APK and AAB for 16 KB ELF segment alignment, and fails
-  otherwise.
+- **16 KB pages.** CI checks every 64-bit `.so` (arm64-v8a, x86_64) in every APK and AAB for 16 KB ELF
+  segment alignment, and fails otherwise. 32-bit libraries are exempt, because devices with 16 KB pages
+  are 64-bit only (amended by ADR-0026, which adds armeabi-v7a).
+- **ABIs** (ADR-0026). A dependency with native code must ship armeabi-v7a, arm64-v8a and x86_64.
 - **License gates** in CI enforce the allowlist in PLAN §4.1.
 - **Icons:** Lucide (`flutter_lucide`, MIT; icons ISC) replaces Phosphor.
 

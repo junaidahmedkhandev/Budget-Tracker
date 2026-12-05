@@ -20,7 +20,7 @@ the defaults that were confirmed, and the details pinned down while confirming t
 | D10 | Claude API: `claude-haiku-5-5` for parsing (structured outputs), `claude-sonnet-5-5` for chat with read-only tools. No-training terms, pricing and the final choice are confirmed at v1.1.6 |
 | D11 | On-device ML Kit text recognition first (Play Services model on Android to keep the app small), with AI as the fallback. iOS minimum version is re-checked when ML Kit is adopted |
 | D14 | No certificate pinning in v1; revisited in Phase 7 |
-| D15 | Android minSdk 24, targetSdk and compileSdk 36 (Flutter 3.50 supports API 24–37; Play has required target 36 since 31 Aug 2026). iOS 15.0 when iOS ships (Flutter's minimum). Re-checked whenever a plugin raises its own minimum |
+| D15 | Android minSdk 24, targetSdk and compileSdk 36 (Flutter 3.50 supports API 24–37; Play has required target 36 since 31 Aug 2026). iOS 15.0 when iOS ships (Flutter's minimum). Re-checked whenever a plugin raises its own minimum. **Amended by ADR-0026**: minSdk 24 is kept on purpose to reach older phones, and is raised only with the owner's approval |
 | D18 | No Apple sign-in on Android. In v1.1 it is iOS-only, and "add a password" covers moving to Android |
 | D19 | Sharing is by whole books |
 

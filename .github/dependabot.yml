@@ -1,5 +1,4 @@
-# Version updates. More ecosystems are added as their folders appear (pub arrives with mobile/ in
-# Phase 1).
+# Version updates. More ecosystems are added as their folders appear.
 version: 2
 updates:
   - package-ecosystem: nuget
@@ -38,6 +37,31 @@ updates:
       # PostgreSQL majors follow the managed database's version (PLAN §16.1), so they're upgraded by hand.
       - dependency-name: "*postgres"
         update-types: ["version-update:semver-major"]
+
+  # Dart and Flutter packages, pinned exactly in mobile/pubspec.yaml (PLAN §4.3). The Android Gradle
+  # plugin, Kotlin and Gradle versions come from the Flutter template and move with Flutter upgrades,
+  # so there's no gradle entry.
+  - package-ecosystem: pub
+    directory: /mobile
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # The code-generation set is upgraded only as a whole (ADR-0014).
+      dart-code-generation:
+        patterns:
+          - build_runner
+          - drift
+          - drift_dev
+          - freezed
+          - freezed_annotation
+          - json_annotation
+          - json_serializable
+          - riverpod_annotation
+          - riverpod_generator
+          - riverpod_lint
+          - swagger_parser
 
   - package-ecosystem: github-actions
     directory: /

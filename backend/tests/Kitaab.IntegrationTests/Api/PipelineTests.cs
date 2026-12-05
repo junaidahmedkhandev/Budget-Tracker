@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Kitaab.IntegrationTests.Api;
 
@@ -17,6 +20,18 @@ public sealed class PipelineTests(ApiFactory factory) : IClassFixture<ApiFactory
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         body.ShouldBe("""{"status":"Healthy"}""");
         response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Json_rejects_unknown_fields_and_numbers_written_as_strings()
+    {
+        var options = factory.Services
+            .GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
+
+        options.UnmappedMemberHandling.ShouldBe(JsonUnmappedMemberHandling.Disallow);
+        options.NumberHandling.ShouldBe(JsonNumberHandling.Strict);
+        Should.Throw<JsonException>(() => JsonSerializer.Deserialize<AmountProbe>("""{"amountMinor":"12345"}""", options));
+        JsonSerializer.Deserialize<AmountProbe>("""{"amountMinor":12345}""", options)!.AmountMinor.ShouldBe(12345);
     }
 
     [Fact]
@@ -85,4 +100,6 @@ public sealed class PipelineTests(ApiFactory factory) : IClassFixture<ApiFactory
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         document.RootElement.GetProperty("openapi").GetString()!.ShouldStartWith("3.1");
     }
+
+    private sealed record AmountProbe(long AmountMinor);
 }

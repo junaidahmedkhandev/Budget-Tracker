@@ -1,0 +1,8 @@
+# gen-l10n (PLAN §13). Generated files are committed and checked in CI (ADR-0008).
+arb-dir: l10n
+template-arb-file: app_en.arb
+output-dir: lib/core/l10n/generated
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false
+required-resource-attributes: true

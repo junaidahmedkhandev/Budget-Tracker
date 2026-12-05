@@ -1,0 +1,174 @@
+# Mobile CI (PLAN §17.1; Phase 1 acceptance items 2, 5, 8, 9, 11; ADR-0014, ADR-0026). Actions are
+# pinned by commit SHA; Flutter is pinned by SHA-256 (.github/actions/setup-flutter).
+name: mobile
+
+# Branches run through their pull request, and main on push, so a commit is checked once.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - "contracts/**"
+      - ".github/actions/setup-flutter/**"
+      - ".github/workflows/mobile.yml"
+  pull_request:
+    paths:
+      - "mobile/**"
+      - "contracts/**"
+      - ".github/actions/setup-flutter/**"
+      - ".github/workflows/mobile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: mobile
+
+jobs:
+  checks:
+    name: Format, analyze, generated code, tests and coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-flutter
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Format
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Analyze (very_good_analysis and riverpod_lint)
+        run: flutter analyze
+
+      - name: Generated code is current (SPEC §18 D17, ADR-0008)
+        run: |
+          flutter gen-l10n
+          dart run build_runner build --delete-conflicting-outputs
+          dart run swagger_parser
+          dart run drift_dev make-migrations
+          if [ -n "$(git status --porcelain -- .)" ]; then
+            echo "::error::Generated files differ from the committed ones. Rerun code generation and commit."
+            git status --porcelain -- .
+            git diff -- . | head -200
+            exit 1
+          fi
+
+      - name: Tests with coverage (goldens run in their own job)
+        run: flutter test --coverage --exclude-tags golden
+
+      - name: Domain coverage of at least 90% (PLAN §17.1)
+        run: |
+          bash tool/coverage_gate.sh coverage/lcov.info 90 \
+            lib/core/money lib/core/time lib/core/ids lib/core/text lib/core/errors
+
+      - name: Tool tests
+        run: |
+          bash tool/test/check_scripts_test.sh
+          bash tool/test/ci_tools_test.sh
+          pwsh -NoProfile -File tool/test/memory_check_parser_test.ps1
+
+  android:
+    name: Android build, ABIs, required features, minSdk and 16 KB alignment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      APK: build/app/outputs/flutter-apk/app-dev-release.apk
+      AAB: build/app/outputs/bundle/devRelease/app-dev-release.aab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-flutter
+
+      - name: Use JDK 17 (the runner's preinstalled one)
+        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+
+      # Gradle's downloads (wrapper, plugins, dependencies) are cached, so a build doesn't depend on
+      # Maven Central answering every time (it once returned HTTP 429). actions/cache rather than
+      # gradle/actions/setup-gradle, whose default cache provider is proprietary. Restore and save are
+      # separate steps, so the cache is saved whenever the build itself succeeded, from any branch,
+      # even if a later check fails. GitHub scopes a cache saved by a pull request to that pull
+      # request; main saves its own on its first push run.
+      - name: Restore the Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/android/**/*.gradle.kts', 'mobile/android/gradle.properties', 'mobile/android/gradle/wrapper/gradle-wrapper.properties', 'mobile/pubspec.lock', '.github/actions/setup-flutter/action.yml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Build the dev release APK and App Bundle
+        run: |
+          flutter pub get
+          flutter build apk --release --flavor dev --dart-define-from-file=config/dev.json
+          flutter build appbundle --release --flavor dev --dart-define-from-file=config/dev.json
+          ls -l "$APK" "$AAB"
+
+      - name: Save the Gradle cache (after a successful build, when the key is new)
+        if: steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
+      - name: Every ABI ships, with the same native libraries (ADR-0026)
+        run: |
+          bash tool/check_apk_abis.sh --require libflutter.so --require libapp.so "$APK"
+          bash tool/check_apk_abis.sh --require libflutter.so --require libapp.so "$AAB"
+
+      # One aapt2 badging read for both: the Play filters (ADR-0026) and the dev flavor's launcher
+      # name from the manifest placeholder (ADR-0019). On a failure the script prints the whole
+      # badging output.
+      - name: minSdk 24, INTERNET, no required hardware, launcher name
+        run: |
+          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          AAPT2="$build_tools/aapt2" bash tool/check_manifest_reach.sh --label "Budget Tracker Dev" "$APK"
+
+      - name: 16 KB alignment of the 64-bit libraries (ADR-0014)
+        run: |
+          perl tool/check_16kb_alignment.pl "$APK"
+          perl tool/check_16kb_alignment.pl "$AAB"
+          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          "$build_tools/zipalign" -c -P 16 -v 4 "$APK" | tail -n 3
+
+      - name: Sizes (SPEC §15 download budget is per device, from the App Bundle)
+        run: |
+          {
+            echo "### Dev release sizes"
+            echo "- Universal APK (all three ABIs): $(du -h "$APK" | cut -f1)"
+            echo "- App Bundle: $(du -h "$AAB" | cut -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  goldens:
+    name: Goldens (Linux only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-flutter
+
+      - name: Compare the goldens (images come from the Update goldens workflow)
+        run: |
+          flutter pub get
+          flutter test --tags golden

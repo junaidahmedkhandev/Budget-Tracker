@@ -26,5 +26,6 @@
 *.g.dart linguist-generated=true
 *.freezed.dart linguist-generated=true
 mobile/lib/core/api/generated/** linguist-generated=true
+mobile/lib/core/l10n/generated/** linguist-generated=true
 contracts/openapi.json linguist-generated=true
 backend/src/Kitaab.Infrastructure/Persistence/Migrations/** linguist-generated=true
