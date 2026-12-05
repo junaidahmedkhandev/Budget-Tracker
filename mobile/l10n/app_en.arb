@@ -96,6 +96,18 @@
   "@databaseErrorBodyDamaged": {
     "description": "Body of the data error screen when the data file is damaged or not in the expected format (ADR-0002). Start fresh is offered at once."
   },
+  "appStartErrorTitle": "The app couldn't start",
+  "@appStartErrorTitle": {
+    "description": "Title of the error screen when starting failed for a reason outside the data, such as the app's files folder or version (ADR-0002). Only Try again is offered."
+  },
+  "appStartErrorBody": "Something went wrong while the app was starting. Your data hasn't changed. Try again, or restart the phone and open the app again.",
+  "@appStartErrorBody": {
+    "description": "Body of the app start error screen."
+  },
+  "appStartErrorRetryFailed": "It still couldn't start.",
+  "@appStartErrorRetryFailed": {
+    "description": "Shown after a retry on the app start error screen fails."
+  },
   "databaseErrorRetryFailed": "Still can't open it.",
   "@databaseErrorRetryFailed": {
     "description": "Shown after a retry on the data error screen fails."

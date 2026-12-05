@@ -88,6 +88,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your data is still on this phone, but its file looks damaged, so the app can\'t open it. You can try again, or set it aside and start fresh. The damaged file is kept, not deleted.';
 
   @override
+  String get appStartErrorTitle => 'The app couldn\'t start';
+
+  @override
+  String get appStartErrorBody =>
+      'Something went wrong while the app was starting. Your data hasn\'t changed. Try again, or restart the phone and open the app again.';
+
+  @override
+  String get appStartErrorRetryFailed => 'It still couldn\'t start.';
+
+  @override
   String get databaseErrorRetryFailed => 'Still can\'t open it.';
 
   @override

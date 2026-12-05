@@ -88,6 +88,16 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کا ڈیٹا اب بھی اسی فون پر ہے، لیکن اس کی فائل خراب لگتی ہے، اس لیے ایپ اسے نہیں کھول سکتی۔ آپ دوبارہ کوشش کر سکتے ہیں، یا اسے الگ رکھ کر نئے سرے سے شروع کر سکتے ہیں۔ خراب فائل رکھی جاتی ہے، حذف نہیں کی جاتی۔';
 
   @override
+  String get appStartErrorTitle => 'ایپ شروع نہیں ہو سکی';
+
+  @override
+  String get appStartErrorBody =>
+      'ایپ شروع ہوتے وقت کچھ غلط ہو گیا۔ آپ کا ڈیٹا تبدیل نہیں ہوا۔ دوبارہ کوشش کریں، یا فون ری اسٹارٹ کر کے ایپ دوبارہ کھولیں۔';
+
+  @override
+  String get appStartErrorRetryFailed => 'ایپ اب بھی شروع نہیں ہو سکی۔';
+
+  @override
   String get databaseErrorRetryFailed => 'اب بھی نہیں کھل سکا۔';
 
   @override

@@ -242,6 +242,24 @@ abstract class AppLocalizations {
   /// **'Your data is still on this phone, but its file looks damaged, so the app can\'t open it. You can try again, or set it aside and start fresh. The damaged file is kept, not deleted.'**
   String get databaseErrorBodyDamaged;
 
+  /// Title of the error screen when starting failed for a reason outside the data, such as the app's files folder or version (ADR-0002). Only Try again is offered.
+  ///
+  /// In en, this message translates to:
+  /// **'The app couldn\'t start'**
+  String get appStartErrorTitle;
+
+  /// Body of the app start error screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong while the app was starting. Your data hasn\'t changed. Try again, or restart the phone and open the app again.'**
+  String get appStartErrorBody;
+
+  /// Shown after a retry on the app start error screen fails.
+  ///
+  /// In en, this message translates to:
+  /// **'It still couldn\'t start.'**
+  String get appStartErrorRetryFailed;
+
   /// Shown after a retry on the data error screen fails.
   ///
   /// In en, this message translates to:
