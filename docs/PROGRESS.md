@@ -33,9 +33,15 @@
   CMake 3.22.1 may stay. (4) `stay_on_while_plugged_in`: Claude never changed it (MIUI refused the
   write); it reads 0. (5) The `.gitignore` `.fake` line isn't the owner's: it comes from the Ionide
   F# extension (see the log); not committed.
-- **Next action: the owner reviews ADR-0027.** If approved: update PLAN §3.4 and `memory_check.ps1`
-  as the ADR says, re-measure, and finish step 18. The owner can turn off MIUI's "USB debugging
-  (Security settings)" until the next 720p run.
+- **ADR-0027 accepted** (owner, 2026-12-05, with changes: MiB, an estimated release-build scenario peak,
+  the Dart heap measured, two carried-forward items). PLAN §3.4, `memory_check.ps1` and the in-app
+  alarm updated; re-measured within the budget and the alarms. **Step 18 is done**, and the Phase 1
+  acceptance review is below. `.gitignore` restored to its committed version (the owner uninstalled
+  Ionide).
+- **Next action: push point 3.** The owner pushes the commits after `fba4a91`; CI must go green (no
+  golden changes expected). Then the owner decides on merging PR #3 from the acceptance review below.
+  The owner can turn MIUI's "USB debugging (Security settings)" off; it's needed again only for the
+  next `memory_check.ps1` run (720 × 1600).
 
 **History of push point 2** (kept for reference): steps 9–14 were pushed and PR #3 opened (2026-12-04). First CI
   results: `mobile` / checks, `security` and the backend build green; `mobile` / Android failed on `resValue` under AGP 9
@@ -70,6 +76,34 @@
      committed `9e54cbe` and all 9 checks passed on it.
 - **Still open: after PR #3 merges**, delete the entry in `contracts/oasdiff-err-ignore.txt`.
 
+### Phase 1 acceptance review (PLAN §19, 2026-12-05), for the decision on merging PR #3
+
+Each criterion is **done**, **done with a note**, or **moved to the before-release list** (with the
+reason). "CI" means GitHub Actions on PR #3, all 9 checks green on `fba4a91`; the commits after it
+(the ADR-0027 work) are checked at push point 3.
+
+| # | Criterion | Status |
+|---|---|---|
+| 1 | `docker compose up` starts PostgreSQL 18, the S3 store and Mailpit, all healthy; `.env.example` documents every variable | **Done with a note**: verified in CI (`backend.yml` waits for `/health/ready`, checks that postgres, seaweedfs and mailpit report `healthy`, and reads `/v1/config`). Not run on this PC: Docker isn't installed (owner, 2026-12-02); when it is, run it locally once. `.env.example` done in step 6 |
+| 2 | Actions (backend, mobile, security) green on the pushed branch, with every listed check | **Done**: all 9 checks green on `fba4a91`, covering warnings as errors, both format checks, analyze, all tests and the coverage gates (.NET ≥ 90% Domain and Application; Dart ≥ 90% `lib/core`), the license gates, vulnerable packages, OSV-Scanner, gitleaks, the D17 code-generation check, 16 KB alignment, and the ABI, required-feature and minSdk checks on the APK and AAB. The later commits still need their run (push point 3) |
+| 3 | Backend skeleton (modules and architecture tests, ProblemDetails with `code` and `correlationId`, Serilog JSON with the denylist test, OpenTelemetry off by default, health endpoints, options fail fast, the NFKC self-test in the `-extra` image, `GET /v1/config` with an ETag, `openapi.json` on build, Scalar in Development only) | **Done** (steps 3–5, 7–8): `ScrubbingTests`, `StartupTests`, the image test in CI; Scalar is mapped only when `IsDevelopment()`; exporters are off unless configured (`ObservabilitySetup`) |
+| 4 | Initial migration (schemas, `reference.currencies`, `admin.remote_config`); the bundle builds and applies to an empty database in CI | **Done** (step 5; CI re-runs the bundle and counts the currencies) |
+| 5 | Flutter skeleton: flavors, English/Urdu with RTL, the 5-tab shell with guards, Drift v1 with snapshot and migration test, error handling and the crash wrapper, the forced-update screen (widget test plus a manual check) | **Done with a note**: all built and tested (steps 11.1–11.4); on the phone the release build runs, switches to Urdu RTL, keeps the setting across restarts and opens offline (owner's checks, 2026-12-05). **The forced update's manual check against a real API is moved to the before-release list**: `/v1/config` needs PostgreSQL, and there's no Docker here. It can be done as soon as Docker is installed (steps under "Unverified items"), or on staging in Phase 4 |
+| 6 | D1 spike recorded in ADR-0002 and final (FTS5 `contentless_delete=1`, the cipher, 16 KB alignment, the open time on the reference phone, APK size change, a large sort with no plaintext temp file, `TEMP_STORE=2` in the Android build) | **Done with a note**: ADR-0002 is final (host and phone). The open time was measured on the development phone (7.1 ms normal start), not the 2–4 GB reference phone; **the reference phone and the 1 GB phone are on the before-release list** (ADR-0026 amendment) |
+| 7 | Urdu typeface benchmark in ADR-0015, with a decision for dense screens | **Done with a note**: Nastaliq everywhere (p90 ≤ 3.9 ms build, ≤ 7.2 ms raster). Measured on the development phone, so **a re-run on a low-end phone is on the before-release list**; Naskh takes over dense screens if the 16 ms rule fails there |
+| 8 | Design system A, Sukoon: tokens, type scale, the Phase 1–2 components in the dev-only gallery with goldens (light/dark × LTR/RTL × 1.0/2.0, Linux only), the contrast test | **Done**: step 13; 128 goldens green in CI against the bot's images (`fba4a91`), including the owner's review fixes (paisa sample sign, badge icons) |
+| 9 | Money, time, ID and normalization primitives pass the Phase 1 vector suites in both stacks | **Done** (steps 3 and 10; both stacks pass every suite) |
+| 10 | CLAUDE.md Commands filled in; PROGRESS lists every dependency with version, license and reason | **Done**: Commands cover the backend, mobile, device runs and the memory check; `flutter_driver` added to the dependency list (2026-12-05) |
+| 11 | Memory and old phones: the scenario and `memory_check.ps1` exist; the app runs on the 1 GB API 24 emulator, the 2 GB API 36 emulator and the reference phone; the numbers are recorded against §3.4 | **Done with a note, part moved**: the scenario and the script exist and were fixed on their first device run; with the ADR-0027 method the development phone is within the budget and the alarms (Home 92.8 MiB, scenario 194.8 MiB PSS and 242 MiB RSS, Dart heap 22.9 MiB). **The API 24 / 1 GB and 2 GB runs and the 2–4 GB reference phone are on the before-release list**: the owner chose no emulators for now (ADR-0026 amendment), and the development phone isn't the reference device (owner, 2026-12-05) |
+
+**Before-release list from Phase 1** (all under "Unverified items"): the forced update against a real
+API; the 1 GB Android 7.0 and 2 GB current-Android runs (app start, memory, TLS, the database open time,
+the font benchmark); the 2–4 GB reference phone (SPEC §15 targets and memory); a 32-bit-only phone for
+the memory scenario; a real Keystore loss; Sentry events once a DSN exists.
+
+**Open before merging PR #3**: push point 3's CI run (the ADR-0027 commits) going green. Nothing else
+in the Phase 1 criteria is waiting on this PC.
+
 ### Phase 1 plan (approved by the owner on 2026-12-02, with changes)
 
 Order: work that needs neither Flutter nor Android first. There are three stop points where the
@@ -95,13 +129,13 @@ owner installs tools.
 | 14 | CI, in parts: **14.1** check tools · 14.2 workflows. **14.1 done**: `tool/check_16kb_alignment.pl` (reads the ELF program headers of every arm64-v8a and x86_64 library in an APK or AAB, needs only perl and unzip), `tool/coverage_gate.sh` (domain line coverage, 99.7% today against 90%), both with tests (`tool/test/ci_tools_test.sh`, 11 pass); the memory parser test now runs under pwsh on Linux too. The Dart license check with PLAN §4.1's allowlist passes locally: 134 packages (BSD-3-Clause 106, MIT 23, Apache-2.0 4, BSD-2-Clause 1). | — | |
 | 14.2 | CI: `mobile.yml` (analyze, format, tests with the coverage gate, the D17 generated-code check, the APK and AAB checks for ABIs, required features, minSdk and INTERNET, 16 KB alignment of 64-bit libraries, licenses, OSV-Scanner, goldens on Linux), the invisible-character check, and the Update goldens workflow. **Push point 2**: the owner pushes | Flutter | **done**: `mobile.yml` with three jobs: `checks` (format, analyze with riverpod_lint, the D17 generated-code check, tests with coverage, the 90% domain gate, the tool tests), `android` (dev release APK and AAB; the ABI check on both; minSdk 24, INTERNET and no required hardware from `aapt2`; 16 KB alignment of the 64-bit libraries with `check_16kb_alignment.pl` and `zipalign -P 16`; sizes in the run summary), `goldens` (Linux). `update-goldens.yml` regenerates the images on a branch in two jobs, started by the `update-goldens` label on a pull request from this repository whose head isn't `main` (or by `workflow_dispatch` once the workflow is on `main`). Both jobs use the PR's head commit, and the push to `HEAD:refs/heads/<branch>` fails if the branch moved, so images never pair with newer code. The jobs: so the write token never meets project code: `generate` (read-only token, no stored credentials) runs the tests with `--update-goldens` and uploads only the `.png` files; `commit` (write access, no Flutter, no project code) accepts only regular `.png` files with PNG magic bytes and safe lowercase paths under `test/goldens`, replaces the images and pushes. Artifact actions pinned by SHA: upload-artifact v7.0.2, download-artifact v8.0.2 (owner review before push point 2). `security.yml` gains `source-hygiene` (the invisible-character check and its tests) and `dart-dependencies` (OSV-Scanner 2.7.1 by SHA-256, clean locally on 142 packages; very_good_cli 1.7.0 license check, clean locally on 134). Flutter installs from Google's archive pinned by SHA-256 through `.github/actions/setup-flutter`. Running the generators again before committing found two stale Riverpod hashes, now regenerated: the D17 check works. **The golden images come from the Update goldens workflow after push point 2**: until then the `goldens` job has nothing to compare against and fails |
 | — | **STOP: Android Studio** and the phone, plus two emulators for the memory test: API 24 x86_64 with 1 GB RAM and API 36 x86_64 with 2 GB RAM (ADR-0026) | — | **phone only** (owner, 2026-12-05): no emulators for now (ADR-0026 amendment); the API 24 and 1–2 GB checks are under "Unverified items", due before release. Android Studio installed by the owner. Claude checked the setup and, with the owner's approval, installed cmdline-tools 24.0 (17093898, SHA-1 checked), `platforms/android-36` and `ndk/28.2.13676358` with the new Android CLI, and accepted the licenses: the Android toolchain in `flutter doctor` is green. JDK: Android Studio's bundled OpenJDK 25.0.4.1 (owner's choice; CI uses 17) |
-| 15–18 | Run on the phone, encrypted-DB spike (open time, APK size), Urdu font benchmark, the first memory measurement against PLAN §3.4, wrap-up. **Push point 3**, report | Android Studio, phone | **15 done**: the first local Android build (it needed `kotlin.incremental=false`, see "Development machine"); every CI APK check passes on it locally (three ABIs with 6 libraries each, minSdk 24, INTERNET, no required hardware, launcher name, 16 KB alignment of 12 libraries, `zipalign -P 16`); the release APK (64.5 MB universal) runs on the phone as arm64-v8a and as armeabi-v7a; the owner's manual checks all passed (tabs and Add, Urdu RTL with Nastaliq, the language kept after a restart, the gallery at dark/RTL/2×, offline in Airplane mode, the largest system text size). **16 done**: ADR-0002 phone part, configuration final. **17 done**: ADR-0015, Nastaliq everywhere. **18 blocked**: the memory budget is exceeded; the owner chose to measure Home on the compiled release build and asked for evidence first; ADR-0027 (Proposed) has it and proposes the budgets, waiting for approval. The memory scenario couldn't fail in profile mode and never got past round 1; fixed and re-run. Not yet pushed |
+| 15–18 | Run on the phone, encrypted-DB spike (open time, APK size), Urdu font benchmark, the first memory measurement against PLAN §3.4, wrap-up. **Push point 3**, report | Android Studio, phone | **15 done**: the first local Android build (it needed `kotlin.incremental=false`, see "Development machine"); every CI APK check passes on it locally (three ABIs with 6 libraries each, minSdk 24, INTERNET, no required hardware, launcher name, 16 KB alignment of 12 libraries, `zipalign -P 16`); the release APK (64.5 MB universal) runs on the phone as arm64-v8a and as armeabi-v7a; the owner's manual checks all passed (tabs and Add, Urdu RTL with Nastaliq, the language kept after a restart, the gallery at dark/RTL/2×, offline in Airplane mode, the largest system text size). **16 done**: ADR-0002 phone part, configuration final. **17 done**: ADR-0015, Nastaliq everywhere. **18 done**: over the old budget at first; the owner chose to measure Home on the compiled release build; ADR-0027 accepted with the evidence; PLAN §3.4, `memory_check.ps1` (MiB, 720 × 1600, the Dart heap through the VM service) and the in-app alarm updated; within the budget and the alarms (Home 92.8 MiB, scenario 194.8 PSS / 242 RSS, Dart heap 22.9). Phase 1 acceptance review above. **Push point 3** next The memory scenario couldn't fail in profile mode and never got past round 1; fixed and re-run. Not yet pushed |
 
-**First memory measurement** (step 18, 2026-12-05, development phone, PLAN §3.4 budget). Over budget;
-**waiting for the owner's decision** (ADR-0026: stop and ask before changing numbers or design).
-**Follow-up (2026-12-05)**: the owner chose to measure Home on the release build after Android compiles
-it. The 1080p and 720p breakdowns, the items we control and the proposed budgets are in ADR-0027
-(Proposed). The first readings below stay as they were taken.
+**First memory measurement** (step 18, 2026-12-05, development phone, the old PLAN §3.4 budget). Over
+that budget, so Claude stopped (ADR-0026). **Resolved by ADR-0027** (accepted): Home is measured on the
+compiled release build at 720 × 1600, the scenario has alarms, and everything is within them (Home
+92.8 MiB, scenario 194.8 MiB PSS and 242 MiB RSS, Dart heap 22.9 MiB). The first readings below stay as
+they were taken ("MB" there is MiB: the tool divided by 1,024).
 
 `tool/memory_check.ps1` (profile build, installed just before; total PSS from `dumpsys meminfo`):
 
@@ -150,6 +184,13 @@ Dart heap and engine allocations), native heap 25 MB. Points for the decision:
   goldens** workflow (PLAN §17.1).
 
 **Carried forward** (deliberately not in Phase 1):
+- **`--split-debug-info` and `--obfuscate`** for release builds, **with Sentry symbol upload**: Phase 2
+  (owner, ADR-0027). Sentry needs the split symbols to read Dart stack traces, and `libapp.so` gets
+  smaller; measure the memory effect with `memory_check.ps1` then.
+- **The Impeller OpenGLES test**: Phase 7 (owner, ADR-0027). `io.flutter.embedding.android.ImpellerBackend`
+  = `opengles` in the manifest, measured against Vulkan with `memory_check.ps1` and a frame-time
+  benchmark (like `urdu_font_benchmark_test.dart`) before choosing; Graphics is the largest part of
+  Home (18–39 MiB of `EGL mtrack`).
 - `X-Device-Id` (PLAN §10.1) arrives in Phase 2 with the device identity and sessions; Phase 1 sends
   the other app headers.
 - The `forced_update_shown` analytics event arrives with the consent-gated analytics client in Phase 2.
@@ -362,7 +403,7 @@ proposals, including D1–D19 and the six Section 4 proposals.
 | 0024 | Reset a forgotten app PIN with the phone's screen lock (asked once, default on) | Accepted (review; consent step added at approval) |
 | 0025 | Visual direction: A, Sukoon | Accepted (approval) |
 | 0026 | Install on as many Android phones as possible (minSdk 24, three ABIs, no required hardware, 1–2 GB RAM) | Accepted (owner, Phase 1); amends 0014 and 0017; amended 2026-12-05: no emulators until release |
-| 0027 | Memory budget: what is measured, and the numbers | **Proposed** (draft, 2026-12-05); PLAN §3.4 unchanged until the owner approves |
+| 0027 | Memory budget: what is measured, and the numbers (MiB; Home on the compiled release build at 720 × 1600) | Accepted (owner, 2026-12-05, with changes); PLAN §3.4 updated |
 
 ### SPEC.md changes made in Phase 0 (owner-approved)
 
@@ -435,6 +476,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and the migration bundle | 1 |
 | material_ui | 1.12.0 | BSD-3-Clause | Material widgets (separate package since Flutter 3.47) | 1 |
 | very_good_analysis (dev) | 11.1.0 | MIT | Strict lints | 1 |
+| flutter_driver (dev, SDK) | SDK (Flutter 3.50.1) | BSD-3-Clause | The memory scenario's driver samples the Dart heap through the VM service (`test_driver/memory_driver.dart`, ADR-0027). Already in the lockfile through integration_test; now direct | 1 |
 | uuid | 4.6.0 | MIT (dependencies: crypto 3.0.8, fixnum 1.1.1, both BSD-3-Clause) | UUIDv5 now (it hashes `utf8.encode(name)`, checked in its source); UUIDv7 from Phase 3 | 1 |
 | unorm_dart | 0.3.4 | MIT | NFKC for norm-v1 (Unicode 18 data) | 1 |
 | meta | 1.19.0 | BSD-3-Clause | `@immutable` for pure-Dart value types; the version Flutter pins | 1 |
@@ -532,7 +574,7 @@ set the trend between phases, not the verdict. Read over adb on 2026-12-05:
 | Python | Not installed (not required) |
 | Android (checked 2026-12-05) | Android Studio installed (owner). SDK at `C:\Users\Junaid\AppData\Local\Android\sdk` (`ANDROID_HOME` not set; Flutter finds it). platform-tools 37.0.3 (adb 1.0.41), build-tools 36.0.0, platforms android-36 and android-37.0, NDK 28.2.13676358 (Flutter 3.50.1's `ndkVersion`), cmdline-tools 24.0 in `cmdline-tools/latest`. Licenses accepted. JDK: Android Studio's JBR, OpenJDK 25.0.4.1 (none on PATH). Emulator 37.3.10 and an API 37 image with a `Medium_Phone` AVD came with Android Studio; unused. **`sdkmanager` is now a wrapper around the "Android CLI"** (`cmdline-tools/latest/bin/android.exe`): its `.bat` lets cmd split arguments at `;`, so install with `android.exe --no-metrics sdk install platforms/android-36 ndk/28.2.13676358` (slash names), with `JAVA_HOME` set to the JBR |
 | Android build (2026-12-05) | The first Gradle build **downloaded two SDK packages by itself**, without asking (AGP's automatic download; CI does the same): **Android SDK Platform 35** (a plugin compiles against 35) and **CMake 3.22.1** (`jni` 1.2.1, a transitive dependency, builds C code). Reported to the owner, who approved keeping both (2026-12-05). **`kotlin.incremental=false`** in `mobile/android/gradle.properties`: Kotlin's incremental compiler fails ("Could not close incremental caches") when plugin sources (pub cache on C:) and the build (E:) are on different drives. A first build takes about 10 minutes, later ones 6. adb isn't on PATH: `C:\Users\Junaid\AppData\Local\Android\sdk\platform-tools\adb.exe`. `check_manifest_reach.sh` needs `AAPT2=…\build-tools\36.0.0\aapt2.exe` |
-| Device runs | **`flutter drive` uninstalls the dev app when it ends**, with its data (its UID changed between runs), so keep nothing in the dev flavor. The font benchmark needs `--no-dds`. On the Redmi, MIUI refuses settings changes over adb (`settings put global stay_on_while_plugged_in`, `wm size`, `wm density`: `WRITE_SECURE_SETTINGS`) unless **"USB debugging (Security settings)"** is on in Developer options, and the toggle takes effect only after `adb kill-server`. The owner turned it on on 2026-12-05 for the 720p runs; it can be turned off until the next one. `stay_on_while_plugged_in` was never changed (it reads 0). `wm size` and `wm density` were reset after every run (the script's exit trap) and read 1080x2400 at 440 with no override afterwards. MIUI once switched USB debugging off after a disconnect, and once asked to authorize the PC again |
+| Device runs | **`flutter drive` uninstalls the dev app when it ends**, with its data (its UID changed between runs), so keep nothing in the dev flavor. The font benchmark needs `--no-dds`. On the Redmi, MIUI refuses settings changes over adb (`settings put global stay_on_while_plugged_in`, `wm size`, `wm density`: `WRITE_SECURE_SETTINGS`) unless **"USB debugging (Security settings)"** is on in Developer options, and the toggle takes effect only after `adb kill-server`. The owner turned it on on 2026-12-05 for the 720p runs; Claude finished with the phone the same day, so it can stay off until the next `memory_check.ps1` run. `stay_on_while_plugged_in` was never changed (it reads 0). `wm size` and `wm density` were reset after every run (the script's exit trap) and read 1080x2400 at 440 with no override afterwards. MIUI once switched USB debugging off after a disconnect, and once asked to authorize the PC again |
 | Missing | GitHub CLI, Docker Desktop (WSL 2), WSL status unknown. The Visual Studio C++ workload (Windows desktop builds only; not needed) |
 
 ## Setup required from the owner
@@ -575,12 +617,11 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   and a forced update show when `minSupportedVersion` in the Android versions entry of
   `admin.remote_config` is raised above 0.1.0.
 
-- **The memory budget on a device** (Phase 1 step 11.5, ADR-0026): **measured on the development phone
-  (2026-12-05) and over budget; waiting for the owner's decision** (ADR-0026: Claude stops and asks
-  before changing the numbers or the design). The owner chose the method (Home on the compiled release
-  build); the evidence and the proposed budgets are in **ADR-0027 (Proposed)**, waiting for approval. See "First memory measurement" under the Phase 1 plan.
-  The PSS parser works on Android 13's real output. Not done yet: the Dart heap in DevTools (40 MB
-  budget), read by hand during the scenario.
+- **The memory budget on a device** (Phase 1 step 11.5, ADR-0026, ADR-0027): **verified on the
+  development phone** (2026-12-05) with the accepted method: Home 92.8 MiB (budget 110), scenario
+  194.8 MiB PSS and 242 MiB RSS (alarms 210 and 265), Dart heap 22.9 MiB (budget 40, measured through
+  the VM service, no DevTools needed). These numbers are optimistic (6 GB phone); the real check is the
+  before-release item below.
 - **Android 7.0 (API 24) and 1–2 GB RAM, before release** (owner, 2026-12-05; ADR-0026 amendment: no
   emulators for now). Due in Phase 7, on a borrowed old phone or on emulators then:
   - the app installs, starts and runs on Android 7.0 (API 24), the minSdk floor
@@ -752,6 +793,22 @@ checked. Verified during the review (2026-12-02):
       no workspace `.vscode` folder. Its setting is `FSharp.suggestGitignore` (default true); "Don't
       show again" in the prompt, or that setting set to false, stops it. Not committed; the owner
       decides.
+  - ADR-0027 review (owner, 2026-12-05): accepted with changes, then applied, each part committed:
+    - MiB everywhere (ADR, PLAN, script output); the old "MB" figures were already MiB in practice.
+    - An estimated release-build scenario peak: the Home gap at 720 × 1600 between a just-installed
+      profile build (149,226 KiB, measured for this) and the compiled release build (89,361 KiB) is
+      59,865 KiB, so the 188.9 MiB peak becomes about 130.4 MiB for what users run.
+    - The Dart heap measured automatically: `test_driver/memory_driver.dart` samples the isolate group
+      through the VM service from the host (`flutter_driver` now a direct dev dependency). Peak used
+      22.9 MiB against 40.
+    - Carried forward: `--split-debug-info`/`--obfuscate` with Sentry symbols (Phase 2), the Impeller
+      OpenGLES test with a frame-time benchmark (Phase 7).
+    - PLAN §3.4, `memory_check.ps1` (release Home after compile at the phone's screen and 720 × 1600,
+      the scenario at 720 × 1600, MiB, a breakdown, the screen reset in `finally`), the parser test
+      (real Android 13 output, 5 pass) and `MemoryBudget.scenarioMaxRssBytes` (265 MiB) updated.
+      Re-measured: within the budget and the alarms. Step 18 done; the Phase 1 acceptance review is
+      at the top. Done with the phone, so the owner can turn MIUI's security toggle off.
+    - `.gitignore` restored with `git checkout -- .gitignore` after the owner uninstalled Ionide.
   - Owner review before push point 2 (2026-12-04): Update goldens split into a read-only `generate`
     and a no-project-code `commit` job with an untrusted-artifact check; then, because "Run workflow"
     exists only for workflows on the default branch, it starts from the `update-goldens` PR label and
