@@ -101,6 +101,9 @@ try {
   $flutterCmd = (Get-Command flutter).Source
   $drive = Start-Process -FilePath $flutterCmd -ArgumentList $driveArgs -NoNewWindow -PassThru `
     -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+  # Windows PowerShell 5.1 reports a null ExitCode for a -PassThru process unless its handle is
+  # read while it runs; without this a passing scenario counted as failed (stop point 2).
+  $null = $drive.Handle
   $scenarioSamples = @()
   while (-not $drive.HasExited) {
     $pss = Get-PssMb
@@ -129,7 +132,8 @@ try {
     "| Peak total PSS during the scenario | $peakPss MB | $PeakPssBudgetMb MB |"
   )
   if ($report) {
-    $data = $report.data
+    # The driver writes the test's reportData itself, not wrapped in "data".
+    $data = $report
     $lines += "| Peak RSS inside the app | $($data.maxRssMb) MB | $($data.budgetMaxRssMb) MB |"
     $lines += "| Image cache limit | $($data.imageCacheMb) MB | 24 MB, or 12 MB on a low-RAM phone |"
     $lines += '', '## RSS by step (MB)', ''

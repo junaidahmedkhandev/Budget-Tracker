@@ -30,7 +30,16 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // main() installs the app's last-resort handlers, which only log in
+    // debug builds. The test framework reports failures through
+    // FlutterError.onError, so with the app's handler in place a failing
+    // step in profile mode was swallowed and the test still passed (found on
+    // the phone at stop point 2). Put the framework's handlers back.
+    final testOnError = FlutterError.onError;
+    final testPlatformOnError = PlatformDispatcher.instance.onError;
     await app.main();
+    FlutterError.onError = testOnError;
+    PlatformDispatcher.instance.onError = testPlatformOnError;
     await tester.pumpAndSettle();
     sample('home after cold start');
 
@@ -71,8 +80,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       sample('round $round: component gallery');
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      // Not pageBack(): it looks for the tooltip "Back", and the app is in
+      // Urdu here, so the tooltip is translated.
+      await tapAndSettle(find.byType(BackButton));
 
       await tapAndSettle(find.byKey(const Key('more.language')));
       await tapAndSettle(find.byKey(const Key('language.en')));
