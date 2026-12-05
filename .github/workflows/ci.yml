@@ -5,6 +5,12 @@
 #
 # Concurrency lives only here: inside a called workflow, github.workflow is the caller's name, so a
 # group there would put backend and mobile in one group and cancel each other.
+#
+# A pull request's runs share one group per pull request, and a new push cancels the older run: only
+# its latest commit matters. Everything else (pushes to main, manual runs) gets a group per commit, so
+# no run there is ever cancelled or replaced: every commit on main gets its own "CI result".
+# "cancel-in-progress: false" with a shared group wouldn't be enough: GitHub keeps only one pending
+# run per group, so a third push would still cancel the second one while it waited.
 name: CI
 
 on:
@@ -17,8 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
