@@ -436,7 +436,7 @@ void main() {
       (SqlError.SQLITE_IOERR, DatabaseUnavailableReason.temporary),
       (266, DatabaseUnavailableReason.temporary), // SQLITE_IOERR_READ
       (SqlError.SQLITE_CANTOPEN, DatabaseUnavailableReason.temporary),
-      (SqlError.SQLITE_FULL, DatabaseUnavailableReason.temporary),
+      (SqlError.SQLITE_FULL, DatabaseUnavailableReason.diskFull),
       (SqlError.SQLITE_CORRUPT, DatabaseUnavailableReason.fileDamaged),
       (SqlError.SQLITE_ERROR, DatabaseUnavailableReason.unexpected),
     ]) {
@@ -457,12 +457,25 @@ void main() {
       });
     }
 
+    // No space left: errno 28 (ENOSPC) on Android and Linux; ERROR_DISK_FULL
+    // (112) and ERROR_HANDLE_DISK_FULL (39) on Windows, where tests run.
+    for (final errno in [28, 112, 39]) {
+      test('a file-system error with no space left ($errno) is diskFull', () {
+        expect(
+          databaseFailureOf(
+            FileSystemException('secret', 'C:/x', OSError('full', errno)),
+          ).code,
+          'database_unavailable:diskFull:fs:$errno',
+        );
+      });
+    }
+
     test('file system and key store errors keep only their codes', () {
       expect(
         databaseFailureOf(
-          const FileSystemException('secret', 'C:/x', OSError('full', 28)),
+          const FileSystemException('secret', 'C:/x', OSError('denied', 13)),
         ).code,
-        'database_unavailable:temporary:fs:28',
+        'database_unavailable:temporary:fs:13',
       );
       expect(
         databaseFailureOf(const KeyStoreWriteFailed('KeyStoreError')).code,

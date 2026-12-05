@@ -179,7 +179,8 @@ whatever its type, so a folder at `kitaab.db` isn't taken for "no database".
 | Secure storage can't read the entry, or refuses a write | `keyUnreadable` | plugin code, `write:<code>`, `write:verify` |
 | The entry isn't a key | `keyDamaged` | |
 | `SQLITE_NOTADB`: a wrong key, or a damaged header (they look the same) | `keyMismatch` | `sqlite:<extended code>` |
-| `BUSY`, `LOCKED`, `IOERR`, `CANTOPEN`, `FULL`, or a file-system error | `temporary` | `sqlite:<code>`, `fs:<OS error>` |
+| `BUSY`, `LOCKED`, `IOERR`, `CANTOPEN`, or another file-system error | `temporary` | `sqlite:<code>`, `fs:<OS error>` |
+| `SQLITE_FULL`, or a file-system error saying no space is left (errno 28 `ENOSPC` on Android; 112 and 39 on Windows, for the tests) | `diskFull` | `sqlite:<code>`, `fs:<OS error>` |
 | `SQLITE_CORRUPT`: the key opened the file, but pages are damaged | `fileDamaged` | `sqlite:<code>` |
 | An unencrypted file (header `SQLite format 3`) | `fileDamaged` | `plaintext` |
 | A damaged key record | `fileDamaged` | `keyRecord` |
@@ -190,19 +191,24 @@ treated as damaged, and kept if the user sets it aside. Crash reports carry
 `database_unavailable:<reason>[:<detail>]` only, never a message.
 
 ### What the error screen offers
-Start fresh no longer destroys anything, so every database reason offers it eventually, always after a
-confirmation. Nobody is stuck on Retry forever.
+Start fresh no longer destroys anything, and it's offered, always after a confirmation, wherever setting
+the data aside can help. Where it can't, the screen says what to do first, and offers Try again only
+(owner, second review of these fixes, 2026-12-05).
 
 | Reason | Text | Start fresh offered |
 |---|---|---|
-| `keyUnreadable`, `keyDamaged`, `keyMismatch`, `unexpected` | "secure storage didn't unlock it" | after 2 failed retries |
-| `temporary` | "busy, or storage full: free up space or restart" | after 3 failed retries |
+| `keyUnreadable`, `keyDamaged`, `keyMismatch` | "secure storage didn't unlock it" | after 2 failed retries |
+| `temporary` | "the phone is busy: try again, or restart the phone" | after 3 failed retries |
 | `fileDamaged` | "the file looks damaged; it's kept" | at once, next to Retry |
+| `diskFull` | "storage is full: free up some space, then try again" | never: setting the data aside frees nothing, and a new database needs space too |
+| `unexpected` | "update the app from the Play Store, then try again" | never: most likely a bug (a failing migration in a new version, say), which an update fixes |
 | A startup failure outside the database (files folder, app version) | "The app couldn't start" | never: setting the data aside can't fix it |
 
-Failed retries are counted across reasons, and the screen shows the latest one. The start-fresh text
-now says what happens: the app starts empty, and the old data stays on the phone, set aside with what
-opens it, until the app is uninstalled or its storage cleared.
+Failed retries are counted across reasons, and the screen shows the latest one. A user whose
+`unexpected` failure an update doesn't fix stays on this screen, with the data untouched, until Phase 2
+adds restore and resync to it. The start-fresh text says what happens: the app starts empty, and the
+old data stays on the phone, set aside and not deleted, until the app is uninstalled or its storage
+cleared.
 
 ### Consequences
 - Phase 2's restore reads the record to find each set-aside file's key entry. Deleting a set-aside file

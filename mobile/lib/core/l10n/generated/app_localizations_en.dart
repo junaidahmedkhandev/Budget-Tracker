@@ -81,7 +81,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get databaseErrorBodyTemporary =>
-      'Your data is still on this phone, but the phone couldn\'t open it just now. This can happen when the phone is busy or its storage is full. Free up some space or restart the phone, then try again.';
+      'Your data is still on this phone, but the phone couldn\'t open it just now. This can happen when the phone is busy. Try again, or restart the phone and open the app again.';
+
+  @override
+  String get databaseErrorBodyDiskFull =>
+      'Your data is still on this phone, but the phone\'s storage is full, so the app can\'t open it. Free up some space, then try again.';
+
+  @override
+  String get databaseErrorBodyUnexpected =>
+      'Your data is still on this phone, but something went wrong while opening it. Update the app from the Play Store, then try again.';
 
   @override
   String get databaseErrorBodyDamaged =>

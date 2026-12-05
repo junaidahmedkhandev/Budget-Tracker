@@ -100,19 +100,46 @@ void main() {
     expect(startFresh, 0, reason: 'never automatic');
   });
 
-  testWidgets('a temporary failure says busy or full, and waits for 3 failed '
-      'retries', (tester) async {
+  testWidgets('a temporary failure says to restart the phone, and waits for 3 '
+      'failed retries', (tester) async {
     retryResult = databaseFailure(DatabaseUnavailableReason.temporary);
     await pump(
       tester,
       failure: databaseFailure(DatabaseUnavailableReason.temporary),
     );
 
-    expect(find.textContaining('storage is full'), findsOneWidget);
+    expect(find.textContaining('restart the phone'), findsOneWidget);
+    expect(find.textContaining('storage is full'), findsNothing);
     await failRetries(tester, 2);
     expect(startFreshButton, findsNothing);
     await failRetries(tester, 1);
     expect(startFreshButton, findsOneWidget);
+  });
+
+  testWidgets('a full disk says to free up space, and never offers start '
+      'fresh', (tester) async {
+    retryResult = databaseFailure(DatabaseUnavailableReason.diskFull);
+    await pump(
+      tester,
+      failure: databaseFailure(DatabaseUnavailableReason.diskFull),
+    );
+
+    expect(find.textContaining('Free up some space'), findsOneWidget);
+    await failRetries(tester, 6);
+    expect(startFreshButton, findsNothing);
+  });
+
+  testWidgets('an unexpected failure says to update the app, and never '
+      'offers start fresh', (tester) async {
+    retryResult = databaseFailure(DatabaseUnavailableReason.unexpected);
+    await pump(
+      tester,
+      failure: databaseFailure(DatabaseUnavailableReason.unexpected),
+    );
+
+    expect(find.textContaining('Play Store'), findsOneWidget);
+    await failRetries(tester, 6);
+    expect(startFreshButton, findsNothing);
   });
 
   testWidgets('a damaged file offers start fresh at once, next to Try '

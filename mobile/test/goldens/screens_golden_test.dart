@@ -66,8 +66,9 @@ void main() {
     });
 
     // The startup error screen, one set per kind of failure (ADR-0002): the
-    // key reasons (`data_error`, unchanged), a temporary one, a damaged
-    // file (start fresh offered at once) and a failure outside the data.
+    // key reasons (`data_error`), a temporary one, a full disk, a damaged
+    // file (start fresh offered at once), an unexpected error (update the
+    // app) and a failure outside the data.
     for (final (folder, failure) in [
       (
         'data_error',
@@ -84,9 +85,23 @@ void main() {
         ),
       ),
       (
+        'data_error_disk_full',
+        StartupFailure.of(
+          const DatabaseUnavailable(DatabaseUnavailableReason.diskFull),
+          StartupStage.database,
+        ),
+      ),
+      (
         'data_error_damaged',
         StartupFailure.of(
           const DatabaseUnavailable(DatabaseUnavailableReason.fileDamaged),
+          StartupStage.database,
+        ),
+      ),
+      (
+        'data_error_unexpected',
+        StartupFailure.of(
+          const DatabaseUnavailable(DatabaseUnavailableReason.unexpected),
           StartupStage.database,
         ),
       ),

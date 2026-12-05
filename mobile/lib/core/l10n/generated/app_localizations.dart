@@ -230,11 +230,23 @@ abstract class AppLocalizations {
   /// **'Your data is still on this phone. The phone\'s secure storage didn\'t unlock it, which sometimes happens after a system update. Try again, or restart the phone and open the app again.'**
   String get databaseErrorBody;
 
-  /// Body of the data error screen when opening failed for a likely temporary reason: busy, locked, an I/O error or a full disk (ADR-0002).
+  /// Body of the data error screen when opening failed for a likely temporary reason: busy, locked, an I/O error, or the file couldn't be opened (ADR-0002).
   ///
   /// In en, this message translates to:
-  /// **'Your data is still on this phone, but the phone couldn\'t open it just now. This can happen when the phone is busy or its storage is full. Free up some space or restart the phone, then try again.'**
+  /// **'Your data is still on this phone, but the phone couldn\'t open it just now. This can happen when the phone is busy. Try again, or restart the phone and open the app again.'**
   String get databaseErrorBodyTemporary;
+
+  /// Body of the data error screen when the phone has no space left (ADR-0002). Only Try again is offered: setting the data aside wouldn't free any space.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is still on this phone, but the phone\'s storage is full, so the app can\'t open it. Free up some space, then try again.'**
+  String get databaseErrorBodyDiskFull;
+
+  /// Body of the data error screen for an unexpected error, most likely a bug that an update fixes (ADR-0002). Only Try again is offered.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is still on this phone, but something went wrong while opening it. Update the app from the Play Store, then try again.'**
+  String get databaseErrorBodyUnexpected;
 
   /// Body of the data error screen when the data file is damaged or not in the expected format (ADR-0002). Start fresh is offered at once.
   ///

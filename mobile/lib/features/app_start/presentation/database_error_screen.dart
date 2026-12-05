@@ -54,11 +54,12 @@ class DatabaseErrorApp extends StatelessWidget {
 }
 
 /// "Your data can't be opened right now", with Try again. Start fresh, which
-/// sets the data aside with its key and never deletes it, is offered after
-/// as many failed retries as the latest failure calls for, and runs only
-/// after a confirmation; it never happens by itself (ADR-0002). A failure
-/// outside the database ("The app couldn't start") offers Try again only.
-/// Phase 2 adds restore from a backup file and resync from the account here.
+/// sets the data aside and never deletes it, is offered after as many failed
+/// retries as the latest failure calls for, and runs only after a
+/// confirmation; it never happens by itself (ADR-0002). A full disk, an
+/// unexpected error and a failure outside the database ("The app couldn't
+/// start") offer Try again only, with what to do first. Phase 2 adds restore
+/// from a backup file and resync from the account here.
 class DatabaseErrorScreen extends StatefulWidget {
   const new({
     required this.failure,
@@ -176,12 +177,24 @@ class _DatabaseErrorScreenState extends State<DatabaseErrorScreen> {
         l10n.databaseErrorTitle,
         l10n.databaseErrorBodyTemporary,
       ),
+      DatabaseUnavailableReason.diskFull => (
+        LucideIcons.hard_drive,
+        l10n.databaseErrorTitle,
+        l10n.databaseErrorBodyDiskFull,
+      ),
       DatabaseUnavailableReason.fileDamaged => (
         LucideIcons.file_x,
         l10n.databaseErrorTitle,
         l10n.databaseErrorBodyDamaged,
       ),
-      _ => (
+      DatabaseUnavailableReason.unexpected => (
+        LucideIcons.download,
+        l10n.databaseErrorTitle,
+        l10n.databaseErrorBodyUnexpected,
+      ),
+      DatabaseUnavailableReason.keyUnreadable ||
+      DatabaseUnavailableReason.keyDamaged ||
+      DatabaseUnavailableReason.keyMismatch => (
         LucideIcons.lock_keyhole,
         l10n.databaseErrorTitle,
         l10n.databaseErrorBody,

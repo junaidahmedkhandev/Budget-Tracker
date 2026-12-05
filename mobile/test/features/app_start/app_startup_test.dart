@@ -133,14 +133,36 @@ void main() {
             throw const FileSystemException(
               secret,
               'C:/data/kitaab.db',
-              OSError(secret, 28),
+              OSError(secret, 13),
             ),
       ),
     );
 
     expect(find.byType(DatabaseErrorScreen), findsOneWidget);
-    expect(find.textContaining('storage is full'), findsOneWidget);
-    expect(reportedCode(), 'database_unavailable:temporary:fs:28');
+    expect(find.textContaining('restart the phone'), findsOneWidget);
+    expect(reportedCode(), 'database_unavailable:temporary:fs:13');
+  });
+
+  testWidgets('a full disk says to free up space, and never offers start '
+      'fresh, which needs space too', (tester) async {
+    await start(
+      tester,
+      services(
+        openDatabase: ({required filesDirectory, required keys}) async =>
+            throw const FileSystemException(
+              secret,
+              'C:/data/kitaab.db',
+              OSError(secret, 28),
+            ),
+      ),
+    );
+
+    expect(find.textContaining('Free up some space'), findsOneWidget);
+    expect(reportedCode(), 'database_unavailable:diskFull:fs:28');
+    for (var i = 0; i < 5; i++) {
+      await tapAndSettle(tester, retry);
+    }
+    expect(startFreshButton, findsNothing);
   });
 
   testWidgets('an SQLite error from the background isolate while reading the '
@@ -168,7 +190,9 @@ void main() {
   });
 
   testWidgets('an unexpected error on Retry keeps the screen, is reported by '
-      'type, and start fresh follows after 2 failures', (tester) async {
+      'type, says to update the app, and never offers start fresh', (
+    tester,
+  ) async {
     var calls = 0;
     await start(
       tester,
@@ -195,10 +219,11 @@ void main() {
       (crash.captured.last as ErrorWithCode).code,
       'database_unavailable:unexpected:StateError',
     );
+    expect(find.textContaining('Play Store'), findsOneWidget);
+    for (var i = 0; i < 5; i++) {
+      await tapAndSettle(tester, retry);
+    }
     expect(startFreshButton, findsNothing);
-
-    await tapAndSettle(tester, retry);
-    expect(startFreshButton, findsOneWidget);
   });
 
   testWidgets('no files folder is an app start failure: Retry only, never '
@@ -279,7 +304,7 @@ void main() {
 
     expect(
       scrubbed.exceptions!.single.value,
-      'database_unavailable:temporary:fs:28',
+      'database_unavailable:diskFull:fs:28',
     );
   });
 
@@ -297,8 +322,9 @@ void main() {
         DatabaseUnavailableReason.keyDamaged: 2,
         DatabaseUnavailableReason.keyMismatch: 2,
         DatabaseUnavailableReason.temporary: 3,
+        DatabaseUnavailableReason.diskFull: null,
         DatabaseUnavailableReason.fileDamaged: 0,
-        DatabaseUnavailableReason.unexpected: 2,
+        DatabaseUnavailableReason.unexpected: null,
       },
     );
     expect(

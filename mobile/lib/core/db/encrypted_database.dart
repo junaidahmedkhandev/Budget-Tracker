@@ -61,14 +61,19 @@ enum DatabaseUnavailableReason {
   /// damaged (the two look the same).
   keyMismatch,
 
-  /// Busy, locked, an I/O error, can't open, or a full disk: likely to pass.
+  /// Busy, locked, an I/O error, or can't open: likely to pass.
   temporary,
+
+  /// No space left (`SQLITE_FULL`, or a file-system error saying so). The
+  /// user has to free up space; setting the data aside needs space too.
+  diskFull,
 
   /// The file's pages are damaged (`SQLITE_CORRUPT`), the file isn't
   /// encrypted, or the key record can't be read.
   fileDamaged,
 
-  /// Anything else that went wrong opening or reading the database.
+  /// Anything else that went wrong opening or reading the database: most
+  /// likely a bug (a migration that fails, say), which an update fixes.
   unexpected,
 }
 
@@ -112,7 +117,9 @@ DatabaseUnavailable databaseFailureOf(Object error) {
       'sqlite:${cause.extendedResultCode}',
     ),
     FileSystemException(:final osError) => DatabaseUnavailable(
-      DatabaseUnavailableReason.temporary,
+      _noSpaceLeft.contains(osError?.errorCode)
+          ? DatabaseUnavailableReason.diskFull
+          : DatabaseUnavailableReason.temporary,
       'fs:${osError?.errorCode ?? 'none'}',
     ),
     _ => DatabaseUnavailable(
@@ -132,11 +139,16 @@ DatabaseUnavailableReason _sqliteReason(int resultCode) => switch (resultCode) {
   SqlError.SQLITE_BUSY ||
   SqlError.SQLITE_LOCKED ||
   SqlError.SQLITE_IOERR ||
-  SqlError.SQLITE_CANTOPEN ||
-  SqlError.SQLITE_FULL => DatabaseUnavailableReason.temporary,
+  SqlError.SQLITE_CANTOPEN => DatabaseUnavailableReason.temporary,
+  SqlError.SQLITE_FULL => DatabaseUnavailableReason.diskFull,
   SqlError.SQLITE_CORRUPT => DatabaseUnavailableReason.fileDamaged,
   _ => DatabaseUnavailableReason.unexpected,
 };
+
+/// OS error codes for "no space left": ENOSPC (28) on Android and Linux;
+/// ERROR_HANDLE_DISK_FULL (39) and ERROR_DISK_FULL (112) on Windows, where
+/// the tests run.
+const _noSpaceLeft = {28, 39, 112};
 
 /// The steps of a set-aside or a new install, for tests that stop the
 /// process between any two of them (ADR-0002).

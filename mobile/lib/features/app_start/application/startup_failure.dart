@@ -48,14 +48,21 @@ final class StartupFailure implements Exception, ErrorWithCode {
   final DatabaseUnavailableReason? databaseReason;
 
   /// How many failed retries come before "start fresh" is offered; null
-  /// when it never is, because setting the data aside can't fix a failure
-  /// outside the database. Start fresh destroys nothing (ADR-0002), so every
-  /// database reason offers it in the end.
+  /// when it never is (ADR-0002), because setting the data aside wouldn't
+  /// help:
+  /// - a failure outside the database;
+  /// - a full disk: setting the data aside frees nothing, and the new
+  ///   database needs space too;
+  /// - an unexpected error: most likely a bug that an update fixes.
   int? get startFreshAfterFailedRetries => switch (databaseReason) {
-    null => null,
+    null ||
+    DatabaseUnavailableReason.diskFull ||
+    DatabaseUnavailableReason.unexpected => null,
     DatabaseUnavailableReason.fileDamaged => 0,
     DatabaseUnavailableReason.temporary => 3,
-    _ => 2,
+    DatabaseUnavailableReason.keyUnreadable ||
+    DatabaseUnavailableReason.keyDamaged ||
+    DatabaseUnavailableReason.keyMismatch => 2,
   };
 
   @override
