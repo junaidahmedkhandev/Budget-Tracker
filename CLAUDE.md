@@ -72,6 +72,11 @@ current.
     `flutter gen-l10n` · `dart run swagger_parser` (DTOs from `contracts/openapi.json`)
   - Drift schema change: bump `schemaVersion`, then `dart run drift_dev make-migrations` (snapshot,
     steps and tests)
+  - device runs (profile, reference phone; `flutter drive` uninstalls the dev app afterwards):
+    `flutter drive --profile --flavor dev --dart-define-from-file=config/dev.json
+    --driver=test_driver/integration_test.dart --target=integration_test/<test>.dart -d <serial>`
+    for `database_spike_test` (ADR-0002) and `urdu_font_benchmark_test` (ADR-0015, add `--no-dds`);
+    results in `build/integration_response_data.json`
   - memory budget on a device (PLAN §3.4): `powershell -File tool/memory_check.ps1 -Device <serial>`
     (profile build, `dumpsys meminfo` PSS, and the scenario test's peak RSS); its parser test:
     `powershell -File tool/test/memory_check_parser_test.ps1`
@@ -79,7 +84,7 @@ current.
     the Update goldens workflow, or `powershell -File tool/update_goldens.ps1` (Docker) · any system,
     no images: `GOLDENS_DRY_RUN=1 flutter test test/goldens`
   - APK and AAB checks (ADR-0026): `tool/check_apk_abis.sh --require libflutter.so --require
-  libapp.so <apk|aab>`, `tool/check_manifest_reach.sh [--label NAME] <apk>` (needs aapt2; minSdk,
+  libapp.so <apk|aab>`, `tool/check_manifest_reach.sh [--label NAME] <apk>` (needs aapt2, or `AAPT2=<path>`; minSdk,
     INTERNET, required features, launcher name), `perl tool/check_16kb_alignment.pl <apk|aab>` (64-bit libraries); their tests:
     `bash tool/test/check_scripts_test.sh` · `bash tool/test/ci_tools_test.sh`
   - domain coverage gate (≥ 90%, PLAN §17.1): `flutter test --coverage --exclude-tags golden`, then
