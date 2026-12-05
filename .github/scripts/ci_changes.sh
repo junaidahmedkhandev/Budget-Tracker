@@ -9,7 +9,9 @@
 #   than running one for nothing.
 #
 # The patterns are the paths the backend and mobile workflows used to filter on. A change to CI itself
-# (ci.yml or this script) or to contracts/ runs both. Tests: .github/scripts/test/ci_changes_test.sh
+# (ci.yml or this script) or to contracts/ runs both. Renames count as a delete plus an add
+# (--no-renames), so a file moved out of an area still runs that area. Tests:
+# .github/scripts/test/ci_changes_test.sh
 set -euo pipefail
 
 range="${1:-}"
@@ -23,7 +25,7 @@ everything() {
 
 [[ -n "$range" ]] || everything "no range"
 [[ "$range" != *0000000000000000000000000000000000000000* ]] || everything "a zero SHA in $range"
-files="$(git diff --name-only "$range" 2>/dev/null)" || everything "git can't diff $range"
+files="$(git diff --name-only --no-renames "$range" 2>/dev/null)" || everything "git can't diff $range"
 
 backend=false
 mobile=false

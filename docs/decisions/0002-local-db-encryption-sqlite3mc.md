@@ -1,7 +1,7 @@
 # 0002. Local database encryption: SQLite3MultipleCiphers
 
 Status: Accepted (owner, 2026-12-02); configuration final after the Phase 1 spike (host and phone,
-2026-12-05); amended by the Phase 1 review fixes (key record, 2026-12-06) · Changes: SPEC §18 D1
+2026-12-05); amended by the Phase 1 review fixes (key record, 2026-12-05) · Changes: SPEC §18 D1
 
 ## Context
 SPEC D1 recommended SQLCipher through Drift, if its native libraries were maintained, included FTS5
@@ -112,7 +112,7 @@ names and folder, so the app's key and database are never touched.
 at the build's memory default. Still to check before release (ADR-0026 amendment, no emulators for
 now): the open time on a 1 GB Android 7.0 phone.
 
-## Key record and non-destructive start fresh (Phase 1 review fixes, 2026-12-06)
+## Key record and non-destructive start fresh (Phase 1 review fixes, 2026-12-05)
 
 An independent review found that start fresh **overwrote** `db.key.v1`. After `keyUnreadable`, which
 may be a temporary Keystore problem, the old key was gone, and the set-aside file could never be

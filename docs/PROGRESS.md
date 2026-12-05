@@ -2,11 +2,11 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-06)**: **Phase 1 is merged.** PR #3 went into `main` as `cacd818`, then
+- **Current state (2026-12-05)**: **Phase 1 is merged.** PR #3 went into `main` as `cacd818`, then
   Dependabot #5 (the NuGet minor and patch group) and #4 (the `dotnet/sdk` image digest); `main` is at
   `450ed31`. `main` is protected by the ruleset **"protect-main"**: pull requests only, no force push
   or deletion, and the 4 security checks (`security.yml`) required.
-- **Local cleanup done** (2026-12-06): `phase-0-discovery` and `phase-1-foundations` deleted with
+- **Local cleanup done** (2026-12-05): `phase-0-discovery` and `phase-1-foundations` deleted with
   `git branch -d` (both merged); the GitHub Desktop stash from 2 Dec (1,452 files, all under `bin/`,
   `obj/` or `artifacts/`) dropped.
 - **Branch `phase-1-review-fixes`** (from `450ed31`): fixes for an independent code review of
@@ -23,7 +23,7 @@
      so require "CI result" rather than any of them.
   4. Review and merge. Then Phase 2 starts with its plan (CLAUDE.md "How each phase runs").
 
-### Phase 1 review fixes (branch `phase-1-review-fixes`, 2026-12-06)
+### Phase 1 review fixes (branch `phase-1-review-fixes`, 2026-12-05)
 
 1. **Start fresh never destroys a key** (`95164ac`, ADR-0002 amended). Every new key goes under a new
    entry (`db.key.<stamp>.<hex>`), checked absent and read back; no entry is overwritten or deleted.
@@ -58,7 +58,7 @@
    `build(deps): …` (`248fc12`). CI is one `ci.yml` with "Changed areas", "Backend", "Mobile" and
    "CI result" (`5ca349b`).
 
-**Decisions confirmed with the plan** (owner, 2026-12-06): an interrupted start fresh is finished on
+**Decisions confirmed with the plan** (owner, 2026-12-05): an interrupted start fresh is finished on
 the next start, not rolled back; failures outside the data offer Try again only; `/v1/config` answers
 503 rather than default values when it has no good config; `db.unreadable_file` is removed; key entries
 left unused by an interrupted run are kept.
@@ -76,7 +76,7 @@ left unused by an interrupted run are kept.
 
 The 4 `security` checks keep their names. Older notes below use the old names.
 
-**Verified locally** (2026-12-06): backend `dotnet build` (warnings as errors), `dotnet format
+**Verified locally** (2026-12-05): backend `dotnet build` (warnings as errors), `dotnet format
 --verify-no-changes`, `dotnet test` (363 tests: 347 passed, 16 skipped because they need Docker), the
 coverage gate (Domain and Application ≥ 90%); mobile `dart format`, `flutter analyze`, the code
 generation with no diff left, `flutter test --exclude-tags golden` (487 passed), the golden dry run
@@ -624,7 +624,7 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
   plural for waiting changes. The dev-only gallery's Urdu sample text isn't shipped.
 - `mobile/l10n/app_ur.arb` (Phase 1, after step 12): the data error screen (title, body, Try again,
   still failing, Start fresh, its confirmation, Cancel).
-- `mobile/l10n/app_ur.arb` (Phase 1 review fixes, 2026-12-06): the rewritten start-fresh title and
+- `mobile/l10n/app_ur.arb` (Phase 1 review fixes, 2026-12-05): the rewritten start-fresh title and
   body (`databaseStartFreshTitle`, `databaseStartFreshBody`: the data stays on the phone, set aside, not deleted), the
   temporary and damaged-file bodies (`databaseErrorBodyTemporary`, `databaseErrorBodyDamaged`), and
   the app start error (`appStartErrorTitle`, `appStartErrorBody`, `appStartErrorRetryFailed`).
@@ -707,7 +707,7 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
 - **The Update goldens artifact check's symlink rule** wasn't exercised here (Git Bash can't make real
   symlinks); the other cases were tested locally against fake artifacts.
 
-- **Phase 1 review fixes, not verifiable on this PC** (2026-12-06):
+- **Phase 1 review fixes, not verifiable on this PC** (2026-12-05):
   - The Testcontainers tests (16 skip here without Docker), including `EfRemoteConfigStoreTests` on
     the new `RemoteConfigCache` constructor, and `docker compose up`. They run in CI.
   - The goldens (Linux only): 24 new images from the `update-goldens` label; the 8 `data_error` images
@@ -767,7 +767,7 @@ checked. Verified during the review (2026-12-02):
 
 ## Log
 
-- **2026-12-06**
+- **2026-12-05**
   - After the Phase 1 merge: `main` pulled (`450ed31`); the two merged branches deleted and the
     GitHub Desktop stash (build outputs only) dropped; `phase-1-review-fixes` created.
   - Phase 1 review fixes, items 1–5 (see "Phase 1 review fixes" under the resume point), one or more

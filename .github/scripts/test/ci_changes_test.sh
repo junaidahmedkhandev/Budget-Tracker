@@ -33,6 +33,16 @@ commit_files() {
   git -C "$work" rev-parse HEAD
 }
 
+# move_range <from> <to> : a commit adding <from>, then one moving it to <to>; prints "ADDED...MOVED".
+move_range() {
+  local from="$1" to="$2" added
+  added="$(commit_files "$from")"
+  mkdir -p "$work/$(dirname "$to")"
+  git -C "$work" mv "$from" "$to"
+  git -C "$work" commit --quiet --message "move"
+  echo "$added...$(git -C "$work" rev-parse HEAD)"
+}
+
 # check <description> <expected output> <range>
 check() {
   local desc="$1" want="$2" range="$3" got
@@ -71,6 +81,10 @@ check "both areas in one change run both" "backend=true mobile=true " \
   "$base...$(commit_files backend/a.cs mobile/b.dart)"
 check "a two-dot push range works too" "backend=false mobile=true " \
   "$base..$(commit_files mobile/c.dart)"
+check "a file moved out of backend/ runs backend" "backend=true mobile=false " \
+  "$(move_range backend/src/Old.cs docs/old.md)"
+check "a file moved out of mobile/ runs mobile" "backend=false mobile=true " \
+  "$(move_range mobile/lib/old.dart docs/old.md)"
 check "no range runs everything" "backend=true mobile=true " ""
 check "a zero 'before' SHA runs everything" "backend=true mobile=true " \
   "0000000000000000000000000000000000000000..$base"
