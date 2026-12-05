@@ -41,11 +41,37 @@ public static class SentryEventScrubber
             sentryEvent.UnsetTag(key);
         }
 
-        if (sentryEvent.Message?.Formatted is { } formatted)
+        if (sentryEvent.Message is { } message)
         {
-            sentryEvent.Message.Formatted = SensitiveData.ScrubText(formatted);
+            message.Params = null;
+            if (message.Formatted is { } formatted)
+            {
+                message.Formatted = SensitiveData.ScrubText(formatted);
+            }
+        }
+
+        // Exception messages, the mechanism's description and the exception's Data never leave; the type
+        // and the stack trace stay (Phase 1 review, item 3).
+        foreach (var exception in sentryEvent.SentryExceptions ?? [])
+        {
+            exception.Value = null;
+            if (exception.Mechanism is { } mechanism)
+            {
+                mechanism.Description = null;
+                mechanism.Data.Clear();
+            }
         }
 
         return sentryEvent;
+    }
+
+    /// <summary>
+    /// Keeps a breadcrumb's type, category and level; drops its message and data. The copy is made as the
+    /// breadcrumb is recorded, so its time is the same to within the call.
+    /// </summary>
+    public static Breadcrumb ScrubBreadcrumb(Breadcrumb breadcrumb)
+    {
+        ArgumentNullException.ThrowIfNull(breadcrumb);
+        return new Breadcrumb(string.Empty, breadcrumb.Type ?? string.Empty, null, breadcrumb.Category, breadcrumb.Level);
     }
 }
