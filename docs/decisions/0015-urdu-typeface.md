@@ -26,8 +26,9 @@ on low-end phones, especially in long lists with long Urdu category names.
 
 ## Phase 1 benchmark results (stop point 2, 2026-12-05)
 Run with `mobile/integration_test/urdu_font_benchmark_test.dart` (`flutter drive --profile --no-dds`) on
-the reference phone: Redmi Note 11, Snapdragon 680, Android 13, 6 GB RAM (above the 2–4 GB this ADR
-assumed; see PROGRESS "Reference device"), Impeller on Vulkan, display at 60 Hz. Each screen: three
+the owner's development phone, not the 2–4 GB reference device this ADR assumes: Redmi Note 11,
+Snapdragon 680, Android 13, 6 GB RAM, so the results are optimistic (PROGRESS "Development phone and
+reference device"), Impeller on Vulkan, display at 60 Hz. Each screen: three
 1.5 s drags, then five fast flings to the end and back. The stand-in screens use the design-system
 components (TransactionRow, CategoryTile in rows of three, a 200-row table of category, count and
 amount) with the longest seeded Urdu names and long Urdu notes. Naskh keeps Nastaliq's sizes and line

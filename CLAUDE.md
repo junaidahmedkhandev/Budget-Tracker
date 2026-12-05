@@ -72,7 +72,7 @@ current.
     `flutter gen-l10n` · `dart run swagger_parser` (DTOs from `contracts/openapi.json`)
   - Drift schema change: bump `schemaVersion`, then `dart run drift_dev make-migrations` (snapshot,
     steps and tests)
-  - device runs (profile, reference phone; `flutter drive` uninstalls the dev app afterwards):
+  - device runs (profile, development phone; `flutter drive` uninstalls the dev app afterwards):
     `flutter drive --profile --flavor dev --dart-define-from-file=config/dev.json
     --driver=test_driver/integration_test.dart --target=integration_test/<test>.dart -d <serial>`
     for `database_spike_test` (ADR-0002) and `urdu_font_benchmark_test` (ADR-0015, add `--no-dds`);

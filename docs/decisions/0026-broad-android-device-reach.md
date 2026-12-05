@@ -85,8 +85,8 @@ At Phase 1 stop point 2 the owner installed Android Studio and tests on their ow
 debugging. They decided not to use emulators for now.
 
 ### Decision
-- Until release, the memory budget (PLAN §3.4) and every device check run **on the reference phone
-  only**, at stop point 2 and at every phase review.
+- Until release, the memory budget (PLAN §3.4) and every device check run **on the owner's development phone
+  only** (a Redmi Note 11 with 6 GB, so its numbers are optimistic; PROGRESS), at stop point 2 and at every phase review.
 - These checks move to the unverified items in `docs/PROGRESS.md`. They must be done **before the v1
   release** (Phase 7), on a borrowed old phone or on emulators then:
   - the app starts and runs on Android 7.0 (API 24), the minSdk floor
@@ -103,6 +103,6 @@ debugging. They decided not to use emulators for now.
 ### Consequences
 - Problems that only show on Android 7.0 or with 1 GB of RAM (an API missing on 24, a root certificate,
   the system killing the app under memory pressure) are found late, in Phase 7, not in the phase that
-  causes them. The reference phone's numbers set the trend in the meantime, and the CI checks (minSdk 24
+  causes them. The development phone's numbers set the trend in the meantime, and the CI checks (minSdk 24
   in the APK, the three ABIs, no required hardware) still run on every push.
 - `minSdk` stays 24. Nothing in this amendment changes which phones Play offers the app to.

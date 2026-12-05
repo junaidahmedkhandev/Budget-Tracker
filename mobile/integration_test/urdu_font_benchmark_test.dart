@@ -15,7 +15,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// The Urdu typeface benchmark (ADR-0015, PLAN §13): the three dense screens
 /// with the longest Urdu names and notes, scrolled in profile mode on the
-/// reference phone, first in Noto Nastaliq Urdu and then in Noto Naskh
+/// development phone (the 2–4 GB reference phone before release), first in
+/// Noto Nastaliq Urdu and then in Noto Naskh
 /// Arabic. The rule: if the 90th-percentile frame time is over 16 ms (or the
 /// jank is visible), lists, tables and the category grid use Naskh.
 ///
