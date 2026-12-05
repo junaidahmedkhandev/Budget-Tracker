@@ -15,8 +15,9 @@
 # images with newer code: add the label again.
 #
 # Afterwards: pull the bot's commit in GitHub Desktop and review the images. The bot's push does
-# start backend, security and mobile, but GitHub holds those runs as "Action required" until they're
-# approved: approve the waiting runs in the Actions tab so "mobile" compares against the new images.
+# start CI and security, but GitHub holds those runs as "Action required" until they're approved:
+# approve the waiting runs in the Actions tab so "Mobile / Goldens (Linux only)" compares against the
+# new images and "CI result" reports on the bot's commit.
 # Closing and reopening the pull request, or pushing the next commit, also works.
 name: Update goldens
 
