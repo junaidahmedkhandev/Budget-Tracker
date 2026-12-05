@@ -2,27 +2,17 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-05)**: **Phase 1 is merged.** PR #3 went into `main` as `cacd818`, then
-  Dependabot #5 (the NuGet minor and patch group) and #4 (the `dotnet/sdk` image digest); `main` is at
-  `450ed31`. `main` is protected by the ruleset **"protect-main"**: pull requests only, no force push
-  or deletion, and the 4 security checks (`security.yml`) required.
-- **Local cleanup done** (2026-12-05): `phase-0-discovery` and `phase-1-foundations` deleted with
-  `git branch -d` (both merged); the GitHub Desktop stash from 2 Dec (1,452 files, all under `bin/`,
-  `obj/` or `artifacts/`) dropped.
-- **Branch `phase-1-review-fixes`** (from `450ed31`): fixes for an independent code review of
-  Phase 1, which the owner's reviewer checked against the code, then follow-ups from a second review
-  (2026-12-05). Plan approved by the owner; built test-first; committed, **not pushed** (the owner
-  pushes and opens the PR). Details under "Phase 1 review fixes" and "Second review" below.
-- **Next actions (owner)**:
-  1. Push `phase-1-review-fixes` and open its PR. CI now runs as one workflow, **CI**, plus `security`.
-  2. Add the `update-goldens` label: 40 new images, 8 each in `screens/data_error_temporary`,
-     `screens/data_error_disk_full`, `screens/data_error_damaged`, `screens/data_error_unexpected` and
-     `screens/app_start_error`. None of these exist on `main` yet. The 8 `screens/data_error` images
-     should stay the same; if one changes, it's a finding. Approve the bot's waiting runs, then pull.
-  3. After "CI result" has run once, add it to the required checks of "protect-main". The old checks
-     ("Build, test, image and compose" and the others) now report as "Backend / …" and "Mobile / …",
-     so require "CI result" rather than any of them.
-  4. Review and merge. Then Phase 2 starts with its plan (CLAUDE.md "How each phase runs").
+- **Current state (2026-12-06)**: **Phase 1 and its review fixes are merged.** PR #3 went into `main`
+  as `cacd818` (then Dependabot #5 and #4); the review fixes went in through **PR #6** as the merge
+  commit **`eb54c6e`** (2026-12-06; parents `450ed31` and `7a1f26a`, the bot's commit with the 40
+  new golden images). CI #3 and security #21 passed on `eb54c6e`. `main` is protected by the ruleset
+  **"protect-main"**: pull requests only, no force push or deletion, and **"CI result" plus the 4
+  security checks** required. The `phase-1-review-fixes` branch is deleted, locally and on GitHub.
+  (CI #1, an old pull-request run on `82c5fe7` from before the images existed, was re-run by mistake
+  and failed again; it means nothing.)
+- **Next step: the Phase 2 plan, in plan mode** (CLAUDE.md "How each phase runs": read this file,
+  Phase 2 in PLAN, the relevant SPEC sections, then list the tasks, files, tests and risks and wait
+  for the owner's OK). Phase 2 also picks up the items marked "Phase 2" under "Later" below.
 
 ### Phase 1 review fixes (branch `phase-1-review-fixes`, 2026-12-05)
 
@@ -738,16 +728,26 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
 - **The Update goldens artifact check's symlink rule** wasn't exercised here (Git Bash can't make real
   symlinks); the other cases were tested locally against fake artifacts.
 
-- **Phase 1 review fixes, not verifiable on this PC** (2026-12-05):
-  - The Testcontainers tests (16 skip here without Docker), including `EfRemoteConfigStoreTests` on
-    the new `RemoteConfigCache` constructor, and `docker compose up`. They run in CI.
-  - The goldens (Linux only): 40 new images from the `update-goldens` label (five screen sets of 8);
-    the 8 `data_error` images should stay the same. The dry run passes here (168 cases).
+- **Phase 1 review fixes, not verifiable on this PC** (2026-12-05; updated 2026-12-06 after PR #6):
+  - **Verified in CI** (2026-12-06): the Testcontainers tests (16 skip on this PC without Docker),
+    including `EfRemoteConfigStoreTests` on the new `RemoteConfigCache` constructor, and `docker
+    compose up`. `backend.yml` runs them in its build job ("Integration tests" with
+    `KITAAB_API_IMAGE`, then "docker compose up, with the migrations and the API"), and there they
+    can't skip: GitHub sets `CI=true`, so `DockerGate.RequireDocker` never skips, the image test
+    throws instead of skipping when `KITAAB_API_IMAGE` is missing, and the compose step fails the job
+    (bash `-e`) unless every service is healthy and `/v1/config` answers. Both pull request #6 and the
+    push of `eb54c6e` touched `backend/`, so "Changed areas" ran Backend (`ci_changes.sh` on
+    `450ed31..eb54c6e` gives `backend=true mobile=true`), and "CI result" passed on CI #3. Still not
+    run on this PC: Docker isn't installed.
+  - **Verified in CI** (2026-12-06): the goldens. The bot's commit `7a1f26a` added exactly the 40 new
+    images (five screen sets of 8) and changed no existing one, so the 8 `data_error` images are
+    unchanged; "Mobile / Goldens (Linux only)" passed against them on CI #3.
+  - **Verified on GitHub** (2026-12-06): `ci.yml`'s area detection and "CI result". On PR #6 and on
+    `eb54c6e` "Changed areas" selected both areas, Backend and Mobile ran, and "CI result" passed; it
+    is now a required check. **Not seen yet**: a run where an area is skipped (a docs-only change,
+    such as this close-out) leaving "CI result" green.
   - `ci.yml`'s concurrency: a new push to a pull request cancels its older run; two quick pushes to
-    `main` both run to the end.
-  - `ci.yml` on GitHub: that "Changed areas" picks the right areas for a pull request and for a push to
-    `main`, that skipped areas leave "CI result" green and a failed one turns it red, and the new check
-    names. Make "CI result" required after its first run.
+    `main` both run to the end. Not seen yet.
   - Start fresh on the development phone: new Keystore entries under the new names, the read-back,
     the renames on the phone's file system, and `database-keys.json` in `db/` (the backup rules test
     already covers the folder). Don't try it with real data in the dev flavor (`flutter drive` wipes it
@@ -800,6 +800,13 @@ checked. Verified during the review (2026-12-02):
 
 ## Log
 
+- **2026-12-06**
+  - PR #6 (`phase-1-review-fixes`) merged into `main` as `eb54c6e`, with the bot's 40 new golden
+    images (`7a1f26a`); CI #3 and security #21 passed on it. "CI result" made a required check in
+    "protect-main", next to the 4 security checks. The branch deleted on GitHub; it was already gone
+    locally.
+  - Phase 1 close-out on `phase-1-closeout`: the resume point and the unverified items updated (docs
+    only).
 - **2026-12-05**
   - After the Phase 1 merge: `main` pulled (`450ed31`); the two merged branches deleted and the
     GitHub Desktop stash (build outputs only) dropped; `phase-1-review-fixes` created.
