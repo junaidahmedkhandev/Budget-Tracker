@@ -290,10 +290,10 @@ abstract class AppLocalizations {
   /// **'Set your data aside and start fresh?'**
   String get databaseStartFreshTitle;
 
-  /// Body of the start-fresh confirmation. The old file and its key entry are both kept (ADR-0002); they are lost only with the app's storage.
+  /// Body of the start-fresh confirmation. Says only what is true after every reason (ADR-0002): the file is kept, but after a wrong or damaged key the key that opens it may be gone.
   ///
   /// In en, this message translates to:
-  /// **'The app will start empty, and you won\'t see your current data in it. That data isn\'t deleted: it stays on this phone, set aside together with what\'s needed to open it. Uninstalling the app or clearing its storage deletes it.'**
+  /// **'The app will start empty, and you won\'t see your current data in it. That data stays on this phone, set aside and not deleted. Uninstalling the app or clearing its storage deletes it.'**
   String get databaseStartFreshBody;
 
   /// Confirms setting the data aside and starting empty.

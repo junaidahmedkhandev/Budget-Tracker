@@ -182,7 +182,17 @@ void main() {
 
     await tapAndSettle(tester, startFreshButton);
     expect(find.text('Set your data aside and start fresh?'), findsOneWidget);
-    expect(find.textContaining("That data isn't deleted"), findsOneWidget);
+    // Only what's true after every reason: after keyMismatch, keyDamaged or a
+    // damaged key record, the key that opens the data may be gone.
+    expect(
+      find.text(
+        "The app will start empty, and you won't see your current data in "
+        'it. That data stays on this phone, set aside and not deleted. '
+        'Uninstalling the app or clearing its storage deletes it.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('needed to open it'), findsNothing);
     await tapAndSettle(
       tester,
       find.byKey(const Key('databaseError.cancelStartFresh')),

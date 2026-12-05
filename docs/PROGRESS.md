@@ -625,7 +625,7 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 - `mobile/l10n/app_ur.arb` (Phase 1, after step 12): the data error screen (title, body, Try again,
   still failing, Start fresh, its confirmation, Cancel).
 - `mobile/l10n/app_ur.arb` (Phase 1 review fixes, 2026-12-06): the rewritten start-fresh title and
-  body (`databaseStartFreshTitle`, `databaseStartFreshBody`: the data is kept with what opens it), the
+  body (`databaseStartFreshTitle`, `databaseStartFreshBody`: the data stays on the phone, set aside, not deleted), the
   temporary and damaged-file bodies (`databaseErrorBodyTemporary`, `databaseErrorBodyDamaged`), and
   the app start error (`appStartErrorTitle`, `appStartErrorBody`, `appStartErrorRetryFailed`).
 - `mobile/l10n/app_ur.arb` (Phase 1, step 11): navigation (ہوم، لین دین، شامل کریں، رپورٹس، مزید, from the

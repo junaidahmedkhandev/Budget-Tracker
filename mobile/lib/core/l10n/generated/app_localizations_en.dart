@@ -116,7 +116,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get databaseStartFreshBody =>
-      'The app will start empty, and you won\'t see your current data in it. That data isn\'t deleted: it stays on this phone, set aside together with what\'s needed to open it. Uninstalling the app or clearing its storage deletes it.';
+      'The app will start empty, and you won\'t see your current data in it. That data stays on this phone, set aside and not deleted. Uninstalling the app or clearing its storage deletes it.';
 
   @override
   String get databaseStartFreshConfirm => 'Set aside and start fresh';
