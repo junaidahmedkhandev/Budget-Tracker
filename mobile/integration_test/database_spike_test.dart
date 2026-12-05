@@ -10,6 +10,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:kitaab/core/db/app_database.dart';
 import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/db/database_key.dart';
+import 'package:kitaab/core/db/database_key_record.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:path_provider/path_provider.dart';
@@ -99,10 +100,14 @@ void main() {
     }
     report['normalStartMs'] = _stats(normalStarts);
 
+    // The key entry the new install recorded (ADR-0002 key record).
+    final keyName = DatabaseKeyRecordFile(
+      Directory('${files.path}/$databaseFolderName'),
+    ).read()!.currentKey;
     final keyReads = <int>[];
     for (var i = 0; i < 10; i++) {
       final watch = Stopwatch()..start();
-      final stored = await keys.read(databaseKeyName);
+      final stored = await keys.read(keyName);
       watch.stop();
       expect(stored, isA<SecretPresent>());
       keyReads.add(watch.elapsedMicroseconds);

@@ -91,14 +91,6 @@ Future<void> _report(
 Future<void> _launch(OpenedDatabase opened, CrashBackend crashBackend) async {
   final database = AppDatabase(opened.executor);
   final store = LocalSettingsStore(database);
-  final movedAside = opened.movedAside;
-  if (movedAside != null) {
-    // Kept for the recovery choice that arrives in Phase 2 (ADR-0002).
-    await store.write(
-      SettingsKeys.unreadableDatabase,
-      movedAside.uri.pathSegments.last,
-    );
-  }
   final settings = await store.readAll();
   final package = await PackageInfo.fromPlatform();
 

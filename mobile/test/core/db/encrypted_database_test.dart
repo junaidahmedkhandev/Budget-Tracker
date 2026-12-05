@@ -3,42 +3,22 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:drift/drift.dart' show Variable, driftRuntimeOptions;
+import 'package:drift/native.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/core/db/app_database.dart';
 import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/db/database_key.dart';
+import 'package:kitaab/core/db/database_key_record.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:sqlite3/sqlite3.dart';
 
-/// ADR-0002 Phase 1 spike, the host part: SQLite3MultipleCiphers from the
-/// `sqlite3` build hook, run here on Windows x64. The phone part (open time,
-/// 16 KB alignment, APK size, the Android build's compile options) runs at
-/// stop point 2.
-class MapKeyStore implements KeyStore {
-  final values = <String, String>{};
+import '../../helpers/map_key_store.dart';
 
-  /// When set, every read reports the secret as unreadable with this code.
-  String? unreadableCode;
-  int writes = 0;
-
-  @override
-  Future<StoredSecret> read(String name) async {
-    if (unreadableCode case final code?) {
-      return SecretUnreadable(code);
-    }
-    final value = values[name];
-    return value == null ? const SecretAbsent() : SecretPresent(value);
-  }
-
-  @override
-  Future<void> write(String name, String value) async {
-    writes++;
-    values[name] = value;
-  }
-}
-
+/// The encrypted database (ADR-0002): SQLite3MultipleCiphers from the
+/// `sqlite3` build hook, run here on Windows x64, and the key record that
+/// keeps every key entry linked to its file.
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
@@ -51,7 +31,10 @@ void main() {
   });
   tearDown(() => files.deleteSync(recursive: true));
 
-  File databaseFile() => File('${files.path}/db/$databaseFileName');
+  Directory folder() => Directory('${files.path}/db');
+  File databaseFile() => File('${folder().path}/$databaseFileName');
+  DatabaseKeyRecord? record() => DatabaseKeyRecordFile(folder()).read();
+  File inFolder(String name) => File('${folder().path}/$name');
 
   Future<AppDatabase> openApp() async {
     final opened = await openEncryptedDatabase(
@@ -60,6 +43,58 @@ void main() {
     );
     return AppDatabase(opened.executor);
   }
+
+  Future<AppDatabase> startFresh({DatabaseStepHook? hook}) async {
+    final opened = await startFreshDatabase(
+      filesDirectory: files,
+      keys: keys,
+      debugAfterStep: hook,
+    );
+    return AppDatabase(opened.executor);
+  }
+
+  AppDatabase openWith(File file, DatabaseKey key) => AppDatabase(
+    NativeDatabase(
+      file,
+      setup: (database) {
+        unlockConnection(database, key);
+        configureConnection(database);
+      },
+    ),
+  );
+
+  /// An install from before the key record: `db.key.v1` and `kitaab.db`
+  /// holding [probe], and no record.
+  Future<void> createLegacyInstall({String probe = 'old'}) async {
+    final key = DatabaseKey.generate();
+    keys.values[legacyDatabaseKeyName] = key.hex;
+    folder().createSync(recursive: true);
+    final database = openWith(databaseFile(), key);
+    await LocalSettingsStore(database).write('probe', probe);
+    await database.close();
+  }
+
+  /// The `probe` setting in [file], opened with the key stored in [entry].
+  Future<String?> probeIn(File file, String entry) async {
+    final key = DatabaseKey.tryParse(keys.values[entry])!;
+    final database = openWith(file, key);
+    try {
+      return (await LocalSettingsStore(database).readAll())['probe'];
+    } finally {
+      await database.close();
+    }
+  }
+
+  Matcher unavailable(DatabaseUnavailableReason reason, [String? detail]) =>
+      throwsA(
+        isA<DatabaseUnavailable>()
+            .having((e) => e.reason, 'reason', reason)
+            .having(
+              (e) => e.detail,
+              'detail',
+              detail == null ? anything : equals(detail),
+            ),
+      );
 
   group('the bundled SQLite (ADR-0002 spike)', () {
     late Database db;
@@ -97,18 +132,6 @@ void main() {
   });
 
   group('encryption', () {
-    test(
-      'a new install creates and saves the key before the database',
-      () async {
-        final database = await openApp();
-        addTearDown(database.close);
-        await LocalSettingsStore(database).write('probe', 'x');
-
-        expect(DatabaseKey.tryParse(keys.values[databaseKeyName]), isNotNull);
-        expect(databaseFile().existsSync(), isTrue);
-      },
-    );
-
     test(
       'the file on disk is encrypted, and plaintext never appears in it',
       () async {
@@ -163,7 +186,7 @@ void main() {
 
       expect(
         () => unlockConnection(plain, DatabaseKey.generate()),
-        throwsA(anyOf(isA<SqliteException>(), isA<StateError>())),
+        throwsA(anyOf(isA<SqliteException>(), isA<DatabaseUnavailable>())),
       );
     });
 
@@ -175,52 +198,51 @@ void main() {
     });
   });
 
-  group('opening with a key that is absent, unreadable, damaged or wrong', () {
-    Future<void> createWithData() async {
-      final database = await openApp();
-      await LocalSettingsStore(database).write('probe', 'old');
-      await database.close();
-    }
-
-    /// The database file and the stored key exactly as they were.
-    ({List<int> bytes, String? key, int writes}) snapshot() => (
-      bytes: databaseFile().readAsBytesSync(),
-      key: keys.values[databaseKeyName],
-      writes: keys.writes,
-    );
-
-    void expectUntouched(({List<int> bytes, String? key, int writes}) before) {
-      final after = snapshot();
-      expect(after.bytes, before.bytes, reason: 'the database file changed');
-      expect(after.key, before.key, reason: 'the stored key changed');
-      expect(after.writes, before.writes, reason: 'a key was written');
-      expect(
-        databaseFile().parent.listSync().where(
-          (f) => f.path.contains('unreadable'),
-        ),
-        isEmpty,
-        reason: 'something was moved aside',
+  group('a new install', () {
+    test('saves and reads back a new key entry, and records it, before the '
+        'database exists', () async {
+      final seen = <DatabaseStep, bool>{};
+      final opened = await openEncryptedDatabase(
+        filesDirectory: files,
+        keys: keys,
+        debugAfterStep: (step) => seen[step] = databaseFile().existsSync(),
       );
-    }
+      final database = AppDatabase(opened.executor);
+      addTearDown(database.close);
+      await LocalSettingsStore(database).write('probe', 'x');
 
-    Matcher unavailable(DatabaseUnavailableReason reason) => throwsA(
-      isA<DatabaseUnavailable>().having((e) => e.reason, 'reason', reason),
-    );
-
-    test('an unreadable key throws and changes nothing', () async {
-      await createWithData();
-      final before = snapshot();
-      keys.unreadableCode = 'Exception encountered';
-
-      await expectLater(
-        openEncryptedDatabase(filesDirectory: files, keys: keys),
-        unavailable(DatabaseUnavailableReason.keyUnreadable),
-      );
-      expectUntouched(before);
+      expect(seen, {
+        DatabaseStep.keyWritten: false,
+        DatabaseStep.recordUpdated: false,
+      });
+      final current = record()!.currentKey;
+      expect(current, startsWith('db.key.'));
+      expect(current, isNot(legacyDatabaseKeyName));
+      expect(DatabaseKey.tryParse(keys.values[current]), isNotNull);
+      expect(keys.values.keys, [current]);
+      expect(record()!.setAside, isEmpty);
+      expect(databaseFile().existsSync(), isTrue);
     });
 
-    test('an unreadable key on a new install also changes nothing', () async {
-      keys.unreadableCode = 'Exception encountered';
+    test(
+      'a key that cannot be saved leaves no database and no record',
+      () async {
+        keys.writeFailureCode = 'KeyStoreError';
+
+        await expectLater(
+          openEncryptedDatabase(filesDirectory: files, keys: keys),
+          unavailable(
+            DatabaseUnavailableReason.keyUnreadable,
+            'write:KeyStoreError',
+          ),
+        );
+        expect(databaseFile().existsSync(), isFalse);
+        expect(record(), isNull);
+      },
+    );
+
+    test('an unreadable key on a new install changes nothing', () async {
+      keys.unreadable[legacyDatabaseKeyName] = 'Exception encountered';
 
       await expectLater(
         openEncryptedDatabase(filesDirectory: files, keys: keys),
@@ -228,11 +250,82 @@ void main() {
       );
       expect(keys.writes, 0);
       expect(databaseFile().existsSync(), isFalse);
+      expect(record(), isNull);
+    });
+  });
+
+  group('an install from before the key record', () {
+    test('opens unchanged with db.key.v1: same data, no new key, no record '
+        'written', () async {
+      await createLegacyInstall();
+      final key = keys.values[legacyDatabaseKeyName];
+
+      final database = await openApp();
+      addTearDown(database.close);
+
+      expect((await LocalSettingsStore(database).readAll())['probe'], 'old');
+      expect(keys.values, {legacyDatabaseKeyName: key});
+      expect(keys.writes, 0);
+      expect(record(), isNull);
+    });
+
+    test('files set aside by the old version are listed, with no key, when '
+        'the record is first written', () async {
+      await createLegacyInstall();
+      inFolder('$databaseFileName.unreadable-20261201T101010')
+          .writeAsBytesSync([1, 2, 3]);
+
+      final database = await startFresh();
+      addTearDown(database.close);
+
+      final legacy = record()!.setAside.singleWhere(
+        (entry) => entry.reason == SetAsideReason.legacy,
+      );
+      expect(legacy.file, '$databaseFileName.unreadable-20261201T101010');
+      expect(legacy.key, isNull);
+    });
+  });
+
+  group('opening with a key that is absent, unreadable, damaged or wrong', () {
+    /// The folder and the stored keys exactly as they were.
+    ({Map<String, List<int>> files, Map<String, String> keys, int writes})
+    snapshot() => (
+      files: {
+        for (final file in folder().listSync().whereType<File>())
+          file.uri.pathSegments.last: file.readAsBytesSync(),
+      },
+      keys: Map.of(keys.values),
+      writes: keys.writes,
+    );
+
+    void expectUntouched(
+      ({Map<String, List<int>> files, Map<String, String> keys, int writes})
+      before,
+    ) {
+      final after = snapshot();
+      expect(after.files, before.files, reason: 'the folder changed');
+      expect(after.keys, before.keys, reason: 'the stored keys changed');
+      expect(after.writes, before.writes, reason: 'a key was written');
+    }
+
+    test('an unreadable key throws and changes nothing', () async {
+      await createLegacyInstall();
+      final before = snapshot();
+      keys.unreadable[legacyDatabaseKeyName] = 'Exception encountered';
+
+      await expectLater(
+        openEncryptedDatabase(filesDirectory: files, keys: keys),
+        unavailable(
+          DatabaseUnavailableReason.keyUnreadable,
+          'Exception encountered',
+        ),
+      );
+      expectUntouched(before);
     });
 
     test('a damaged key entry throws and changes nothing', () async {
-      await createWithData();
-      keys.values[databaseKeyName] = 'not a key';
+      await createLegacyInstall();
+      keys.values[legacyDatabaseKeyName] = 'not a key';
       final before = snapshot();
 
       await expectLater(
@@ -242,30 +335,28 @@ void main() {
       expectUntouched(before);
     });
 
-    test(
-      'a key that does not open the file throws and changes nothing',
-      () async {
-        await createWithData();
-        keys.values[databaseKeyName] = DatabaseKey.generate().hex;
-        final before = snapshot();
+    test('a key that does not open the file is SQLITE_NOTADB and changes '
+        'nothing', () async {
+      await createLegacyInstall();
+      keys.values[legacyDatabaseKeyName] = DatabaseKey.generate().hex;
+      final before = snapshot();
 
-        await expectLater(
-          openEncryptedDatabase(filesDirectory: files, keys: keys),
-          unavailable(DatabaseUnavailableReason.keyMismatch),
-        );
-        expectUntouched(before);
-      },
-    );
+      await expectLater(
+        openEncryptedDatabase(filesDirectory: files, keys: keys),
+        unavailable(DatabaseUnavailableReason.keyMismatch, 'sqlite:26'),
+      );
+      expectUntouched(before);
+    });
 
     test('a retry after the storage recovers opens the same data', () async {
-      await createWithData();
-      keys.unreadableCode = 'Exception encountered';
+      await createLegacyInstall();
+      keys.unreadable[legacyDatabaseKeyName] = 'Exception encountered';
       await expectLater(
         openEncryptedDatabase(filesDirectory: files, keys: keys),
         throwsA(isA<DatabaseUnavailable>()),
       );
 
-      keys.unreadableCode = null;
+      keys.unreadable.clear();
       final database = await openApp();
       addTearDown(database.close);
 
@@ -273,41 +364,114 @@ void main() {
     });
 
     test('only a truly absent key with an existing file counts as lost: the '
-        'file is moved aside, never deleted', () async {
-      await createWithData();
+        'file is set aside, never deleted, and recorded', () async {
+      await createLegacyInstall();
       final original = databaseFile().readAsBytesSync();
       keys.values.clear();
 
-      final opened = await openEncryptedDatabase(
-        filesDirectory: files,
-        keys: keys,
-      );
-      final database = AppDatabase(opened.executor);
+      final database = await openApp();
       addTearDown(database.close);
 
-      expect(opened.movedAside, isNotNull);
-      expect(opened.movedAside!.readAsBytesSync(), original);
-      expect(opened.movedAside!.path, contains('kitaab.db.unreadable-'));
       expect(await LocalSettingsStore(database).readAll(), isEmpty);
-      expect(DatabaseKey.tryParse(keys.values[databaseKeyName]), isNotNull);
+      final aside = record()!.setAside.single;
+      expect(aside.reason, SetAsideReason.keyAbsent);
+      expect(aside.key, legacyDatabaseKeyName);
+      expect(aside.file, startsWith('$databaseFileName.set-aside-'));
+      expect(inFolder(aside.file).readAsBytesSync(), original);
+      expect(record()!.currentKey, isNot(legacyDatabaseKeyName));
+    });
+  });
+
+  group('open failures are classified by their SQLite result code', () {
+    test('a database another connection holds locked is temporary, not a '
+        'wrong key', () async {
+      await createLegacyInstall();
+      final holder = sqlite3.open(databaseFile().path);
+      addTearDown(holder.close);
+      unlockConnection(
+        holder,
+        DatabaseKey.tryParse(keys.values[legacyDatabaseKeyName])!,
+      );
+      holder
+        ..execute('PRAGMA locking_mode = EXCLUSIVE')
+        ..execute('BEGIN EXCLUSIVE');
+
+      await expectLater(
+        openEncryptedDatabase(filesDirectory: files, keys: keys),
+        unavailable(DatabaseUnavailableReason.temporary, 'sqlite:5'),
+      );
+      holder.execute('COMMIT');
     });
 
-    test('start fresh (chosen and confirmed by the user) sets the data aside '
-        'and replaces the key', () async {
-      await createWithData();
-      final original = databaseFile().readAsBytesSync();
-      final oldKey = keys.values[databaseKeyName];
+    test('a database path that cannot be opened is temporary', () async {
+      keys.values[legacyDatabaseKeyName] = DatabaseKey.generate().hex;
+      Directory(databaseFile().path).createSync(recursive: true);
 
-      final opened = await startFreshDatabase(
-        filesDirectory: files,
-        keys: keys,
+      await expectLater(
+        openEncryptedDatabase(filesDirectory: files, keys: keys),
+        unavailable(DatabaseUnavailableReason.temporary),
       );
-      final database = AppDatabase(opened.executor);
-      addTearDown(database.close);
+      expect(Directory(databaseFile().path).existsSync(), isTrue);
+    });
 
-      expect(opened.movedAside!.readAsBytesSync(), original);
-      expect(keys.values[databaseKeyName], isNot(oldKey));
-      expect(await LocalSettingsStore(database).readAll(), isEmpty);
+    test('an unencrypted file is damaged and is never opened', () async {
+      keys.values[legacyDatabaseKeyName] = DatabaseKey.generate().hex;
+      folder().createSync(recursive: true);
+      sqlite3.open(databaseFile().path)
+        ..execute('CREATE TABLE t (x)')
+        ..close();
+      final before = databaseFile().readAsBytesSync();
+
+      await expectLater(
+        openEncryptedDatabase(filesDirectory: files, keys: keys),
+        unavailable(DatabaseUnavailableReason.fileDamaged, 'plaintext'),
+      );
+      expect(databaseFile().readAsBytesSync(), before);
+    });
+
+    for (final (code, reason) in [
+      (SqlError.SQLITE_NOTADB, DatabaseUnavailableReason.keyMismatch),
+      (SqlError.SQLITE_BUSY, DatabaseUnavailableReason.temporary),
+      (SqlError.SQLITE_LOCKED, DatabaseUnavailableReason.temporary),
+      (SqlError.SQLITE_IOERR, DatabaseUnavailableReason.temporary),
+      (266, DatabaseUnavailableReason.temporary), // SQLITE_IOERR_READ
+      (SqlError.SQLITE_CANTOPEN, DatabaseUnavailableReason.temporary),
+      (SqlError.SQLITE_FULL, DatabaseUnavailableReason.temporary),
+      (SqlError.SQLITE_CORRUPT, DatabaseUnavailableReason.fileDamaged),
+      (SqlError.SQLITE_ERROR, DatabaseUnavailableReason.unexpected),
+    ]) {
+      test('SQLite result $code is ${reason.name}, with no message', () {
+        final failure = databaseFailureOf(
+          SqliteException(
+            extendedResultCode: code,
+            message: 'secret-note',
+            causingStatement: "PRAGMA key = 'raw:abc'",
+          ),
+        );
+
+        expect(failure.reason, reason);
+        expect(
+          failure.code,
+          'database_unavailable:${reason.name}:sqlite:$code',
+        );
+      });
+    }
+
+    test('file system and key store errors keep only their codes', () {
+      expect(
+        databaseFailureOf(
+          const FileSystemException('secret', 'C:/x', OSError('full', 28)),
+        ).code,
+        'database_unavailable:temporary:fs:28',
+      );
+      expect(
+        databaseFailureOf(const KeyStoreWriteFailed('KeyStoreError')).code,
+        'database_unavailable:keyUnreadable:write:KeyStoreError',
+      );
+      expect(
+        databaseFailureOf(StateError('secret')).code,
+        'database_unavailable:unexpected:StateError',
+      );
     });
 
     test('the error code carries the reason and the plugin code only', () {
@@ -324,6 +488,153 @@ void main() {
       );
     });
   });
+
+  group(
+    'start fresh (chosen and confirmed by the user) never destroys a key',
+    () {
+      test('after an unreadable key, the old entry stays and is linked to the '
+          'set-aside file, which it still opens', () async {
+        await createLegacyInstall();
+        final original = databaseFile().readAsBytesSync();
+        final oldKey = keys.values[legacyDatabaseKeyName];
+        keys.unreadable[legacyDatabaseKeyName] = 'Exception encountered';
+        await expectLater(openApp(), throwsA(isA<DatabaseUnavailable>()));
+
+        final database = await startFresh();
+        addTearDown(database.close);
+
+        expect(await LocalSettingsStore(database).readAll(), isEmpty);
+        expect(keys.values[legacyDatabaseKeyName], oldKey);
+        final aside = record()!.setAside.single;
+        expect(aside.reason, SetAsideReason.startFresh);
+        expect(aside.key, legacyDatabaseKeyName);
+        expect(inFolder(aside.file).readAsBytesSync(), original);
+        expect(record()!.currentKey, isNot(legacyDatabaseKeyName));
+
+        // Phase 2's restore: once the storage recovers, the entry opens it.
+        keys.unreadable.clear();
+        expect(await probeIn(inFolder(aside.file), aside.key!), 'old');
+      });
+
+      test(
+        'a second start fresh keeps both earlier databases and their keys',
+        () async {
+          await createLegacyInstall();
+          final first = await startFresh();
+          await LocalSettingsStore(first).write('probe', 'second');
+          await first.close();
+          final secondKey = record()!.currentKey;
+
+          final third = await startFresh();
+          addTearDown(third.close);
+
+          final asides = record()!.setAside;
+          expect(asides.map((entry) => entry.key), [
+            legacyDatabaseKeyName,
+            secondKey,
+          ]);
+          expect(
+            await probeIn(inFolder(asides[0].file), asides[0].key!),
+            'old',
+          );
+          expect(
+            await probeIn(inFolder(asides[1].file), asides[1].key!),
+            'second',
+          );
+          expect(keys.values, hasLength(3));
+        },
+      );
+
+      test('a damaged key record is kept aside, and the database is set aside '
+          'with no key', () async {
+        await createLegacyInstall();
+        final original = databaseFile().readAsBytesSync();
+        inFolder(databaseKeyRecordFileName).writeAsStringSync('{not json');
+
+        await expectLater(
+          openApp(),
+          throwsA(
+            isA<DatabaseUnavailable>()
+                .having(
+                  (e) => e.reason,
+                  'reason',
+                  DatabaseUnavailableReason.fileDamaged,
+                )
+                .having((e) => e.detail, 'detail', 'keyRecord'),
+          ),
+        );
+        final database = await startFresh();
+        addTearDown(database.close);
+
+        final names = folder()
+            .listSync()
+            .map((entry) => entry.uri.pathSegments.last)
+            .toList();
+        expect(
+          names.where(
+            (name) => name.startsWith('$databaseKeyRecordFileName.damaged-'),
+          ),
+          hasLength(1),
+        );
+        final aside = record()!.setAside.single;
+        expect(aside.key, isNull);
+        expect(inFolder(aside.file).readAsBytesSync(), original);
+        expect(keys.values[legacyDatabaseKeyName], isNotNull);
+      });
+
+      test('killed between any two steps, nothing is lost and the next start '
+          'opens a database', () async {
+        // Count the steps of an uninterrupted run first.
+        await createLegacyInstall();
+        inFolder('$databaseFileName-journal').createSync();
+        var steps = 0;
+        (await startFresh(hook: (_) => steps++)).close().ignore();
+        expect(steps, greaterThanOrEqualTo(4));
+
+        for (var killAt = 1; killAt <= steps; killAt++) {
+          files
+            ..deleteSync(recursive: true)
+            ..createSync();
+          keys = MapKeyStore();
+          await createLegacyInstall();
+          // An empty journal: never hot, but it has to move with the file.
+          inFolder('$databaseFileName-journal').createSync();
+          final original = databaseFile().readAsBytesSync();
+
+          var seen = 0;
+          await expectLater(
+            startFresh(
+              hook: (step) {
+                if (++seen == killAt) {
+                  throw _Killed(step);
+                }
+              },
+            ),
+            throwsA(anything),
+            reason: 'killed at step $killAt',
+          );
+
+          final database = await openApp();
+          final current = record()?.currentKey ?? legacyDatabaseKeyName;
+          final data = await LocalSettingsStore(database).readAll();
+          await database.close();
+
+          if (current == legacyDatabaseKeyName) {
+            expect(data['probe'], 'old', reason: 'killed at step $killAt');
+          } else {
+            expect(data, isEmpty, reason: 'killed at step $killAt');
+            final aside = record()!.setAside.single;
+            expect(aside.key, legacyDatabaseKeyName);
+            expect(inFolder(aside.file).readAsBytesSync(), original);
+            expect(inFolder('${aside.file}-journal').existsSync(), isTrue);
+            expect(await probeIn(inFolder(aside.file), aside.key!), 'old');
+          }
+          expect(record()?.pending, isNull, reason: 'killed at step $killAt');
+          expect(keys.values[legacyDatabaseKeyName], isNotNull);
+        }
+      });
+    },
+  );
 
   test('FTS5 contentless_delete=1: delete and full-row update change results '
       '(PLAN §8)', () async {
@@ -403,9 +714,13 @@ void main() {
           .map((f) => f.uri.pathSegments.last)
           .toSet();
       expect(
-        names.difference({databaseFileName, '$databaseFileName-journal'}),
+        names.difference({
+          databaseFileName,
+          '$databaseFileName-journal',
+          databaseKeyRecordFileName,
+        }),
         isEmpty,
-        reason: 'nothing next to the database but its journal',
+        reason: 'nothing next to the database but its journal and key record',
       );
     },
   );
@@ -428,4 +743,11 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
     },
   );
+}
+
+/// Stands in for the process being killed after a step.
+final class _Killed implements Exception {
+  const new(this.step);
+
+  final DatabaseStep step;
 }

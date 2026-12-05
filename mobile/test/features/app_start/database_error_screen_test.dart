@@ -96,7 +96,7 @@ void main() {
     }
 
     await tapAndSettle(tester, startFreshButton);
-    expect(find.text('Start fresh?'), findsOneWidget);
+    expect(find.text('Set your data aside and start fresh?'), findsOneWidget);
     await tapAndSettle(
       tester,
       find.byKey(const Key('databaseError.cancelStartFresh')),

@@ -230,6 +230,18 @@ abstract class AppLocalizations {
   /// **'Your data is still on this phone. The phone\'s secure storage didn\'t unlock it, which sometimes happens after a system update. Try again, or restart the phone and open the app again.'**
   String get databaseErrorBody;
 
+  /// Body of the data error screen when opening failed for a likely temporary reason: busy, locked, an I/O error or a full disk (ADR-0002).
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is still on this phone, but the phone couldn\'t open it just now. This can happen when the phone is busy or its storage is full. Free up some space or restart the phone, then try again.'**
+  String get databaseErrorBodyTemporary;
+
+  /// Body of the data error screen when the data file is damaged or not in the expected format (ADR-0002). Start fresh is offered at once.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is still on this phone, but its file looks damaged, so the app can\'t open it. You can try again, or set it aside and start fresh. The damaged file is kept, not deleted.'**
+  String get databaseErrorBodyDamaged;
+
   /// Shown after a retry on the data error screen fails.
   ///
   /// In en, this message translates to:
@@ -245,13 +257,13 @@ abstract class AppLocalizations {
   /// Title of the confirmation before setting the data aside.
   ///
   /// In en, this message translates to:
-  /// **'Start fresh?'**
+  /// **'Set your data aside and start fresh?'**
   String get databaseStartFreshTitle;
 
-  /// Body of the start-fresh confirmation.
+  /// Body of the start-fresh confirmation. The old file and its key entry are both kept (ADR-0002); they are lost only with the app's storage.
   ///
   /// In en, this message translates to:
-  /// **'The app will set your current data aside on this phone, without deleting it, and start empty. You won\'t see the old data in the app.'**
+  /// **'The app will start empty, and you won\'t see your current data in it. That data isn\'t deleted: it stays on this phone, set aside together with what\'s needed to open it. Uninstalling the app or clearing its storage deletes it.'**
   String get databaseStartFreshBody;
 
   /// Confirms setting the data aside and starting empty.

@@ -1,7 +1,7 @@
 # 0002. Local database encryption: SQLite3MultipleCiphers
 
 Status: Accepted (owner, 2026-12-02); configuration final after the Phase 1 spike (host and phone,
-2026-12-05) · Changes: SPEC §18 D1
+2026-12-05); amended by the Phase 1 review fixes (key record, 2026-12-06) · Changes: SPEC §18 D1
 
 ## Context
 SPEC D1 recommended SQLCipher through Drift, if its native libraries were maintained, included FTS5
@@ -81,10 +81,13 @@ The `sqlite3` 3.9.2 hook with `source: sqlite3mc` downloaded the prebuilt librar
   - After two failed retries the screen also offers **Start fresh**, which runs only after the user
     confirms: the file is renamed aside (never deleted), a new key replaces the old one, and the app
     starts empty. Phase 2 adds restore from a backup file and resync to that screen.
+    **Superseded**: "a new key replaces the old one" lost the old key. See "Key record and
+    non-destructive start fresh" below.
   - Only a key that is **truly absent** (no entry) while the file exists counts as lost: the file is
     renamed to `kitaab.db.unreadable-<UTC time>` automatically, a new database starts, and the name is
     saved in `kv_settings` (`db.unreadable_file`) for the Phase 2 recovery choice. In Phase 1 the
-    database holds only device settings, so nothing is lost meanwhile.
+    database holds only device settings, so nothing is lost meanwhile. **Superseded** by the key record
+    below (`db.unreadable_file` is no longer written).
 
 ### Phone part (stop point 2, 2026-12-05, Redmi Note 11, Android 13, profile build)
 `mobile/integration_test/database_spike_test.dart` with `flutter drive --profile`; it uses its own key
@@ -108,3 +111,101 @@ names and folder, so the app's key and database are never touched.
 **The configuration is final**: SQLite3MultipleCiphers with ChaCha20, a raw 32-byte key, `temp_store`
 at the build's memory default. Still to check before release (ADR-0026 amendment, no emulators for
 now): the open time on a 1 GB Android 7.0 phone.
+
+## Key record and non-destructive start fresh (Phase 1 review fixes, 2026-12-06)
+
+An independent review found that start fresh **overwrote** `db.key.v1`. After `keyUnreadable`, which
+may be a temporary Keystore problem, the old key was gone, and the set-aside file could never be
+opened, although the confirmation said "without deleting it". Opening also reported every error
+(a lock, an I/O error) as `keyMismatch`. Owner's requirement: start fresh must never destroy a key.
+
+### Key entries and the key record
+- **No key entry is ever overwritten or deleted.** `db.key.v1` stays as it is. Every new key (a new
+  install, a truly absent key, start fresh) goes under a new entry, `db.key.<UTC
+  yyyyMMddTHHmmss>.<8 random hex>`. The new entry must be absent before it's written, and it's read
+  back after the write, before any database is created with it. `KeyStore` has no delete.
+- **The key record**, `files/db/database-keys.json`, says which entry opens which file. It holds entry
+  names, never keys. It lives outside the encrypted database, because it's needed exactly when that
+  database can't be opened, and inside `db/`, which backup and device transfer exclude:
+  `{format: 1, currentKey, setAside: [{file, key, reason, at}], pending}`. `reason` is `startFresh`,
+  `keyAbsent` or `legacy`. The current database is always `kitaab.db`.
+- **Atomic writes**: the record is written to `database-keys.json.tmp` with `flush: true`, then
+  renamed over the record. A killed process leaves the old record or the new one, never a mix.
+- **Existing installs are adopted with no writes.** No record means `currentKey: db.key.v1`, so
+  `kitaab.db` opens with `db.key.v1` exactly as before. The record is first written when something
+  changes. Files the old version set aside (`kitaab.db.unreadable-*`) are then listed with `key: null,
+  reason: legacy`, because their keys were already lost.
+- **A damaged record** (not valid JSON, or the wrong shape) is reported as `fileDamaged:keyRecord`.
+  Start fresh moves it to `database-keys.json.damaged-<stamp>` (never deletes it), and sets `kitaab.db`
+  aside with `key: null`. Phase 2's restore can still try every stored `db.key.*` entry on that file.
+- `db.unreadable_file` in `kv_settings` is no longer written; the record replaces it.
+
+### Start fresh, in order
+1. Read the record. If it has a `pending` set-aside, finish that (steps 4–5); that is the start fresh.
+2. Write a new key under a new entry `E_new` and read it back.
+3. Write the record with `pending: {target, oldKey: E_old, newKey: E_new, reason, at}`; `currentKey`
+   is still `E_old`.
+4. Rename `kitaab.db-journal`, `-wal` and `-shm`, then `kitaab.db`, to the target name
+   (`kitaab.db.set-aside-<stamp>-<hex>`). A target that already exists is never overwritten.
+5. Write the record with `currentKey: E_new`, the set-aside entry `{target, E_old}`, and no `pending`.
+6. Open a new, empty `kitaab.db` with `E_new`.
+
+The automatic "key truly absent" path runs the same steps with `reason: keyAbsent`. A new install
+writes the key (2), then the record with `currentKey: E_new`, then creates the file (6).
+
+| Killed after | The next start finds | Outcome |
+|---|---|---|
+| 1 | nothing changed | opens as before |
+| 2 | an unused `E_new` entry (harmless, kept) | opens as before with `E_old` |
+| 3 | `pending`, no file moved | finishes 4–5, then 6: the user had confirmed start fresh |
+| part of 4 | `pending`, some files moved | moves the rest, then 5 and 6 |
+| 4 | `pending`, all files moved | 5, then 6 |
+| 5 | the new record, no `kitaab.db` | 6 creates it with `E_new` |
+
+Every open finishes a pending set-aside before anything opens `kitaab.db`, and a new database is only
+created once nothing is pending, so a finished set-aside never moves a new database, and an old journal
+never sits next to a new database. A test kills the process (a hook that throws) after every step and
+checks that a database opens and that the old data is either still current or set aside with a key
+entry that opens it. This covers a killed process. After a power loss it also relies on the filesystem
+keeping renames in order, which ext4 and f2fs do in their default ordered mode.
+
+### Why opening failed
+Opening reads the file's first 16 bytes, then classifies by `SqliteException.resultCode`. Errors from
+drift's background isolate (`DriftRemoteException`) are unwrapped first. A path counts as existing
+whatever its type, so a folder at `kitaab.db` isn't taken for "no database".
+
+| Cause | Reason | Detail (crash code) |
+|---|---|---|
+| Secure storage can't read the entry, or refuses a write | `keyUnreadable` | plugin code, `write:<code>`, `write:verify` |
+| The entry isn't a key | `keyDamaged` | |
+| `SQLITE_NOTADB`: a wrong key, or a damaged header (they look the same) | `keyMismatch` | `sqlite:<extended code>` |
+| `BUSY`, `LOCKED`, `IOERR`, `CANTOPEN`, `FULL`, or a file-system error | `temporary` | `sqlite:<code>`, `fs:<OS error>` |
+| `SQLITE_CORRUPT`: the key opened the file, but pages are damaged | `fileDamaged` | `sqlite:<code>` |
+| An unencrypted file (header `SQLite format 3`) | `fileDamaged` | `plaintext` |
+| A damaged key record | `fileDamaged` | `keyRecord` |
+| Anything else | `unexpected` | the error's type |
+
+An unencrypted file is never opened as is, because the app would then write data unencrypted. It's
+treated as damaged, and kept if the user sets it aside. Crash reports carry
+`database_unavailable:<reason>[:<detail>]` only, never a message.
+
+### What the error screen offers
+Start fresh no longer destroys anything, so every database reason offers it eventually, always after a
+confirmation. Nobody is stuck on Retry forever.
+
+| Reason | Text | Start fresh offered |
+|---|---|---|
+| `keyUnreadable`, `keyDamaged`, `keyMismatch`, `unexpected` | "secure storage didn't unlock it" | after 2 failed retries |
+| `temporary` | "busy, or storage full: free up space or restart" | after 3 failed retries |
+| `fileDamaged` | "the file looks damaged; it's kept" | at once, next to Retry |
+| A startup failure outside the database (files folder, app version) | "The app couldn't start" | never: setting the data aside can't fix it |
+
+Failed retries are counted across reasons, and the screen shows the latest one. The start-fresh text
+now says what happens: the app starts empty, and the old data stays on the phone, set aside with what
+opens it, until the app is uninstalled or its storage cleared.
+
+### Consequences
+- Phase 2's restore reads the record to find each set-aside file's key entry. Deleting a set-aside file
+  there also deletes its key entry, so keys don't pile up (PROGRESS). Key entries left unused by an
+  interrupted run are rare and are kept.
+- Each new key costs one extra Keystore read (the read-back), about 1 ms (the spike's measurements).

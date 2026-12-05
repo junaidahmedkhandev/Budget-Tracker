@@ -88,6 +88,14 @@
   "@databaseErrorBody": {
     "description": "Body of the data error screen."
   },
+  "databaseErrorBodyTemporary": "Your data is still on this phone, but the phone couldn't open it just now. This can happen when the phone is busy or its storage is full. Free up some space or restart the phone, then try again.",
+  "@databaseErrorBodyTemporary": {
+    "description": "Body of the data error screen when opening failed for a likely temporary reason: busy, locked, an I/O error or a full disk (ADR-0002)."
+  },
+  "databaseErrorBodyDamaged": "Your data is still on this phone, but its file looks damaged, so the app can't open it. You can try again, or set it aside and start fresh. The damaged file is kept, not deleted.",
+  "@databaseErrorBodyDamaged": {
+    "description": "Body of the data error screen when the data file is damaged or not in the expected format (ADR-0002). Start fresh is offered at once."
+  },
   "databaseErrorRetryFailed": "Still can't open it.",
   "@databaseErrorRetryFailed": {
     "description": "Shown after a retry on the data error screen fails."
@@ -96,13 +104,13 @@
   "@databaseErrorStartFresh": {
     "description": "Button offered after retries keep failing: sets the old data aside and starts empty."
   },
-  "databaseStartFreshTitle": "Start fresh?",
+  "databaseStartFreshTitle": "Set your data aside and start fresh?",
   "@databaseStartFreshTitle": {
     "description": "Title of the confirmation before setting the data aside."
   },
-  "databaseStartFreshBody": "The app will set your current data aside on this phone, without deleting it, and start empty. You won't see the old data in the app.",
+  "databaseStartFreshBody": "The app will start empty, and you won't see your current data in it. That data isn't deleted: it stays on this phone, set aside together with what's needed to open it. Uninstalling the app or clearing its storage deletes it.",
   "@databaseStartFreshBody": {
-    "description": "Body of the start-fresh confirmation."
+    "description": "Body of the start-fresh confirmation. The old file and its key entry are both kept (ADR-0002); they are lost only with the app's storage."
   },
   "databaseStartFreshConfirm": "Set aside and start fresh",
   "@databaseStartFreshConfirm": {
