@@ -1447,7 +1447,7 @@ email, adding a password, exporting data and linking Google (§2.4).
 | `POST /v1/books/{bookId}/attachments/{id}/upload-url` | owner, editor | → `{url, method: "PUT", headers, expiresAt}` (10 min) |
 | `POST /v1/books/{bookId}/attachments/{id}/complete` | owner, editor | → 204 / 422 `attachment_*` |
 | `GET /v1/books/{bookId}/attachments/{id}/download-url` | member | → `{url, expiresAt}` (5 min, `Content-Disposition: attachment`) |
-| `GET /v1/config?platform=android&appVersion=` | anonymous | → `{minSupportedVersion, latestVersion, flags, killSwitches, notices, maintenance}` (ETag, max-age 1 h) |
+| `GET /v1/config?platform=android&appVersion=` | anonymous | → `{minSupportedVersion, latestVersion, flags, killSwitches, notices, maintenance}` (ETag, `Cache-Control: private, max-age=3600`, so no shared cache holds a forced update; owner, Phase 1 review). Served from a 30 s server cache; a bad row serves the last good config, and with none since start → 503 `config_unavailable` (`no-store`, `Retry-After: 30`); the app keeps its cached config |
 | `GET /v1/entitlements` | user | → `{plan, features, quotas}` (cached on the device) |
 | `POST /v1/feedback` | anonymous or user | `{message, diagnostics?, appVersion, locale}` → 202 |
 | `GET /health/live` · `GET /health/ready` | platform | → 200 / 503 (no details) |
@@ -1491,7 +1491,7 @@ message along with the correlation ID.
 | 422 | `idempotency_key_reused`, `attachment_too_large`, `attachment_type_not_allowed`, `attachment_has_metadata` |
 | 426 | `app_version_unsupported`, `sync_protocol_unsupported` |
 | 429 | `rate_limited`, `export_rate_limited` |
-| 500 / 503 | `internal_error`, `service_maintenance` |
+| 500 / 503 | `internal_error`, `service_maintenance`, `config_unavailable` (`/v1/config` has no good config since the server started) |
 
 Per-change results inside a `200` push response use the validation codes plus `dependency_rejected`,
 `entity_unknown`, `field_not_writable` and `change_id_reused` (see the sync protocol).

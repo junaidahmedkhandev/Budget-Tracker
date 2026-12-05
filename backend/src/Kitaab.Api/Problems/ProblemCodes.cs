@@ -11,6 +11,7 @@ public static class ProblemCodes
     public const string RateLimited = "rate_limited";
     public const string InternalError = "internal_error";
     public const string ServiceMaintenance = "service_maintenance";
+    public const string ConfigUnavailable = "config_unavailable";
 
     /// <summary>The generic code for a status when an endpoint didn't set a specific one.</summary>
     public static string ForStatus(int status) => status switch

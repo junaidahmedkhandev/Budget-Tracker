@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Kitaab.Api.Problems;
 using Kitaab.Application.Abstractions;
 using Kitaab.Application.Admin.RemoteConfig;
 using Microsoft.AspNetCore.Http.Json;
@@ -10,7 +11,7 @@ using Microsoft.Net.Http.Headers;
 namespace Kitaab.Api.Endpoints.Admin;
 
 /// <summary>
-/// GET /v1/config (PLAN §10.3): anonymous, cached by clients for an hour, with an ETag so a refresh
+/// GET /v1/config (PLAN §10.3): anonymous, cached privately by clients for an hour, with an ETag so a refresh
 /// costs a 304. Guests call only this endpoint.
 /// </summary>
 public static class RemoteConfigEndpoints
@@ -26,7 +27,8 @@ public static class RemoteConfigEndpoints
             .WithSummary("Remote config for one platform and app version")
             .Produces<RemoteConfigDto>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status304NotModified)
-            .ProducesValidationProblem();
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         return app;
     }
 
@@ -70,13 +72,28 @@ public static class RemoteConfigEndpoints
             return TypedResults.ValidationProblem(errors);
         }
 
-        var config = await handler.HandleAsync(new GetRemoteConfigQuery(client!.Value, version), cancellationToken)
-            .ConfigureAwait(false);
+        RemoteConfigDto config;
+        try
+        {
+            config = await handler.HandleAsync(new GetRemoteConfigQuery(client!.Value, version), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (RemoteConfigUnavailableException)
+        {
+            // No good config since this process started (already logged once per cache period). The app
+            // keeps its cached config and forced-update decision, and asks again on its next start.
+            http.Response.Headers.CacheControl = "no-store";
+            http.Response.Headers.RetryAfter = "30";
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                extensions: new Dictionary<string, object?> { ["code"] = ProblemCodes.ConfigUnavailable });
+        }
 
         var body = JsonSerializer.SerializeToUtf8Bytes(config, json.Value.SerializerOptions);
         var etag = new EntityTagHeaderValue($"\"{Base64Url.EncodeToString(SHA256.HashData(body))}\"");
         http.Response.Headers.ETag = etag.ToString();
-        http.Response.Headers.CacheControl = "public, max-age=3600";
+        // Private: a forced update must not sit in a shared cache for an hour (owner, Phase 1 review).
+        http.Response.Headers.CacheControl = "private, max-age=3600";
 
         var ifNoneMatch = http.Request.GetTypedHeaders().IfNoneMatch;
         if (ifNoneMatch.Any(tag => tag.Compare(etag, useStrongComparison: false)))

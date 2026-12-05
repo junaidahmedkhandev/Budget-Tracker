@@ -72,8 +72,27 @@ public sealed class GetRemoteConfigHandlerTests
             notices ?? [],
             maintenance ?? new MaintenanceState(false, null));
 
+    [Fact]
+    public async Task Unavailable_config_reaches_the_endpoint_unchanged_so_it_can_answer_503()
+    {
+        var cause = new InvalidOperationException("connection refused");
+        var handler = new GetRemoteConfigHandler(new UnavailableStore(new RemoteConfigUnavailableException("No good config.", cause)));
+
+        var error = await Should.ThrowAsync<RemoteConfigUnavailableException>(() => handler.HandleAsync(
+            new GetRemoteConfigQuery(ClientPlatform.Android, null),
+            TestContext.Current.CancellationToken));
+
+        error.InnerException.ShouldBeSameAs(cause);
+        new RemoteConfigUnavailableException().Message.ShouldBe("Remote config is unavailable.");
+    }
+
     private sealed class FakeStore(RemoteConfigSnapshot snapshot) : IRemoteConfigStore
     {
         public Task<RemoteConfigSnapshot> GetAsync(CancellationToken cancellationToken) => Task.FromResult(snapshot);
+    }
+
+    private sealed class UnavailableStore(RemoteConfigUnavailableException error) : IRemoteConfigStore
+    {
+        public Task<RemoteConfigSnapshot> GetAsync(CancellationToken cancellationToken) => Task.FromException<RemoteConfigSnapshot>(error);
     }
 }

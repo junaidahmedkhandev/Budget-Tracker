@@ -4,4 +4,5 @@ export 'models/http_validation_problem_details.dart';
 export 'models/localized_text.dart';
 export 'models/maintenance_dto.dart';
 export 'models/notice_dto.dart';
+export 'models/problem_details.dart';
 export 'models/remote_config_dto.dart';

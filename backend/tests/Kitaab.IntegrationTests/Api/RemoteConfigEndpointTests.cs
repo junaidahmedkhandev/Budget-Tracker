@@ -30,7 +30,9 @@ public sealed class RemoteConfigEndpointTests
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Headers.ETag.ShouldNotBeNull();
-        response.Headers.CacheControl!.Public.ShouldBeTrue();
+        // Private: a shared cache must not hold a forced update for an hour (owner, Phase 1 review).
+        response.Headers.CacheControl!.Private.ShouldBeTrue();
+        response.Headers.CacheControl.Public.ShouldBeFalse();
         response.Headers.CacheControl.MaxAge.ShouldBe(TimeSpan.FromHours(1));
 
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -103,12 +105,33 @@ public sealed class RemoteConfigEndpointTests
         text.ShouldNotContain("FailingStore");
     }
 
+    [Fact]
+    public async Task With_no_good_config_it_is_unavailable_and_not_cached()
+    {
+        using var factory = Factory(new UnavailableStore());
+
+        var response = await factory.CreateClient().GetAsync(new Uri("/v1/config?platform=android", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        response.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromSeconds(30));
+        response.Headers.ETag.ShouldBeNull();
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        problem.RootElement.GetProperty("code").GetString().ShouldBe("config_unavailable");
+    }
+
     private static ApiFactory Factory(IRemoteConfigStore store) =>
         ApiFactory.WithServices(services => services.Replace(ServiceDescriptor.Scoped(_ => store)));
 
     private sealed class FixedStore(RemoteConfigSnapshot snapshot) : IRemoteConfigStore
     {
         public Task<RemoteConfigSnapshot> GetAsync(CancellationToken cancellationToken) => Task.FromResult(snapshot);
+    }
+
+    private sealed class UnavailableStore : IRemoteConfigStore
+    {
+        public Task<RemoteConfigSnapshot> GetAsync(CancellationToken cancellationToken) =>
+            throw new RemoteConfigUnavailableException();
     }
 
     private sealed class FailingStore : IRemoteConfigStore

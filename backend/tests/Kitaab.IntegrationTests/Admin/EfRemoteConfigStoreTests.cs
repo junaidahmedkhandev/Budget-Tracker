@@ -3,7 +3,7 @@ using Kitaab.Infrastructure.Admin;
 using Kitaab.Infrastructure.Persistence.Admin;
 using Kitaab.IntegrationTests.TestServices;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kitaab.IntegrationTests.Admin;
 
@@ -12,11 +12,13 @@ public sealed class EfRemoteConfigStoreTests(PostgresServer postgres)
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    private static RemoteConfigCache NewCache() => new(TimeProvider.System, NullLogger<RemoteConfigCache>.Instance);
+
     [Fact]
     public async Task It_reads_the_seeded_config()
     {
         await using var db = PostgresServer.CreateContext(await postgres.NewMigratedDatabaseAsync(Cancel));
-        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var cache = NewCache();
 
         var snapshot = await new EfRemoteConfigStore(db, cache).GetAsync(Cancel);
 
@@ -33,7 +35,7 @@ public sealed class EfRemoteConfigStoreTests(PostgresServer postgres)
     public async Task An_admin_change_is_read_once_the_cached_copy_is_gone()
     {
         await using var db = PostgresServer.CreateContext(await postgres.NewMigratedDatabaseAsync(Cancel));
-        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var cache = NewCache();
         var store = new EfRemoteConfigStore(db, cache);
         _ = await store.GetAsync(Cancel);
 
@@ -42,7 +44,7 @@ public sealed class EfRemoteConfigStoreTests(PostgresServer postgres)
             .ExecuteUpdateAsync(setters => setters.SetProperty(e => e.Value, """{"quickText":true}"""), Cancel);
 
         (await store.GetAsync(Cancel)).Flags.ShouldBeEmpty("the cached copy is served for up to 30 seconds");
-        using var emptyCache = new MemoryCache(new MemoryCacheOptions());
+        var emptyCache = NewCache();
         (await new EfRemoteConfigStore(db, emptyCache).GetAsync(Cancel)).Flags["quickText"].ShouldBeTrue();
     }
 }
