@@ -316,17 +316,23 @@ job, the outbox dispatcher** (owner, Phase 1 plan); Phase 1 doesn't wire it. The
 On a 1 GB phone, Android leaves a foreground app a few hundred MB before it starts killing processes.
 So the budget is set well below that.
 
-| Measure (profile build, `adb shell dumpsys meminfo <app id>`) | Budget |
-|---|---|
-| Total PSS on Home after a cold start | ≤ 110 MB |
-| Peak total PSS during the memory scenario | ≤ 150 MB |
-| Peak Dart heap (used, read in DevTools' Memory view during the scenario; not automated) | ≤ 40 MB |
-| Process peak RSS (`ProcessInfo.maxRss`, checked inside the test) | ≤ 220 MB |
-| Image cache (`PaintingBinding.imageCache.maximumSizeBytes`) | 24 MB; **12 MB** on a low-RAM device (`isLowRamDevice`, or ≤ 2 GB total RAM) |
-| SQLite per connection (`configureConnection`) | `cache_size` 2 MB; `mmap_size = 0`; `temp_store` left at the build's default, memory (`TEMP_STORE=2`), so no temporary file is written and `sqlite3.tempDirectory` needn't be set on Android. Temporary data stays small because queries are paged and reports aggregate in SQL. Moving temp data to files needs `tempDirectory` set to the app cache, proof that the temp files are encrypted, and an ADR (owner, Phase 1). At most 2 connections (UI database isolate and the background-sync isolate) |
+Sizes are **MiB** (1 MiB = 1,024 KiB; `dumpsys meminfo` reports KiB). How each is measured, and why,
+is in ADR-0027 (owner, 2026-12-05); all screens are measured at **720 × 1600** (`adb shell wm size`, about
+393 dp wide), the class of screen the 1–2 GB phones have.
 
-These are starting targets. Phase 1 measures the skeleton. If its baseline already uses most of the
-budget, Claude stops and asks before changing the numbers or the design.
+| Measure | Budget or alarm |
+|---|---|
+| Total PSS on Home after a cold start, **release build after `cmd package compile -m speed-profile`** (what users run): one start discarded, then the median of three (`dumpsys meminfo`) | **Budget ≤ 110 MiB** |
+| Peak total PSS during the memory scenario (**profile** build, just installed by `flutter drive`; sampled every second) | **Alarm ≤ 210 MiB**: a regression alarm, not what users use. The estimated release-build peak is about 130 MiB (ADR-0027) |
+| Process peak RSS during the scenario (`ProcessInfo.maxRss`, checked inside the test) | **Alarm ≤ 265 MiB** |
+| Peak Dart heap used during the scenario (the isolate group, sampled through the VM service by `test_driver/memory_driver.dart`) | **Budget ≤ 40 MiB** |
+| Image cache (`PaintingBinding.imageCache.maximumSizeBytes`) | 24 MiB; **12 MiB** on a low-RAM device (`isLowRamDevice`, or ≤ 2 GB total RAM) |
+| SQLite per connection (`configureConnection`) | `cache_size` 2 MiB; `mmap_size = 0`; `temp_store` left at the build's default, memory (`TEMP_STORE=2`), so no temporary file is written and `sqlite3.tempDirectory` needn't be set on Android. Temporary data stays small because queries are paged and reports aggregate in SQL. Moving temp data to files needs `tempDirectory` set to the app cache, proof that the temp files are encrypted, and an ADR (owner, Phase 1). At most 2 connections (UI database isolate and the background-sync isolate) |
+
+Phase 1 measured the skeleton on the development phone (ADR-0027): Home 92.8 MiB, scenario peak
+194.8 MiB PSS and 242 MiB RSS, Dart heap 22.9 MiB. When a phase grows the scenario, its new baseline
+and alarm are proposed to the owner at that phase's review; a rise without a new scenario step is a
+regression to explain. Claude stops and asks before changing the budget or the design.
 
 Rules that keep the app inside the budget:
 - **Lists** are paged: 50 rows per query, `ListView.builder`. Nothing loads a whole table into Dart.
@@ -352,19 +358,20 @@ Rules that keep the app inside the budget:
   - Phase 1: cold start, the five tabs, Urdu and RTL, dark mode, and the component gallery
   - it grows each phase: 10,000 transactions with scrolling, search and an attachment (Phase 4); five
     years of reports, CSV export and backup (Phase 6)
-- `mobile/tool/memory_check.ps1 -Device <serial>`:
-  - builds and installs the dev profile APK, measures Home after a cold start, then runs the scenario
-    with `flutter drive --profile` (`test_driver/integration_test.dart`), because memory in debug mode
-    means little
-  - samples `dumpsys meminfo` every second
-  - writes the peaks to `build/memory/<device>-<date>.md`
-  - exits with a failure if a budget is exceeded
-- **Where**, first at Phase 1 stop point 2 (Android Studio), then at every phase review, with the results
-  in PROGRESS.md:
-  - AVD `kitaab_api24_1gb`: Android 7.0, x86_64, `hw.ramSize=1024`. The floor for both RAM and OS
-    version.
-  - AVD `kitaab_api36_2gb`: Android 16, x86_64, `hw.ramSize=2048`.
-  - The reference phone.
+- `mobile/tool/memory_check.ps1 -Device <serial>` (ADR-0027):
+  - builds, installs and compiles the dev release APK, and measures Home at the phone's own screen (for
+    information) and at 720 × 1600 (judged)
+  - runs the scenario at 720 × 1600 with `flutter drive --profile` and `test_driver/memory_driver.dart`
+    (a release build has no VM service), sampling `dumpsys meminfo` every second and the Dart heap every
+    250 ms
+  - always resets the screen size and density, and stops if the size didn't apply (on MIUI, adb needs
+    "USB debugging (Security settings)")
+  - writes the results in MiB, with a breakdown, to `build/memory/<device>-<date>.md`, and exits with a
+    failure if a budget or alarm is exceeded or the test fails
+- **Where**, at every phase review, with the results in PROGRESS.md: the owner's development phone until
+  release (ADR-0026 amendment; its numbers are optimistic). Before release: a 1–2 GB phone or emulator
+  with Android 7.0 (API 24), the floor for both RAM and OS version, one with 2 GB and a current Android,
+  and the 2–4 GB reference phone (SPEC §15).
 
 **Errors.**
 - `FlutterError.onError` and `PlatformDispatcher.onError` go to the crash wrapper.
