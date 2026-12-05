@@ -103,7 +103,7 @@ void main() {
     expect(
       maxRss,
       lessThanOrEqualTo(MemoryBudget.scenarioMaxRssBytes),
-      reason: 'peak RSS above the PLAN §3.4 budget',
+      reason: 'peak RSS above the PLAN §3.4 alarm (ADR-0027)',
     );
   });
 }

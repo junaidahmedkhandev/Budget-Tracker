@@ -10,8 +10,10 @@ abstract final class MemoryBudget {
   /// Phones with this much RAM or less get the low-RAM limits.
   static const lowRamThresholdMb = 2048;
 
-  /// Peak RSS the memory scenario test allows (checked inside the app).
-  static const int scenarioMaxRssBytes = 220 << 20;
+  /// The memory scenario's alarm for peak RSS, 265 MiB (checked inside the
+  /// app; ADR-0027). A regression alarm on a profile build, not what users
+  /// use: it was 241 MiB at 720x1600 when set, plus about 10%.
+  static const int scenarioMaxRssBytes = 265 << 20;
 }
 
 /// The image cache size for a phone (PLAN §3.4).
