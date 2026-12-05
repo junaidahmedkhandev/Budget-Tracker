@@ -2,16 +2,13 @@ using System.Diagnostics;
 using System.Text;
 using Kitaab.Api.Hosting;
 using Kitaab.Infrastructure.Observability;
+using Kitaab.IntegrationTests.TestServices;
 using Microsoft.Extensions.Configuration;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
 using Sentry;
-using Sentry.Extensibility;
-using Sentry.Protocol.Envelopes;
 using Serilog;
-using Serilog.Core;
 using Serilog.Events;
-using Serilog.Formatting.Compact;
 
 namespace Kitaab.IntegrationTests.Observability;
 
@@ -48,7 +45,7 @@ public sealed class ExceptionScrubbingTests
     [Fact]
     public async Task Console_and_otlp_logs_keep_the_type_and_drop_the_message()
     {
-        var console = new CollectingSink();
+        var console = new CollectingLogSink();
         using var otlp = new CapturingHandler();
         var options = new ObservabilityOptions { OtlpEndpoint = "http://otlp.test/", Environment = "test" };
         var configuration = new ConfigurationBuilder().Build();
@@ -74,7 +71,7 @@ public sealed class ExceptionScrubbingTests
     [Fact]
     public async Task Sentry_events_keep_the_type_and_drop_messages_mechanism_text_and_data()
     {
-        var transport = new CapturingTransport();
+        var transport = new CapturingSentryTransport();
         var options = new SentryOptions();
         SentrySetup.Configure(options, "https://public@sentry.invalid/1", "test");
         options.Transport = transport;
@@ -86,7 +83,8 @@ public sealed class ExceptionScrubbingTests
         client.CaptureEvent(new SentryEvent(Thrown()), scope);
         await client.FlushAsync(TimeSpan.FromSeconds(5));
 
-        var json = transport.Json();
+        transport.Envelopes.ShouldNotBeEmpty();
+        var json = string.Join("\n", transport.Envelopes);
         ShouldHaveTypesAndNoSecrets(json);
         json.ShouldContain("\"category\":\"sync\"");
     }
@@ -154,25 +152,6 @@ public sealed class ExceptionScrubbingTests
         }
     }
 
-    private sealed class CollectingSink : ILogEventSink
-    {
-        private readonly List<LogEvent> _events = [];
-
-        public void Emit(LogEvent logEvent) => _events.Add(logEvent);
-
-        public string Json()
-        {
-            using var writer = new StringWriter();
-            var formatter = new RenderedCompactJsonFormatter();
-            foreach (var logEvent in _events)
-            {
-                formatter.Format(logEvent, writer);
-            }
-
-            return writer.ToString();
-        }
-    }
-
     private sealed class CapturingHandler : HttpMessageHandler
     {
         public List<byte[]> Bodies { get; } = [];
@@ -184,29 +163,6 @@ public sealed class ExceptionScrubbingTests
         }
     }
 
-    private sealed class CapturingTransport : ITransport
-    {
-        private readonly List<string> _envelopes = [];
-
-        public async Task SendEnvelopeAsync(Envelope envelope, CancellationToken cancellationToken = default)
-        {
-            using var stream = new MemoryStream();
-            await envelope.SerializeAsync(stream, null, cancellationToken);
-            lock (_envelopes)
-            {
-                _envelopes.Add(Encoding.UTF8.GetString(stream.ToArray()));
-            }
-        }
-
-        public string Json()
-        {
-            lock (_envelopes)
-            {
-                _envelopes.ShouldNotBeEmpty();
-                return string.Join('\n', _envelopes);
-            }
-        }
-    }
 
     private sealed class CollectingExporter(List<Activity> exported) : BaseExporter<Activity>
     {

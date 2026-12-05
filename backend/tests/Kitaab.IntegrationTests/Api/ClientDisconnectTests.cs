@@ -1,8 +1,8 @@
 using System.Net;
-using System.Text;
 using Kitaab.Api.Problems;
 using Kitaab.Application.Admin.RemoteConfig;
 using Kitaab.Infrastructure.Observability;
+using Kitaab.IntegrationTests.TestServices;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -10,8 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Sentry;
-using Sentry.Extensibility;
-using Sentry.Protocol.Envelopes;
 using Serilog.Core;
 using Serilog.Events;
 
@@ -30,8 +28,8 @@ public sealed class ClientDisconnectTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 
-    private readonly CollectingSink _logs = new();
-    private readonly CapturingTransport _sentry = new();
+    private readonly CollectingLogSink _logs = new();
+    private readonly CapturingSentryTransport _sentry = new();
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -154,77 +152,5 @@ public sealed class ClientDisconnectTests
 
         public Task<RemoteConfigSnapshot> GetAsync(CancellationToken cancellationToken) =>
             throw new OperationCanceledException(Secret);
-    }
-
-    private sealed class CollectingSink : ILogEventSink
-    {
-        private readonly List<LogEvent> _events = [];
-
-        public IReadOnlyList<LogEvent> Events
-        {
-            get
-            {
-                lock (_events)
-                {
-                    return [.. _events];
-                }
-            }
-        }
-
-        public void Emit(LogEvent logEvent)
-        {
-            lock (_events)
-            {
-                _events.Add(logEvent);
-            }
-        }
-
-        public async Task<LogEvent> WaitForAsync(Func<LogEvent, bool> match, TimeSpan timeout)
-        {
-            var deadline = DateTime.UtcNow + timeout;
-            while (DateTime.UtcNow < deadline)
-            {
-                if (Events.FirstOrDefault(match) is { } found)
-                {
-                    return found;
-                }
-
-                await Task.Delay(20, Cancel);
-            }
-
-            throw new TimeoutException("The expected log event never came.");
-        }
-    }
-
-    private sealed class CapturingTransport : ITransport
-    {
-        private readonly List<string> _envelopes = [];
-
-        public IReadOnlyList<string> Envelopes
-        {
-            get
-            {
-                lock (_envelopes)
-                {
-                    return [.. _envelopes];
-                }
-            }
-        }
-
-        public async Task SendEnvelopeAsync(Envelope envelope, CancellationToken cancellationToken = default)
-        {
-            // Sessions and client reports aren't events.
-            if (!envelope.Items.Any(item => string.Equals(item.TryGetType(), "event", StringComparison.Ordinal)))
-            {
-                return;
-            }
-
-            using var stream = new MemoryStream();
-            await envelope.SerializeAsync(stream, null, cancellationToken);
-            lock (_envelopes)
-            {
-                _envelopes.Add(Encoding.UTF8.GetString(stream.ToArray()));
-            }
-        }
     }
 }
