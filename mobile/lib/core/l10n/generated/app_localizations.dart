@@ -230,6 +230,48 @@ abstract class AppLocalizations {
   /// **'Your data is still on this phone. The phone\'s secure storage didn\'t unlock it, which sometimes happens after a system update. Try again, or restart the phone and open the app again.'**
   String get databaseErrorBody;
 
+  /// Body of the data error screen when opening failed for a likely temporary reason: busy, locked, an I/O error, or the file couldn't be opened (ADR-0002).
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is still on this phone, but the phone couldn\'t open it just now. This can happen when the phone is busy. Try again, or restart the phone and open the app again.'**
+  String get databaseErrorBodyTemporary;
+
+  /// Body of the data error screen when the phone has no space left (ADR-0002). Only Try again is offered: setting the data aside wouldn't free any space.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is still on this phone, but the phone\'s storage is full, so the app can\'t open it. Free up some space, then try again.'**
+  String get databaseErrorBodyDiskFull;
+
+  /// Body of the data error screen for an unexpected error, most likely a bug that an update fixes (ADR-0002). Only Try again is offered.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is still on this phone, but something went wrong while opening it. Update the app from the Play Store, then try again.'**
+  String get databaseErrorBodyUnexpected;
+
+  /// Body of the data error screen when the data file is damaged or not in the expected format (ADR-0002). Start fresh is offered at once.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is still on this phone, but its file looks damaged, so the app can\'t open it. You can try again, or set it aside and start fresh. The damaged file is kept, not deleted.'**
+  String get databaseErrorBodyDamaged;
+
+  /// Title of the error screen when starting failed for a reason outside the data, such as the app's files folder or version (ADR-0002). Only Try again is offered.
+  ///
+  /// In en, this message translates to:
+  /// **'The app couldn\'t start'**
+  String get appStartErrorTitle;
+
+  /// Body of the app start error screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong while the app was starting. Your data hasn\'t changed. Try again, or restart the phone and open the app again.'**
+  String get appStartErrorBody;
+
+  /// Shown after a retry on the app start error screen fails.
+  ///
+  /// In en, this message translates to:
+  /// **'It still couldn\'t start.'**
+  String get appStartErrorRetryFailed;
+
   /// Shown after a retry on the data error screen fails.
   ///
   /// In en, this message translates to:
@@ -245,13 +287,13 @@ abstract class AppLocalizations {
   /// Title of the confirmation before setting the data aside.
   ///
   /// In en, this message translates to:
-  /// **'Start fresh?'**
+  /// **'Set your data aside and start fresh?'**
   String get databaseStartFreshTitle;
 
-  /// Body of the start-fresh confirmation.
+  /// Body of the start-fresh confirmation. Says only what is true after every reason (ADR-0002): the file is kept, but after a wrong or damaged key the key that opens it may be gone.
   ///
   /// In en, this message translates to:
-  /// **'The app will set your current data aside on this phone, without deleting it, and start empty. You won\'t see the old data in the app.'**
+  /// **'The app will start empty, and you won\'t see your current data in it. That data stays on this phone, set aside and not deleted. Uninstalling the app or clearing its storage deletes it.'**
   String get databaseStartFreshBody;
 
   /// Confirms setting the data aside and starting empty.

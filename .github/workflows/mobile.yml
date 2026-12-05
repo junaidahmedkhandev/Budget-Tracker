@@ -2,29 +2,15 @@
 # pinned by commit SHA; Flutter is pinned by SHA-256 (.github/actions/setup-flutter).
 name: mobile
 
-# Branches run through their pull request, and main on push, so a commit is checked once.
+# Called by ci.yml ("Mobile") when mobile/, contracts/, .github/actions/setup-flutter/ or this file
+# changed (.github/scripts/ci_changes.sh); its checks are "Mobile / <job name>". No concurrency here:
+# ci.yml has it (see there). workflow_dispatch runs it alone by hand.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "mobile/**"
-      - "contracts/**"
-      - ".github/actions/setup-flutter/**"
-      - ".github/workflows/mobile.yml"
-  pull_request:
-    paths:
-      - "mobile/**"
-      - "contracts/**"
-      - ".github/actions/setup-flutter/**"
-      - ".github/workflows/mobile.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 defaults:
   run:

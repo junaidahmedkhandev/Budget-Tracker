@@ -2,7 +2,133 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state**: **Phase 1 (Foundations) is in progress** on branch `phase-1-foundations`.
+- **Current state (2026-12-05)**: **Phase 1 is merged.** PR #3 went into `main` as `cacd818`, then
+  Dependabot #5 (the NuGet minor and patch group) and #4 (the `dotnet/sdk` image digest); `main` is at
+  `450ed31`. `main` is protected by the ruleset **"protect-main"**: pull requests only, no force push
+  or deletion, and the 4 security checks (`security.yml`) required.
+- **Local cleanup done** (2026-12-05): `phase-0-discovery` and `phase-1-foundations` deleted with
+  `git branch -d` (both merged); the GitHub Desktop stash from 2 Dec (1,452 files, all under `bin/`,
+  `obj/` or `artifacts/`) dropped.
+- **Branch `phase-1-review-fixes`** (from `450ed31`): fixes for an independent code review of
+  Phase 1, which the owner's reviewer checked against the code, then follow-ups from a second review
+  (2026-12-05). Plan approved by the owner; built test-first; committed, **not pushed** (the owner
+  pushes and opens the PR). Details under "Phase 1 review fixes" and "Second review" below.
+- **Next actions (owner)**:
+  1. Push `phase-1-review-fixes` and open its PR. CI now runs as one workflow, **CI**, plus `security`.
+  2. Add the `update-goldens` label: 40 new images, 8 each in `screens/data_error_temporary`,
+     `screens/data_error_disk_full`, `screens/data_error_damaged`, `screens/data_error_unexpected` and
+     `screens/app_start_error`. None of these exist on `main` yet. The 8 `screens/data_error` images
+     should stay the same; if one changes, it's a finding. Approve the bot's waiting runs, then pull.
+  3. After "CI result" has run once, add it to the required checks of "protect-main". The old checks
+     ("Build, test, image and compose" and the others) now report as "Backend / …" and "Mobile / …",
+     so require "CI result" rather than any of them.
+  4. Review and merge. Then Phase 2 starts with its plan (CLAUDE.md "How each phase runs").
+
+### Phase 1 review fixes (branch `phase-1-review-fixes`, 2026-12-05)
+
+1. **Start fresh never destroys a key** (`95164ac`, ADR-0002 amended). Every new key goes under a new
+   entry (`db.key.<stamp>.<hex>`), checked absent and read back; no entry is overwritten or deleted.
+   The key record `files/db/database-keys.json` (entry names only, written atomically) links each file,
+   including set-aside ones, to its key entry. Installs without a record open unchanged with
+   `db.key.v1` and write nothing. Start fresh records a pending set-aside before moving files, and every
+   open finishes it, so a kill between any two steps loses nothing (tested after every step). Open
+   failures are classified by SQLite result code: `keyMismatch` (NOTADB), a new `temporary` (BUSY,
+   LOCKED, IOERR, CANTOPEN, FULL, file-system errors), `fileDamaged` (CORRUPT, an unencrypted file, a
+   damaged record), `unexpected`. `db.unreadable_file` is no longer written.
+2. **Every startup failure reaches a screen** (`191902d`). `startApp(StartupServices)` replaces the
+   sequence in `main()`; every part can be injected. Any error before the first frame becomes a
+   `StartupFailure` with a stable code (`database_unavailable:<reason>[:<detail>]` or
+   `startup_failed:<stage>:<type>[:<code>]`), is reported, and shows the error screen; a database
+   opened before a later failure is closed. When start fresh is offered: after 2 failed retries for
+   the key reasons, after 3 for `temporary`, at once for `fileDamaged`, never for a full disk, an
+   unexpected error or a failure outside the data (changed in the second review, below).
+3. **No exception messages on the server** (`28c1ed5`). Serilog console, OTLP and test sinks sit behind
+   `ExceptionScrubbingSink` (`exception.type` and `exception.stacktrace` instead of the exception);
+   Sentry drops exception values, mechanism descriptions and data, message params, and breadcrumb text
+   (`SentrySetup`, `SentryEventScrubber`); traces blank `exception.message` through an
+   `ExceptionRecorder` listener (Npgsql calls `Activity.AddException`), keep `RecordException` off,
+   and drop Error status descriptions. Types and stack traces stay, for inner and aggregate exceptions
+   (`ExceptionText`).
+4. **`/v1/config` resilience** (`9cb2978`). `RemoteConfigCache` keeps a 30 s cache and the last good
+   snapshot; a failure is cached for 30 s too (one query and one error log per period, naming the
+   row's key). With no good snapshot since start: 503 `config_unavailable`, `no-store`,
+   `Retry-After: 30`. `Cache-Control: private, max-age=3600` (owner-approved; PLAN §10.3 and §10.5).
+5. **Small fixes**: a client disconnect is 499 at Information, never a 500 or a Sentry event; a
+   server-caused cancellation stays a 500 (`489379c`; .NET 10's exception middleware already did this,
+   and the handler keeps the rule as a guard). The oasdiff entry is removed; Dependabot titles PRs
+   `build(deps): …` (`248fc12`). CI is one `ci.yml` with "Changed areas", "Backend", "Mobile" and
+   "CI result" (`5ca349b`).
+
+**Second review** (owner and reviewer, 2026-12-05), one commit each, every new test red first:
+1. **Exception text through log template arguments** (`dcdeace`). EF Core logs SaveChangesFailed and
+   QueryIterationFailed with the exception also as a template argument. **Finding**: Serilog has
+   already turned that argument into its `ToString()` (a string property) before any enricher or sink
+   runs, and it has no public capture policy that applies without `@` (`AsScalar` matches exact types;
+   destructuring policies apply only to `@` properties). So `ExceptionArgumentScrubbingLoggerFactory`
+   wraps the logger factory `AddSerilog` registers and describes every exception argument (also in a
+   collection, and in scopes) before Serilog captures it: general, not only EF. `ConfigureLogger` now
+   reads only `Serilog:MinimumLevel` from configuration, so a sink in `Serilog:WriteTo` (settings or an
+   environment variable) can't bypass the wrapper. **Sentry's logger provider receives no log events**
+   (Serilog owns the factory, `writeToProviders` off); a test pins it, with the transport shown working.
+2. **When start fresh is offered** (`b4213bc`): never for `unexpected` (Retry, with "update the app from
+   the Play Store, then try again") or a full disk (new reason `diskFull`: `SQLITE_FULL`, or no space
+   left, errno 28 / Windows 112 and 39; "free up some space, then try again"). The other thresholds
+   stay. ADR-0002 updated.
+3. **`ci.yml` concurrency** (`395e1e1`): pull requests cancel their older runs; every other run has a
+   group per commit SHA and never cancels. Not testable here (GitHub behaviour).
+4. **Start-fresh text** (`4850760`): says only what's true after every reason: the data stays on this
+   phone, set aside and not deleted; uninstalling or clearing storage deletes it.
+5. **Small fixes** (`3f2502c`): `ci_changes.sh` uses `--no-renames` (a file moved out of an area runs
+   that area; tested); this branch's dates corrected to 2026-12-05.
+
+**Decisions confirmed with the plan** (owner, 2026-12-05): an interrupted start fresh is finished on
+the next start, not rolled back; failures outside the data offer Try again only; `/v1/config` answers
+503 rather than default values when it has no good config; `db.unreadable_file` is removed; key entries
+left unused by an interrupted run are kept.
+
+**Check names that changed** (the workflow "backend" and "mobile" runs are now jobs of "CI"):
+
+| Before | Now |
+|---|---|
+| Build, test, image and compose | Backend / Build, test, image and compose |
+| OpenAPI breaking changes | Backend / OpenAPI breaking changes |
+| Format, analyze, generated code, tests and coverage | Mobile / Format, analyze, generated code, tests and coverage |
+| Android build, ABIs, required features, minSdk and 16 KB alignment | Mobile / Android build, ABIs, required features, minSdk and 16 KB alignment |
+| Goldens (Linux only) | Mobile / Goldens (Linux only) |
+| (new) | Changed areas · CI result |
+
+The 4 `security` checks keep their names. Older notes below use the old names.
+
+**Verified locally** (2026-12-05, after the second review): backend `dotnet build` (warnings as
+errors), `dotnet format --verify-no-changes`, `dotnet test` (366 tests: 350 passed, 16 skipped because
+they need Docker), the coverage gate (Domain and Application ≥ 90%), licenses, no vulnerable packages;
+mobile `dart format`, `flutter analyze`, the code generation with no diff left, `flutter test
+--exclude-tags golden` (493 passed), the Dart domain coverage gate (99.7%), the golden dry run (168);
+`check_invisible_chars.pl` and its 18 tests; `ci_changes_test.sh` (18 cases); the workflow YAML parses.
+No dependency changed. Not verified here: see
+"Unverified items" (Docker tests, `docker compose up`, goldens, the CI workflow on GitHub, start fresh
+on a phone).
+
+**Later** (recorded for the phases that need them):
+- Map `DomainRuleException` to a 4xx when the first endpoint needs it.
+- When the deploy spec is written: App Platform's health check uses `/health/live`; uptime checks keep
+  `/health/ready`.
+- Validate `remote_config` on write in the Phase 7 admin CLI.
+- Phase 2's restore or discard of a set-aside database: deleting a set-aside file also deletes its key
+  entry (from the key record), so keys don't pile up.
+- **Phase 2**: a damaged key record could be rebuilt by trying the stored `db.key.*` entries on
+  `kitaab.db` before offering start fresh.
+- **Phase 2**: with Retry only for `unexpected`, a user whose problem an update doesn't fix stays on the
+  error screen (data untouched) until restore arrives. Phase 2's restore and resync must be reachable
+  from that screen.
+- When `--obfuscate` arrives (Phase 2, carried forward below): the `unexpected` startup codes end in the
+  error's runtime type, which obfuscation turns into a short meaningless name. The expected types
+  (platform, file system, format, SQLite) are mapped explicitly and stay readable; decide then whether
+  to map more.
+
+### Phase 1 resume notes, before the merge (kept for reference)
+
+- **State then**: **Phase 1 (Foundations) was in progress** on branch `phase-1-foundations`.
   Steps 1–8 were merged into `main` through PR #1 with CI green (2026-12-02), and the branch was then
   brought level with `main`. Part B (Flutter) continues on the same branch, in **PR #3** into `main`
   (opened at push point 2; Dependabot took #2). Don't merge it: Phase 1 merges only when it's complete
@@ -74,7 +200,8 @@
      reopening the PR, or pushing the next commit, also works).
   4. With CI green, Phase 1 continues at **STOP: Android Studio** (stop point 2). Done: the bot
      committed `9e54cbe` and all 9 checks passed on it.
-- **Still open: after PR #3 merges**, delete the entry in `contracts/oasdiff-err-ignore.txt`.
+- **After PR #3 merges**, delete the entry in `contracts/oasdiff-err-ignore.txt`: done on
+  `phase-1-review-fixes` (`248fc12`).
 
 ### Phase 1 acceptance review (PLAN §19, 2026-12-05), for the decision on merging PR #3
 
@@ -195,7 +322,8 @@ Dart heap and engine allocations), native heap 25 MB. Points for the decision:
   the other app headers.
 - The `forced_update_shown` analytics event arrives with the consent-gated analytics client in Phase 2.
 - **Unreadable database recovery** (ADR-0002 step 4): Phase 1 has the data error screen (Try again,
-  then a confirmed Start fresh) and renames a database with a truly absent key aside; restore from a
+  then a confirmed Start fresh) and renames a database with a truly absent key aside, each set-aside
+  file linked to its key entry in the key record (ADR-0002, review fixes); restore from a
   backup file and resync from the account join that screen in Phase 2, before any ledger data exists.
 - Remote-config `notices` and `maintenance` are parsed and cached, but nothing shows them yet. The
   maintenance and notice overlays (PLAN §11.1) arrive in Phase 2 with onboarding.
@@ -525,6 +653,12 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
   plural for waiting changes. The dev-only gallery's Urdu sample text isn't shipped.
 - `mobile/l10n/app_ur.arb` (Phase 1, after step 12): the data error screen (title, body, Try again,
   still failing, Start fresh, its confirmation, Cancel).
+- `mobile/l10n/app_ur.arb` (Phase 1 review fixes and the second review, 2026-12-05): the rewritten
+  start-fresh title and body (`databaseStartFreshTitle`, `databaseStartFreshBody`: the data stays on
+  the phone, set aside, not deleted), the error bodies for a temporary failure, a full disk, a damaged
+  file and an unexpected error (`databaseErrorBodyTemporary`, `databaseErrorBodyDiskFull`,
+  `databaseErrorBodyDamaged`, `databaseErrorBodyUnexpected`: update from the Play Store), and the app
+  start error (`appStartErrorTitle`, `appStartErrorBody`, `appStartErrorRetryFailed`).
 - `mobile/l10n/app_ur.arb` (Phase 1, step 11): navigation (ہوم، لین دین، شامل کریں، رپورٹس، مزید, from the
   design preview), the add-transaction title, close, the empty state, the language and crash-report
   settings, and the forced-update screen. The app name بجٹ ٹریکر is a placeholder like the English one.
@@ -604,6 +738,20 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
 - **The Update goldens artifact check's symlink rule** wasn't exercised here (Git Bash can't make real
   symlinks); the other cases were tested locally against fake artifacts.
 
+- **Phase 1 review fixes, not verifiable on this PC** (2026-12-05):
+  - The Testcontainers tests (16 skip here without Docker), including `EfRemoteConfigStoreTests` on
+    the new `RemoteConfigCache` constructor, and `docker compose up`. They run in CI.
+  - The goldens (Linux only): 40 new images from the `update-goldens` label (five screen sets of 8);
+    the 8 `data_error` images should stay the same. The dry run passes here (168 cases).
+  - `ci.yml`'s concurrency: a new push to a pull request cancels its older run; two quick pushes to
+    `main` both run to the end.
+  - `ci.yml` on GitHub: that "Changed areas" picks the right areas for a pull request and for a push to
+    `main`, that skipped areas leave "CI result" green and a failed one turns it red, and the new check
+    names. Make "CI result" required after its first run.
+  - Start fresh on the development phone: new Keystore entries under the new names, the read-back,
+    the renames on the phone's file system, and `database-keys.json` in `db/` (the backup rules test
+    already covers the folder). Don't try it with real data in the dev flavor (`flutter drive` wipes it
+    anyway).
 - **A real Keystore failure** (owner, after step 12): the unreadable-key path is tested with a mocked
   plugin only. **A normal start reads the key on the phone** (checked 2026-12-05: the owner switched to
   Urdu, restarted, and it stayed Urdu; the spike reads the Keystore in 0.9 ms). Still open: if a device
@@ -652,6 +800,13 @@ checked. Verified during the review (2026-12-02):
 
 ## Log
 
+- **2026-12-05**
+  - After the Phase 1 merge: `main` pulled (`450ed31`); the two merged branches deleted and the
+    GitHub Desktop stash (build outputs only) dropped; `phase-1-review-fixes` created.
+  - Phase 1 review fixes, items 1–5 (see "Phase 1 review fixes" under the resume point), one or more
+    commits each, test-first. Not pushed.
+  - Second review follow-ups, items 1–5 (see "Second review" under the resume point), one commit
+    each, every new test red before its fix. Not pushed.
 - **2026-12-02**
   - Phase 0 step 1: read CLAUDE.md and SPEC.md; checked the package status and costs; sent the
     questions; the owner answered.

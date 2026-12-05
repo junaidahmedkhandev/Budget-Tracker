@@ -80,17 +80,43 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your data is still on this phone. The phone\'s secure storage didn\'t unlock it, which sometimes happens after a system update. Try again, or restart the phone and open the app again.';
 
   @override
+  String get databaseErrorBodyTemporary =>
+      'Your data is still on this phone, but the phone couldn\'t open it just now. This can happen when the phone is busy. Try again, or restart the phone and open the app again.';
+
+  @override
+  String get databaseErrorBodyDiskFull =>
+      'Your data is still on this phone, but the phone\'s storage is full, so the app can\'t open it. Free up some space, then try again.';
+
+  @override
+  String get databaseErrorBodyUnexpected =>
+      'Your data is still on this phone, but something went wrong while opening it. Update the app from the Play Store, then try again.';
+
+  @override
+  String get databaseErrorBodyDamaged =>
+      'Your data is still on this phone, but its file looks damaged, so the app can\'t open it. You can try again, or set it aside and start fresh. The damaged file is kept, not deleted.';
+
+  @override
+  String get appStartErrorTitle => 'The app couldn\'t start';
+
+  @override
+  String get appStartErrorBody =>
+      'Something went wrong while the app was starting. Your data hasn\'t changed. Try again, or restart the phone and open the app again.';
+
+  @override
+  String get appStartErrorRetryFailed => 'It still couldn\'t start.';
+
+  @override
   String get databaseErrorRetryFailed => 'Still can\'t open it.';
 
   @override
   String get databaseErrorStartFresh => 'Start fresh';
 
   @override
-  String get databaseStartFreshTitle => 'Start fresh?';
+  String get databaseStartFreshTitle => 'Set your data aside and start fresh?';
 
   @override
   String get databaseStartFreshBody =>
-      'The app will set your current data aside on this phone, without deleting it, and start empty. You won\'t see the old data in the app.';
+      'The app will start empty, and you won\'t see your current data in it. That data stays on this phone, set aside and not deleted. Uninstalling the app or clearing its storage deletes it.';
 
   @override
   String get databaseStartFreshConfirm => 'Set aside and start fresh';

@@ -2,33 +2,15 @@
 # are downloaded are pinned by version and checked against their published SHA-256.
 name: backend
 
-# Branches run through their pull request, and main on push, so a commit is checked once.
+# Called by ci.yml ("Backend") when backend/, contracts/, infra/, .editorconfig, .dockerignore or this
+# file changed (.github/scripts/ci_changes.sh); its checks are "Backend / <job name>". No concurrency
+# here: ci.yml has it (see there). workflow_dispatch runs it alone by hand.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "backend/**"
-      - "contracts/**"
-      - "infra/**"
-      - ".editorconfig"
-      - ".dockerignore"
-      - ".github/workflows/backend.yml"
-  pull_request:
-    paths:
-      - "backend/**"
-      - "contracts/**"
-      - "infra/**"
-      - ".editorconfig"
-      - ".dockerignore"
-      - ".github/workflows/backend.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   DOTNET_NOLOGO: "true"

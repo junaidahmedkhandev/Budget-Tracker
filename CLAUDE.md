@@ -93,6 +93,8 @@ current.
 - Format: `dotnet format` · `dart format .`
 - Invisible and bidi characters (repo-wide; CI from step 14): `perl .github/scripts/check_invisible_chars.pl`;
   its tests: `bash .github/scripts/test/check_invisible_chars_test.sh`
+- CI (`ci.yml` calls `backend.yml` and `mobile.yml` for the areas a change touches; "CI result" sums
+  them up): the area detection's tests: `bash .github/scripts/test/ci_changes_test.sh`
 - Shared test vectors: C# runs them inside `Kitaab.UnitTests` (`TestVectors/`, one runner per suite;
   the catalog test checks `contracts/test-vectors/catalog.json`). Dart (in `mobile/`): `flutter test
   test/test_vectors` (one registry, `runners.dart`; its catalog test checks the same file and that the

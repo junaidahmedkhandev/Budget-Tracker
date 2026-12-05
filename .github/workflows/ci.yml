@@ -1,0 +1,102 @@
+# CI entry point (Phase 1 review, item 5). One "CI result" check that branch protection can require:
+# it fails if any backend or mobile job failed or was cancelled, and passes when they passed or were
+# skipped because nothing they check changed. backend.yml and mobile.yml are reusable workflows that
+# run only from here. security.yml and update-goldens.yml run on their own, unchanged.
+#
+# Concurrency lives only here: inside a called workflow, github.workflow is the caller's name, so a
+# group there would put backend and mobile in one group and cancel each other.
+#
+# A pull request's runs share one group per pull request, and a new push cancels the older run: only
+# its latest commit matters. Everything else (pushes to main, manual runs) gets a group per commit, so
+# no run there is ever cancelled or replaced: every commit on main gets its own "CI result".
+# "cancel-in-progress: false" with a shared group wouldn't be enough: GitHub keeps only one pending
+# run per group, so a third push would still cancel the second one while it waited.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.areas.outputs.backend }}
+      mobile: ${{ steps.areas.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: The change detection's own tests
+        run: bash .github/scripts/test/ci_changes_test.sh
+
+      # A pull request is compared from its merge base; a push from the previous tip of main. Anything
+      # the script can't diff (a manual run, a zero or missing SHA) runs every area.
+      - name: Which areas changed
+        id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) range="$PR_BASE...$PR_HEAD" ;;
+            push) range="$PUSH_BEFORE..$PUSH_AFTER" ;;
+            *) range="" ;;
+          esac
+          bash .github/scripts/ci_changes.sh "$range" | tee -a "$GITHUB_OUTPUT"
+
+  backend:
+    name: Backend
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    uses: ./.github/workflows/backend.yml
+
+  mobile:
+    name: Mobile
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    uses: ./.github/workflows/mobile.yml
+
+  result:
+    name: CI result
+    needs: [changes, backend, mobile]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every area passed or had nothing to check
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          BACKEND: ${{ needs.backend.result }}
+          MOBILE: ${{ needs.mobile.result }}
+        run: |
+          echo "Changed areas: $CHANGES, Backend: $BACKEND, Mobile: $MOBILE"
+          if [ "$CHANGES" != success ]; then
+            echo "::error::The change detection didn't succeed ($CHANGES)."
+            exit 1
+          fi
+          for result in "$BACKEND" "$MOBILE"; do
+            case "$result" in
+              success | skipped) ;;
+              *)
+                echo "::error::A CI area ended as '$result'."
+                exit 1
+                ;;
+            esac
+          done

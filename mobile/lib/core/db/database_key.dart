@@ -85,10 +85,22 @@ final class SecretUnreadable extends StoredSecret {
   final String platformCode;
 }
 
-/// Where the database key is kept. The app uses [SecureKeyStore].
+/// Secure storage refused to save a key. Carries the plugin's code only.
+final class KeyStoreWriteFailed implements Exception {
+  const new(this.platformCode);
+
+  final String platformCode;
+
+  @override
+  String toString() => 'KeyStoreWriteFailed($platformCode)';
+}
+
+/// Where the database keys are kept. The app uses [SecureKeyStore]. There's
+/// no delete: an entry is never removed or overwritten (ADR-0002).
 abstract interface class KeyStore {
   Future<StoredSecret> read(String name);
 
+  /// Throws [KeyStoreWriteFailed] when the storage refuses.
   Future<void> write(String name, String value);
 }
 
@@ -134,6 +146,11 @@ class SecureKeyStore implements KeyStore {
   }
 
   @override
-  Future<void> write(String name, String value) =>
-      _storage.write(key: name, value: value, aOptions: androidOptions);
+  Future<void> write(String name, String value) async {
+    try {
+      await _storage.write(key: name, value: value, aOptions: androidOptions);
+    } on PlatformException catch (error) {
+      throw KeyStoreWriteFailed(error.code);
+    }
+  }
 }

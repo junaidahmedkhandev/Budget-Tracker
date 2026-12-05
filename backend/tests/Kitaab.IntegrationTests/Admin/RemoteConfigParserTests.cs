@@ -46,7 +46,12 @@ public sealed class RemoteConfigParserTests
     [InlineData("maintenance", """{"active":false,"typo":1}""")]
     [InlineData("notices", "null")]
     [InlineData("flags", "{")]
-    public void A_malformed_value_is_an_error_not_a_silent_default(string key, string value) =>
-        Should.Throw<Exception>(() => RemoteConfigParser.Parse(new Dictionary<string, string> { [key] = value }))
-            .ShouldBeAssignableTo<Exception>().GetType().ShouldBeOneOf(typeof(JsonException), typeof(FormatException));
+    public void A_malformed_value_is_an_error_not_a_silent_default(string key, string value)
+    {
+        // The error names the row's key (logged by RemoteConfigCache), and wraps the parser's own error.
+        var error = Should.Throw<RemoteConfigFormatException>(() => RemoteConfigParser.Parse(new Dictionary<string, string> { [key] = value }));
+
+        error.Key.ShouldBe(key);
+        error.InnerException!.GetType().ShouldBeOneOf(typeof(JsonException), typeof(FormatException));
+    }
 }

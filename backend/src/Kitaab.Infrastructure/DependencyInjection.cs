@@ -32,7 +32,7 @@ public static class DependencyInjection
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.AddSingleton(TimeProvider.System);
-        services.AddMemoryCache();
+        services.AddSingleton<RemoteConfigCache>();
 
         services.AddOptions<DatabaseOptions>()
             .BindConfiguration(DatabaseOptions.Section)

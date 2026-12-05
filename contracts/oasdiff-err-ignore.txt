@@ -3,7 +3,5 @@
 # (the first field starting with a slash) and the change's text as oasdiff prints it, matched without
 # case. Lines without a path match nothing. Keep paths out of comment lines.
 #
-# Strict JSON numbers (Phase 1 step 11.1): the 400 ProblemDetails `status` became a plain integer, so
-# its string pattern went away. No client uses the API yet. Remove this entry once PR #3 is merged
-# into main, because main's document will no longer have the pattern.
-GET /v1/config the `status` response's property pattern `^-?(?:0|[1-9]\d*)$` was removed for the status `400`
+# No entries: none is accepted at the moment. Add one only for a breaking change the owner approved,
+# with a comment saying why and when to remove it.

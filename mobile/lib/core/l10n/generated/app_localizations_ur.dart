@@ -80,17 +80,44 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کا ڈیٹا اب بھی اسی فون پر ہے۔ فون کے محفوظ اسٹوریج نے اسے نہیں کھولا، جو کبھی کبھی سسٹم اپ ڈیٹ کے بعد ہوتا ہے۔ دوبارہ کوشش کریں، یا فون ری اسٹارٹ کر کے ایپ دوبارہ کھولیں۔';
 
   @override
+  String get databaseErrorBodyTemporary =>
+      'آپ کا ڈیٹا اب بھی اسی فون پر ہے، لیکن فون اسے ابھی نہیں کھول سکا۔ ایسا تب ہو سکتا ہے جب فون مصروف ہو۔ دوبارہ کوشش کریں، یا فون ری اسٹارٹ کر کے ایپ دوبارہ کھولیں۔';
+
+  @override
+  String get databaseErrorBodyDiskFull =>
+      'آپ کا ڈیٹا اب بھی اسی فون پر ہے، لیکن فون کا اسٹوریج بھرا ہوا ہے، اس لیے ایپ اسے نہیں کھول سکتی۔ کچھ جگہ خالی کریں، پھر دوبارہ کوشش کریں۔';
+
+  @override
+  String get databaseErrorBodyUnexpected =>
+      'آپ کا ڈیٹا اب بھی اسی فون پر ہے، لیکن اسے کھولتے وقت کچھ غلط ہو گیا۔ پلے اسٹور سے ایپ اپ ڈیٹ کریں، پھر دوبارہ کوشش کریں۔';
+
+  @override
+  String get databaseErrorBodyDamaged =>
+      'آپ کا ڈیٹا اب بھی اسی فون پر ہے، لیکن اس کی فائل خراب لگتی ہے، اس لیے ایپ اسے نہیں کھول سکتی۔ آپ دوبارہ کوشش کر سکتے ہیں، یا اسے الگ رکھ کر نئے سرے سے شروع کر سکتے ہیں۔ خراب فائل رکھی جاتی ہے، حذف نہیں کی جاتی۔';
+
+  @override
+  String get appStartErrorTitle => 'ایپ شروع نہیں ہو سکی';
+
+  @override
+  String get appStartErrorBody =>
+      'ایپ شروع ہوتے وقت کچھ غلط ہو گیا۔ آپ کا ڈیٹا تبدیل نہیں ہوا۔ دوبارہ کوشش کریں، یا فون ری اسٹارٹ کر کے ایپ دوبارہ کھولیں۔';
+
+  @override
+  String get appStartErrorRetryFailed => 'ایپ اب بھی شروع نہیں ہو سکی۔';
+
+  @override
   String get databaseErrorRetryFailed => 'اب بھی نہیں کھل سکا۔';
 
   @override
   String get databaseErrorStartFresh => 'نئے سرے سے شروع کریں';
 
   @override
-  String get databaseStartFreshTitle => 'نئے سرے سے شروع کریں؟';
+  String get databaseStartFreshTitle =>
+      'اپنا ڈیٹا الگ رکھ کر نئے سرے سے شروع کریں؟';
 
   @override
   String get databaseStartFreshBody =>
-      'ایپ آپ کا موجودہ ڈیٹا اسی فون پر الگ رکھ دے گی، اسے حذف کیے بغیر، اور خالی شروع ہو گی۔ پرانا ڈیٹا ایپ میں نظر نہیں آئے گا۔';
+      'ایپ خالی شروع ہو گی، اور آپ کا موجودہ ڈیٹا اس میں نظر نہیں آئے گا۔ وہ ڈیٹا اسی فون پر الگ رکھا رہتا ہے، حذف نہیں ہوتا۔ ایپ ان انسٹال کرنے یا اس کا اسٹوریج صاف کرنے سے وہ حذف ہو جاتا ہے۔';
 
   @override
   String get databaseStartFreshConfirm => 'الگ رکھیں اور نئے سرے سے شروع کریں';

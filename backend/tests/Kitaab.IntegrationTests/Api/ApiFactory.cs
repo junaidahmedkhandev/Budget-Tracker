@@ -26,23 +26,32 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     private readonly IReadOnlyDictionary<string, string?> _settings;
     private readonly Action<IServiceCollection>? _services;
+    private readonly Action<IWebHostBuilder>? _webHost;
 
     public ApiFactory()
-        : this(new Dictionary<string, string?>(), null)
+        : this(new Dictionary<string, string?>(), null, null)
     {
     }
 
-    private ApiFactory(IReadOnlyDictionary<string, string?> settings, Action<IServiceCollection>? services)
+    private ApiFactory(
+        IReadOnlyDictionary<string, string?> settings,
+        Action<IServiceCollection>? services,
+        Action<IWebHostBuilder>? webHost)
     {
         _settings = settings;
         _services = services;
+        _webHost = webHost;
     }
 
     /// <summary>A factory whose settings override appsettings (for misconfiguration tests).</summary>
-    public static ApiFactory WithSettings(IReadOnlyDictionary<string, string?> settings) => new(settings, null);
+    public static ApiFactory WithSettings(IReadOnlyDictionary<string, string?> settings) => new(settings, null, null);
 
-    /// <summary>A factory with some services replaced, for example the remote-config store.</summary>
-    public static ApiFactory WithServices(Action<IServiceCollection> services) => new(new Dictionary<string, string?>(), services);
+    /// <summary>
+    /// A factory with some services replaced, for example the remote-config store, and optionally more web
+    /// host setup, for example Sentry with a capturing transport.
+    /// </summary>
+    public static ApiFactory WithServices(Action<IServiceCollection> services, Action<IWebHostBuilder>? webHost = null) =>
+        new(new Dictionary<string, string?>(), services, webHost);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -55,5 +64,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         {
             builder.ConfigureTestServices(_services);
         }
+
+        _webHost?.Invoke(builder);
     }
 }

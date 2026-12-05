@@ -1,18 +1,26 @@
 import 'package:flutter_lucide/flutter_lucide.dart';
+import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/design_system/app_theme.dart';
 import 'package:kitaab/core/design_system/components/centered_scroll_view.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
+import 'package:kitaab/features/app_start/application/startup_failure.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Runs instead of the app when its data can't be opened (ADR-0002, owner,
-/// Phase 1). It needs nothing from the database, so it follows the phone's
-/// language.
+/// Runs instead of the app when it can't start, most often because its data
+/// can't be opened (ADR-0002, owner, Phase 1). It needs nothing from the
+/// database, so it follows the phone's language.
 class DatabaseErrorApp extends StatelessWidget {
-  const new({required this.onRetry, required this.onStartFresh, super.key});
+  const new({
+    required this.failure,
+    required this.onRetry,
+    required this.onStartFresh,
+    super.key,
+  });
 
-  final Future<bool> Function() onRetry;
-  final Future<bool> Function() onStartFresh;
+  final StartupFailure failure;
+  final Future<StartupFailure?> Function() onRetry;
+  final Future<StartupFailure?> Function() onStartFresh;
 
   @override
   Widget build(BuildContext context) {
@@ -36,37 +44,52 @@ class DatabaseErrorApp extends StatelessWidget {
         brightness: Brightness.dark,
         languageCode: language,
       ),
-      home: DatabaseErrorScreen(onRetry: onRetry, onStartFresh: onStartFresh),
+      home: DatabaseErrorScreen(
+        failure: failure,
+        onRetry: onRetry,
+        onStartFresh: onStartFresh,
+      ),
     );
   }
 }
 
-/// "Your data can't be opened right now", with Try again. Only after retries
-/// keep failing does it offer to set the data aside and start fresh, and only
-/// with a confirmation; it never does that by itself. Phase 2 adds restore
+/// "Your data can't be opened right now", with Try again. Start fresh, which
+/// sets the data aside and never deletes it, is offered after as many failed
+/// retries as the latest failure calls for, and runs only after a
+/// confirmation; it never happens by itself (ADR-0002). A full disk, an
+/// unexpected error and a failure outside the database ("The app couldn't
+/// start") offer Try again only, with what to do first. Phase 2 adds restore
 /// from a backup file and resync from the account here.
 class DatabaseErrorScreen extends StatefulWidget {
-  const new({required this.onRetry, required this.onStartFresh, super.key});
+  const new({
+    required this.failure,
+    required this.onRetry,
+    required this.onStartFresh,
+    super.key,
+  });
 
-  /// How many failed retries before "Start fresh" is offered.
-  static const failedRetriesBeforeStartFresh = 2;
+  /// Why the app couldn't start the first time.
+  final StartupFailure failure;
 
-  /// Tries to open the data again; true when the app started.
-  final Future<bool> Function() onRetry;
+  /// Tries again; null when the app started, or why it still couldn't.
+  final Future<StartupFailure?> Function() onRetry;
 
-  /// Sets the data aside and starts empty; true when the app started.
-  final Future<bool> Function() onStartFresh;
+  /// Sets the data aside and starts empty; null when the app started.
+  final Future<StartupFailure?> Function() onStartFresh;
 
   @override
   State<DatabaseErrorScreen> createState() => _DatabaseErrorScreenState();
 }
 
 class _DatabaseErrorScreenState extends State<DatabaseErrorScreen> {
+  late StartupFailure _failure = widget.failure;
   var _failedRetries = 0;
   var _busy = false;
 
-  bool get _offerStartFresh =>
-      _failedRetries >= DatabaseErrorScreen.failedRetriesBeforeStartFresh;
+  bool get _offerStartFresh => switch (_failure.startFreshAfterFailedRetries) {
+    final after? => _failedRetries >= after,
+    null => false,
+  };
 
   Future<void> _retry() async {
     await _run(widget.onRetry, countFailure: true);
@@ -99,29 +122,42 @@ class _DatabaseErrorScreenState extends State<DatabaseErrorScreen> {
   }
 
   Future<void> _run(
-    Future<bool> Function() action, {
+    Future<StartupFailure?> Function() action, {
     required bool countFailure,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
-    final failedText = context.l10n.databaseErrorRetryFailed;
     setState(() => _busy = true);
-    var started = false;
+    StartupFailure? failure;
     try {
-      started = await action();
+      failure = await action();
     } on Object {
-      started = false;
+      // The startup sequence reports and returns its failures; this keeps the
+      // screen usable whatever happens.
+      failure = _failure;
     }
     if (!mounted) {
       return;
     }
     setState(() {
       _busy = false;
-      if (!started && countFailure) {
-        _failedRetries++;
+      if (failure != null) {
+        _failure = failure;
+        if (countFailure) {
+          _failedRetries++;
+        }
       }
     });
-    if (!started) {
-      messenger.showSnackBar(SnackBar(content: Text(failedText)));
+    if (failure != null) {
+      final l10n = context.l10n;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            failure.databaseReason == null
+                ? l10n.appStartErrorRetryFailed
+                : l10n.databaseErrorRetryFailed,
+          ),
+        ),
+      );
     }
   }
 
@@ -129,6 +165,41 @@ class _DatabaseErrorScreenState extends State<DatabaseErrorScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
+    final reason = _failure.databaseReason;
+    final (icon, title, body) = switch (reason) {
+      null => (
+        LucideIcons.refresh_cw,
+        l10n.appStartErrorTitle,
+        l10n.appStartErrorBody,
+      ),
+      DatabaseUnavailableReason.temporary => (
+        LucideIcons.hard_drive,
+        l10n.databaseErrorTitle,
+        l10n.databaseErrorBodyTemporary,
+      ),
+      DatabaseUnavailableReason.diskFull => (
+        LucideIcons.hard_drive,
+        l10n.databaseErrorTitle,
+        l10n.databaseErrorBodyDiskFull,
+      ),
+      DatabaseUnavailableReason.fileDamaged => (
+        LucideIcons.file_x,
+        l10n.databaseErrorTitle,
+        l10n.databaseErrorBodyDamaged,
+      ),
+      DatabaseUnavailableReason.unexpected => (
+        LucideIcons.download,
+        l10n.databaseErrorTitle,
+        l10n.databaseErrorBodyUnexpected,
+      ),
+      DatabaseUnavailableReason.keyUnreadable ||
+      DatabaseUnavailableReason.keyDamaged ||
+      DatabaseUnavailableReason.keyMismatch => (
+        LucideIcons.lock_keyhole,
+        l10n.databaseErrorTitle,
+        l10n.databaseErrorBody,
+      ),
+    };
     return Scaffold(
       body: SafeArea(
         // Scrolls at 200% text instead of overflowing (PLAN §12.2).
@@ -138,16 +209,16 @@ class _DatabaseErrorScreenState extends State<DatabaseErrorScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(LucideIcons.lock_keyhole, size: 48),
+              Icon(icon, size: 48),
               const SizedBox(height: 16),
               Text(
-                l10n.databaseErrorTitle,
+                title,
                 style: textTheme.headlineSmall,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
               Text(
-                l10n.databaseErrorBody,
+                body,
                 style: textTheme.bodyLarge,
                 textAlign: TextAlign.center,
               ),

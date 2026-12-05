@@ -38,3 +38,21 @@ public interface IRemoteConfigStore
 {
     Task<RemoteConfigSnapshot> GetAsync(CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Remote config can't be read and no good snapshot is held, for example after a restart with a malformed
+/// admin.remote_config row or with the database unreachable. GET /v1/config answers 503; the app keeps
+/// its cached config and forced-update decision (PLAN §10.3).
+/// </summary>
+public sealed class RemoteConfigUnavailableException : Exception
+{
+    public RemoteConfigUnavailableException()
+        : base("Remote config is unavailable.")
+    {
+    }
+
+    public RemoteConfigUnavailableException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}

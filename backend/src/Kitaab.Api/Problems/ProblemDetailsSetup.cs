@@ -36,7 +36,10 @@ public static class ProblemDetailsSetup
     }
 }
 
-/// <summary>Turns exceptions into ProblemDetails. Only 5xx errors are logged as errors.</summary>
+/// <summary>
+/// Turns exceptions into ProblemDetails. Only 5xx errors are logged as errors; a client that hung up is
+/// 499 at Information (Phase 1 review, item 5).
+/// </summary>
 public sealed partial class UnhandledExceptionHandler(
     IProblemDetailsService problemDetails,
     ILogger<UnhandledExceptionHandler> logger) : IExceptionHandler
@@ -44,6 +47,23 @@ public sealed partial class UnhandledExceptionHandler(
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
+
+        if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
+        {
+            // The client hung up: normal traffic, not a server error, and nothing can be sent back. .NET's
+            // exception middleware already answers this case (499) before handlers run; this guard keeps
+            // the rule if that changes. Sentry reports handled exceptions from the exception feature, so
+            // it's cleared. A cancellation the server caused (RequestAborted not cancelled) stays a 500.
+            httpContext.Features.Set<IExceptionHandlerFeature>(null);
+            httpContext.Features.Set<IExceptionHandlerPathFeature>(null);
+            LogClientAborted(logger);
+            if (!httpContext.Response.HasStarted)
+            {
+                httpContext.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
+            }
+
+            return true;
+        }
 
         var (status, code) = exception switch
         {
@@ -69,4 +89,7 @@ public sealed partial class UnhandledExceptionHandler(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled exception")]
     private static partial void LogUnhandled(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Request aborted by the client")]
+    private static partial void LogClientAborted(ILogger logger);
 }

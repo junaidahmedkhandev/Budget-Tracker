@@ -127,4 +127,25 @@ void main() {
       ),
     ).called(1);
   });
+
+  test('a refused write throws with the plugin code only', () async {
+    when(
+      () => storage.write(
+        key: any(named: 'key'),
+        value: any(named: 'value'),
+        aOptions: any(named: 'aOptions'),
+      ),
+    ).thenThrow(
+      PlatformException(code: 'KeyStoreError', message: 'details with a path'),
+    );
+
+    await expectLater(
+      store.write('db.key.x', 'abc'),
+      throwsA(
+        isA<KeyStoreWriteFailed>()
+            .having((e) => e.platformCode, 'platformCode', 'KeyStoreError')
+            .having((e) => '$e', 'text', isNot(contains('details'))),
+      ),
+    );
+  });
 }
