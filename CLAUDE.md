@@ -246,7 +246,8 @@ choice must leave room for [v1.1] and [later] features.
   - Server migrations and Drift migrations apply both to an empty database and
     to the previous phase's schema.
 - **Contracts**: `contracts/` is updated (OpenAPI regenerated, sync protocol,
-  test vectors).
+  test vectors). Any change to `contracts/openapi.json` regenerates mobile's
+  DTOs (`dart run swagger_parser` in `mobile/`) in the same commit.
 - **Security**: new endpoints and synced entities have authorization tests,
   and there's no PII in logs.
 - **Design**: new UI uses design-system tokens and components, and new
