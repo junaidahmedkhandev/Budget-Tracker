@@ -275,9 +275,9 @@ public sealed class RefreshAndSessionTests
     [Fact]
     public async Task The_daily_job_purges_throttle_rows_idle_for_24_hours()
     {
-        await _db.Throttle.SaveAsync([1], new LoginThrottleState(3, _db.Time.GetUtcNow()), CancellationToken.None);
+        _db.Throttle.Save([1], new LoginThrottleState(3, _db.Time.GetUtcNow()));
         _db.Time.Advance(TimeSpan.FromHours(1));
-        await _db.Throttle.SaveAsync([2], new LoginThrottleState(3, _db.Time.GetUtcNow()), CancellationToken.None);
+        _db.Throttle.Save([2], new LoginThrottleState(3, _db.Time.GetUtcNow()));
         _db.Time.Advance(TimeSpan.FromHours(23).Add(TimeSpan.FromSeconds(1)));
 
         (await new PurgeLoginThrottleHandler(_db, _db.Throttle, _db.Time).HandleAsync(new PurgeLoginThrottleCommand(), CancellationToken.None))

@@ -21,6 +21,8 @@ public sealed class IdentityFakes : IUnitOfWork
         Accounts = new FakeAccounts(this);
         Sessions = new FakeSessions(this);
         RefreshTokens = new FakeRefreshTokens(this);
+        Hashing = new FakeHashing(this);
+        Throttle = new FakeThrottle(this);
     }
 
     public FakeTimeProvider Time { get; } = new(Start);
@@ -31,13 +33,13 @@ public sealed class IdentityFakes : IUnitOfWork
 
     public FakeRefreshTokens RefreshTokens { get; }
 
-    public FakeHashing Hashing { get; } = new();
+    public FakeHashing Hashing { get; }
 
     public FakeBreached Breached { get; } = new();
 
     public FakeEmailHasher EmailHasher { get; } = new();
 
-    public FakeThrottle Throttle { get; } = new();
+    public FakeThrottle Throttle { get; }
 
     public FakeEmailLimiter EmailLimiter { get; } = new();
 
@@ -52,6 +54,15 @@ public sealed class IdentityFakes : IUnitOfWork
     public FakeAudit Audit { get; } = new();
 
     public int Commits { get; private set; }
+
+    /// <summary>True while a transaction is open (the hashing fake refuses to run then: owner's 2A review item 3).</summary>
+    public bool TransactionOpen { get; private set; }
+
+    /// <summary>Failures the next commits throw, in order (to simulate a lost race on a unique index).</summary>
+    public Queue<Exception> CommitFailures { get; } = new();
+
+    /// <summary>Runs once after the next rollback (to make a concurrent request's write appear, as the database would).</summary>
+    public Action? AfterRollback { get; set; }
 
     /// <summary>Snapshots taken at Begin, restored if the transaction ends without a commit.</summary>
     private Action? _rollback;
@@ -75,6 +86,7 @@ public sealed class IdentityFakes : IUnitOfWork
             Audit.Events.Clear();
             Audit.Events.AddRange(audit);
         };
+        TransactionOpen = true;
         return Task.FromResult<IUnitOfWorkTransaction>(new Transaction(this));
     }
 
@@ -88,11 +100,11 @@ public sealed class IdentityFakes : IUnitOfWork
         new(this, Accounts, Sessions, RefreshTokens, Protector, AccessTokens, Audit, Time);
 
     /// <summary>A verified account with the password "correct horse 42" (already hashed by the fake).</summary>
-    public Account AddAccount(string email = "ali@example.com", bool confirmed = true, string? password = "correct horse 42", DateTimeOffset? deactivatedAt = null)
+    public Account AddAccount(string email = "ali@example.com", bool confirmed = true, string? password = "correct horse 42", DateTimeOffset? deactivatedAt = null, bool passwordUnconfirmed = false)
     {
         var account = new Account(
             Guid.CreateVersion7(Time.GetUtcNow()), email, EmailAddresses.Normalize(email), confirmed,
-            password is null ? null : FakeHashing.HashOf(password), SecurityStamps.Create(), "en", deactivatedAt);
+            password is null ? null : FakeHashing.HashOf(password), SecurityStamps.Create(), "en", deactivatedAt, passwordUnconfirmed);
         Accounts.Rows[account.Id] = account;
         return account;
     }
@@ -116,6 +128,11 @@ public sealed class IdentityFakes : IUnitOfWork
 
         public Task CommitAsync(CancellationToken cancellationToken)
         {
+            if (owner.CommitFailures.TryDequeue(out var failure))
+            {
+                throw failure;
+            }
+
             _committed = true;
             owner.Commits++;
             return Task.CompletedTask;
@@ -126,8 +143,12 @@ public sealed class IdentityFakes : IUnitOfWork
             if (!_committed)
             {
                 owner._rollback?.Invoke();
+                var after = owner.AfterRollback;
+                owner.AfterRollback = null;
+                after?.Invoke();
             }
 
+            owner.TransactionOpen = false;
             return ValueTask.CompletedTask;
         }
     }
@@ -145,17 +166,26 @@ public sealed class FakeAccounts(IdentityFakes db) : IAccountStore
     public Task<Account?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(Rows.GetValueOrDefault(id));
 
+    public int Locks { get; private set; }
+
+    public Task<Account?> FindByIdForUpdateAsync(Guid id, CancellationToken cancellationToken)
+    {
+        db.TransactionOpen.ShouldBeTrue("a row lock needs a transaction");
+        Locks++;
+        return Task.FromResult(Rows.GetValueOrDefault(id));
+    }
+
     public void Add(Account account, DateTimeOffset createdAt) => Rows.Add(account.Id, account);
 
-    public Task ConfirmEmailAsync(Guid id, string newSecurityStamp, CancellationToken cancellationToken)
+    public Task ConfirmEmailAsync(Guid id, string newSecurityStamp, bool confirmPassword, CancellationToken cancellationToken)
     {
-        Rows[id] = Rows[id] with { EmailConfirmed = true, SecurityStamp = newSecurityStamp };
+        Rows[id] = Rows[id] with { EmailConfirmed = true, SecurityStamp = newSecurityStamp, PasswordUnconfirmed = Rows[id].PasswordUnconfirmed && !confirmPassword };
         return Task.CompletedTask;
     }
 
     public Task SetPasswordAsync(Guid id, string passwordHash, string newSecurityStamp, bool confirmEmail, CancellationToken cancellationToken)
     {
-        Rows[id] = Rows[id] with { PasswordHash = passwordHash, SecurityStamp = newSecurityStamp, EmailConfirmed = Rows[id].EmailConfirmed || confirmEmail };
+        Rows[id] = Rows[id] with { PasswordHash = passwordHash, SecurityStamp = newSecurityStamp, EmailConfirmed = Rows[id].EmailConfirmed || confirmEmail, PasswordUnconfirmed = false };
         return Task.CompletedTask;
     }
 
@@ -252,6 +282,17 @@ public sealed class FakeRefreshTokens(IdentityFakes db) : IRefreshTokenStore
         return Task.CompletedTask;
     }
 
+    public Task ClearPredecessorCopyAsync(Guid successorId, CancellationToken cancellationToken)
+    {
+        foreach (var id in Rows.Values.Where(r => r.Row.SuccessorId == successorId).Select(r => r.Row.Id).ToList())
+        {
+            var (row, hash) = Rows[id];
+            Rows[id] = (row with { SuccessorProtected = null }, hash);
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task<int> EraseSuccessorCopiesAsync(DateTimeOffset consumedBefore, CancellationToken cancellationToken)
     {
         var ids = Rows.Values.Where(r => r.Row.SuccessorProtected is not null && r.Row.ConsumedAt < consumedBefore).Select(r => r.Row.Id).ToList();
@@ -278,42 +319,67 @@ public sealed class FakeRefreshTokens(IdentityFakes db) : IRefreshTokenStore
 }
 
 /// <summary>"hash:" + password; a hash starting "old:" verifies with SuccessRehashNeeded.</summary>
-public sealed class FakeHashing : IPasswordHashing
+/// <summary>
+/// "hash:" + password; a hash starting "old:" verifies with SuccessRehashNeeded. It fails the test if a
+/// transaction is open while it hashes, checks or waits for a slot (owner's 2A review item 3).
+/// </summary>
+public sealed class FakeHashing(IdentityFakes db) : IPasswordHashing
 {
     public int Verifications { get; private set; }
 
     public int Hashes { get; private set; }
 
+    public int Acquired { get; private set; }
+
     public bool Busy { get; set; }
 
     public static string HashOf(string password) => "hash:" + password;
 
-    public Task<string> HashAsync(string normalizedPassword, CancellationToken cancellationToken)
+    public async Task<string> HashAsync(string normalizedPassword, CancellationToken cancellationToken)
     {
-        ThrowIfBusy();
-        Hashes++;
-        return Task.FromResult(HashOf(normalizedPassword));
+        using var slot = await AcquireAsync(cancellationToken);
+        return slot.Hash(normalizedPassword);
     }
 
-    public Task<PasswordVerification> VerifyAsync(string? passwordHash, string normalizedPassword, CancellationToken cancellationToken)
+    public Task<IPasswordHashingSlot> AcquireAsync(CancellationToken cancellationToken)
     {
-        ThrowIfBusy();
-        Verifications++;
-        var result = passwordHash switch
-        {
-            null => PasswordVerification.Failed,
-            _ when passwordHash == HashOf(normalizedPassword) => PasswordVerification.Success,
-            _ when passwordHash == "old:" + normalizedPassword => PasswordVerification.SuccessRehashNeeded,
-            _ => PasswordVerification.Failed,
-        };
-        return Task.FromResult(result);
-    }
-
-    private void ThrowIfBusy()
-    {
+        NoTransaction();
         if (Busy)
         {
             throw new RateLimitedException(TimeSpan.FromSeconds(1), "password_hashing");
+        }
+
+        Acquired++;
+        return Task.FromResult<IPasswordHashingSlot>(new Slot(this));
+    }
+
+    private void NoTransaction() =>
+        db.TransactionOpen.ShouldBeFalse("PBKDF2 must never run, or wait for a slot, with a transaction open");
+
+    private sealed class Slot(FakeHashing owner) : IPasswordHashingSlot
+    {
+        public string Hash(string normalizedPassword)
+        {
+            owner.NoTransaction();
+            owner.Hashes++;
+            return HashOf(normalizedPassword);
+        }
+
+        public PasswordVerification Verify(string? passwordHash, string normalizedPassword)
+        {
+            owner.NoTransaction();
+            owner.Verifications++;
+            return passwordHash switch
+            {
+                null => PasswordVerification.Failed,
+                _ when passwordHash == HashOf(normalizedPassword) => PasswordVerification.Success,
+                _ when passwordHash == "old:" + normalizedPassword => PasswordVerification.SuccessRehashNeeded,
+                _ => PasswordVerification.Failed,
+            };
+        }
+
+        public void Dispose()
+        {
         }
     }
 }
@@ -337,18 +403,35 @@ public sealed class FakeEmailHasher : IEmailHasher
     }
 }
 
-public sealed class FakeThrottle : ILoginThrottleStore
+/// <summary>The throttle rows; the claim follows the Domain rule and, like the real one, commits on its own.</summary>
+public sealed class FakeThrottle(IdentityFakes db) : ILoginThrottleStore
 {
+    public int Claims { get; private set; }
     public Dictionary<string, LoginThrottleState> Rows { get; } = [];
 
     public Task<LoginThrottleState?> GetAsync(byte[] emailHash, CancellationToken cancellationToken) =>
         Task.FromResult(Rows.GetValueOrDefault(Convert.ToHexString(emailHash)));
 
-    public Task SaveAsync(byte[] emailHash, LoginThrottleState state, CancellationToken cancellationToken)
+    public Task<LoginThrottleState?> TryClaimAttemptAsync(byte[] emailHash, DateTimeOffset now, bool knownDevice, CancellationToken cancellationToken)
     {
-        Rows[Convert.ToHexString(emailHash)] = state;
-        return Task.CompletedTask;
+        db.TransactionOpen.ShouldBeFalse("the claim commits on its own, outside any transaction");
+        Claims++;
+        var key = Convert.ToHexString(emailHash);
+        var state = Rows.GetValueOrDefault(key);
+        if (!knownDevice && LoginThrottle.RemainingWait(state, now) > TimeSpan.Zero)
+        {
+            return Task.FromResult<LoginThrottleState?>(null);
+        }
+
+        var claimed = LoginThrottle.RecordFailure(state, now);
+        Rows[key] = claimed;
+        return Task.FromResult<LoginThrottleState?>(claimed);
     }
+
+    public void Save(byte[] emailHash, LoginThrottleState state) => Rows[Convert.ToHexString(emailHash)] = state;
+
+    public void Save(string email, LoginThrottleState state) =>
+        Rows[Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(EmailAddresses.Normalize(email))))] = state;
 
     public Task ClearAsync(byte[] emailHash, CancellationToken cancellationToken)
     {

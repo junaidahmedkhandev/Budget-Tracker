@@ -69,13 +69,14 @@ public sealed class AccountEmailHandlerTests
     }
 
     [Fact]
-    public async Task Registering_an_unverified_address_again_resends_its_verification()
+    public async Task Registering_an_unverified_address_again_sends_finish_sign_up_not_a_verify_link()
     {
         var existing = _db.AddAccount(confirmed: false);
 
         await RegisterAsync("ali@example.com");
 
-        _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.VerifyEmail, existing.Id)]);
+        // A verify link would let whoever registered first keep the account (owner's 2A review item 1).
+        _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.FinishSignUp, existing.Id)]);
     }
 
     [Fact]
@@ -251,7 +252,7 @@ public sealed class AccountEmailHandlerTests
         var account = _db.AddAccount(confirmed: false);
         var pair = await _db.Login().HandleAsync(new LoginCommand("ali@example.com", Strong, IdentityFakes.Device()), CancellationToken.None);
         await _db.Login().HandleAsync(new LoginCommand("ali@example.com", Strong, IdentityFakes.Device(Guid.CreateVersion7())), CancellationToken.None);
-        await _db.Throttle.SaveAsync(_db.EmailHasher.Hash(account.NormalizedEmail), new LoginThrottleState(9, IdentityFakes.Start), CancellationToken.None);
+        _db.Throttle.Save(_db.EmailHasher.Hash(account.NormalizedEmail), new LoginThrottleState(9, IdentityFakes.Start));
         _db.Outbox.Messages.Clear();
         var token = await LinkAsync(EmailLinkKind.ResetPassword, account.Id);
 
