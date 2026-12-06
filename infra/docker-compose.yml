@@ -94,6 +94,8 @@ services:
       Jwt__SigningKeys__0__Kid: local
       Jwt__SigningKeys__0__PrivateKeyPem: ${JWT_SIGNING_KEY_PEM:?create it as infra/.env.example says}
       Identity__EmailHashKey: ${EMAIL_HASH_KEY:?create it as infra/.env.example says}
+      DataProtection__CertificatePfx: ${DP_CERTIFICATE_PFX:?create it as infra/.env.example says}
+      DataProtection__CertificatePassword: ${DP_CERTIFICATE_PASSWORD:?create it as infra/.env.example says}
       Email__Host: mailpit
       Email__Port: "1025"
       Email__LinkBaseUrl: http://localhost:${API_PORT:-8080}
