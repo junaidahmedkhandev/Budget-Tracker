@@ -177,12 +177,11 @@ public static class DependencyInjection
         services.AddScoped<OutboxDispatchJob>();
         services.AddScoped<IdentityMaintenanceJobs>();
 
-        if (StartupValidation.IsGeneratingOpenApiDocument)
-        {
-            return;
-        }
-
         // Hangfire (PLAN §3.3, ADR-0021) on PostgreSQL in the hangfire schema, created by Hangfire itself.
+        // Always registered, even while the OpenAPI document is generated: registering connects to nothing
+        // (the storage is built on first use), and HangfireOutboxTrigger needs IBackgroundJobClient. Without
+        // it, a Development-environment start (as `dotnet ef migrations bundle` does) fails ASP.NET Core's
+        // service validation (CI round 4 on PR #8).
         services.AddHangfire((provider, hangfire) => hangfire
             .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
             .UseSimpleAssemblyNameTypeSerializer()
@@ -196,8 +195,9 @@ public static class DependencyInjection
                     QueuePollInterval = TimeSpan.FromSeconds(5),
                 }));
 
+        // The job server only runs the app for real: never while the document is generated.
         var jobs = configuration.GetSection(JobsOptions.Section).Get<JobsOptions>() ?? new JobsOptions();
-        if (jobs.RunServer)
+        if (jobs.RunServer && !StartupValidation.IsGeneratingOpenApiDocument)
         {
             services.AddHangfireServer(server => server.WorkerCount = jobs.WorkerCount);
             services.AddHostedService<RecurringJobsRegistration>();
