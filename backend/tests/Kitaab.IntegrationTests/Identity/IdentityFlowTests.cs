@@ -236,9 +236,7 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
         await using var db = host.Database();
         var key = await db.DataProtectionKeys.FirstAsync(Cancel);
         key.Xml.ShouldNotBeNull();
-        key.Xml.ShouldContain("encryptedSecret");
-        key.Xml.ShouldContain("CertificateXmlEncryptor");
-        key.Xml.ShouldNotContain("<masterKey");
+        DataProtectionTests.ShouldBeEncryptedWithTheTestCertificate(key.Xml);
     }
 
     [Fact]
