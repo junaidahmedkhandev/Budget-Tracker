@@ -313,7 +313,7 @@ public sealed class FakeHashing : IPasswordHashing
     {
         if (Busy)
         {
-            throw new RateLimitedException(TimeSpan.FromSeconds(1));
+            throw new RateLimitedException(TimeSpan.FromSeconds(1), "password_hashing");
         }
     }
 }
@@ -377,7 +377,7 @@ public sealed class FakeEmailLimiter : IEmailRateLimiter
     {
         if (Full)
         {
-            throw new RateLimitedException(TimeSpan.FromMinutes(20));
+            throw new RateLimitedException(TimeSpan.FromMinutes(20), "account_emails_per_address");
         }
 
         Acquired.Add(Convert.ToHexString(emailHash));

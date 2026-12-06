@@ -49,7 +49,7 @@ public sealed class LoginHandler(
         var wait = LoginThrottle.RemainingWait(state, now);
         if (wait > TimeSpan.Zero && !knownDevice)
         {
-            throw new RateLimitedException(wait);
+            throw new RateLimitedException(wait, RateLimitedException.LoginDelay);
         }
 
         var verification = await hashing.VerifyAsync(account?.PasswordHash, password, cancellationToken).ConfigureAwait(false);

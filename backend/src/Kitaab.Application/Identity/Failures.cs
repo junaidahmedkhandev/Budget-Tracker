@@ -19,10 +19,17 @@ public sealed class AuthenticationFailedException(string code) : Exception(code)
     public string Code { get; } = code;
 }
 
-/// <summary>A 429: a limit applies; try again after <see cref="RetryAfter"/>.</summary>
-public sealed class RateLimitedException(TimeSpan retryAfter) : Exception("Rate limited.")
+/// <summary>
+/// A 429: a limit applies; try again after <see cref="RetryAfter"/>. <see cref="LimitClass"/> labels the
+/// rate-limit metric (PLAN §10.4): a class name, never an address or email.
+/// </summary>
+public sealed class RateLimitedException(TimeSpan retryAfter, string limitClass) : Exception("Rate limited.")
 {
+    public const string LoginDelay = "login_delay";
+
     public TimeSpan RetryAfter { get; } = retryAfter;
+
+    public string LimitClass { get; } = limitClass;
 }
 
 /// <summary>A 404 with a stable code; also used for resources that exist but belong to someone else.</summary>

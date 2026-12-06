@@ -57,7 +57,7 @@ current.
   - test: `dotnet test`, or one project with `dotnet test --project tests/Kitaab.UnitTests`. Tests
     that need Docker skip without it (they always run in CI); the image test also needs the API image
     built and `KITAAB_API_IMAGE=kitaab-api:local`
-  - licenses: `dotnet nuget-license --input Kitaab.slnx --include-transitive --allowed-license-types allowed-licenses.json`
+  - licenses: `dotnet nuget-license --input Kitaab.slnx --include-transitive --allowed-license-types allowed-licenses.json --override-package-information license-overrides.json`
   - vulnerabilities: `dotnet list Kitaab.slnx package --vulnerable --include-transitive`
   - coverage gate: `dotnet test --project tests/Kitaab.UnitTests --coverlet --coverlet-include "[Kitaab.Domain]*" --coverlet-include "[Kitaab.Application]*" --coverlet-threshold 90`
   - run: `dotnet run --project src/Kitaab.Api` (needs `Database` and `ObjectStorage` user secrets; the

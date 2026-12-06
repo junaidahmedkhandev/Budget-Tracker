@@ -184,8 +184,12 @@ public static class ObservabilitySetup
         }
     }
 
+    /// <summary>
+    /// The endpoint, or null when it is empty or invalid: an invalid one is reported by name by the options
+    /// validation at startup, which also runs when settings are already known here.
+    /// </summary>
     private static Uri? OtlpEndpoint(ObservabilityOptions options) =>
-        string.IsNullOrWhiteSpace(options.OtlpEndpoint) ? null : new Uri(options.OtlpEndpoint);
+        options.HasValidOtlpEndpoint() && !string.IsNullOrWhiteSpace(options.OtlpEndpoint) ? new Uri(options.OtlpEndpoint) : null;
 
     private static void UseEndpoint(OtlpExporterOptions otlp, Uri endpoint, string signalPath)
     {

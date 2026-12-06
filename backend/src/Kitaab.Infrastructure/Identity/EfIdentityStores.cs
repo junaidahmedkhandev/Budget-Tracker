@@ -1,0 +1,268 @@
+using System.Text.Json;
+using Kitaab.Application.Identity;
+using Kitaab.Domain.Identity;
+using Kitaab.Infrastructure.Persistence;
+using Kitaab.Infrastructure.Persistence.Identity;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kitaab.Infrastructure.Identity;
+
+internal sealed class EfAccountStore(KitaabDbContext db) : IAccountStore
+{
+    public async Task<Account?> FindByEmailAsync(string normalizedEmail, CancellationToken cancellationToken)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, cancellationToken).ConfigureAwait(false);
+        return user is null ? null : ToAccount(user);
+    }
+
+    public async Task<Account?> FindByIdAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var user = await db.Users.FindAsync([id], cancellationToken).ConfigureAwait(false);
+        return user is null ? null : ToAccount(user);
+    }
+
+    public void Add(Account account, DateTimeOffset createdAt)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        db.Users.Add(new User
+        {
+            Id = account.Id,
+            Email = account.Email,
+            NormalizedEmail = account.NormalizedEmail,
+            EmailConfirmed = account.EmailConfirmed,
+            PasswordHash = account.PasswordHash,
+            SecurityStamp = account.SecurityStamp,
+            ConcurrencyStamp = SecurityStamps.Create(),
+            Locale = account.Locale,
+            CreatedAt = createdAt,
+            LockoutEnabled = false,
+        });
+    }
+
+    public async Task ConfirmEmailAsync(Guid id, string newSecurityStamp, CancellationToken cancellationToken)
+    {
+        var user = await RequireAsync(id, cancellationToken).ConfigureAwait(false);
+        user.EmailConfirmed = true;
+        user.SecurityStamp = newSecurityStamp;
+    }
+
+    public async Task SetPasswordAsync(Guid id, string passwordHash, string newSecurityStamp, bool confirmEmail, CancellationToken cancellationToken)
+    {
+        var user = await RequireAsync(id, cancellationToken).ConfigureAwait(false);
+        user.PasswordHash = passwordHash;
+        user.SecurityStamp = newSecurityStamp;
+        user.EmailConfirmed |= confirmEmail;
+    }
+
+    public async Task RehashPasswordAsync(Guid id, string passwordHash, CancellationToken cancellationToken) =>
+        (await RequireAsync(id, cancellationToken).ConfigureAwait(false)).PasswordHash = passwordHash;
+
+    public async Task RecordSignInAsync(Guid id, DateTimeOffset at, CancellationToken cancellationToken) =>
+        (await RequireAsync(id, cancellationToken).ConfigureAwait(false)).LastSignInAt = at;
+
+    private async Task<User> RequireAsync(Guid id, CancellationToken cancellationToken) =>
+        await db.Users.FindAsync([id], cancellationToken).ConfigureAwait(false)
+        ?? throw new InvalidOperationException("The account doesn't exist.");
+
+    private static Account ToAccount(User user) => new(
+        user.Id, user.Email!, user.NormalizedEmail!, user.EmailConfirmed, user.PasswordHash, user.SecurityStamp!, user.Locale, user.DeactivatedAt);
+}
+
+internal sealed class EfSessionStore(KitaabDbContext db) : ISessionStore
+{
+    private static readonly string[] NormalEndings =
+        [.. Enum.GetValues<SessionEndReason>().Where(Sessions.EndedNormally).Select(Sessions.ToStored)];
+
+    public async Task<Session?> FindAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        var session = await db.Sessions.FindAsync([sessionId], cancellationToken).ConfigureAwait(false);
+        return session is null ? null : ToSession(session);
+    }
+
+    public async Task<Session?> FindActiveAsync(Guid userId, Guid deviceId, CancellationToken cancellationToken)
+    {
+        var session = await db.Sessions
+            .FirstOrDefaultAsync(s => s.UserId == userId && s.DeviceId == deviceId && s.RevokedAt == null, cancellationToken)
+            .ConfigureAwait(false);
+        return session is null ? null : ToSession(session);
+    }
+
+    public Task<bool> IsKnownDeviceAsync(Guid userId, Guid deviceId, CancellationToken cancellationToken) =>
+        db.Sessions.AnyAsync(
+            s => s.UserId == userId && s.DeviceId == deviceId && (s.RevokedAt == null || NormalEndings.Contains(s.RevokeReason!)),
+            cancellationToken);
+
+    public Task<bool> HasEverSignedInOnAsync(Guid userId, Guid deviceId, CancellationToken cancellationToken) =>
+        db.Sessions.AnyAsync(s => s.UserId == userId && s.DeviceId == deviceId, cancellationToken);
+
+    public async Task<IReadOnlyList<Session>> ListActiveAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var sessions = await db.Sessions.AsNoTracking()
+            .Where(s => s.UserId == userId && s.RevokedAt == null)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. sessions.Select(ToSession)];
+    }
+
+    public void Add(Session session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        db.Sessions.Add(new SessionEntity
+        {
+            Id = session.Id,
+            UserId = session.UserId,
+            DeviceId = session.DeviceId,
+            DeviceName = session.DeviceName,
+            Platform = session.Platform,
+            AppVersion = session.AppVersion,
+            CreatedAt = session.CreatedAt,
+            LastSeenAt = session.LastSeenAt,
+        });
+    }
+
+    public async Task EndAsync(Guid sessionId, SessionEndReason reason, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var session = await db.Sessions.FindAsync([sessionId], cancellationToken).ConfigureAwait(false);
+        if (session is null || session.RevokedAt is not null)
+        {
+            return;
+        }
+
+        session.RevokedAt = at;
+        session.RevokeReason = Sessions.ToStored(reason);
+
+        // The row must be ended before a new active one for the same device is inserted (unique index).
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await RevokeTokensAsync([sessionId], at, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<int> EndAllAsync(Guid userId, Guid? except, SessionEndReason reason, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var sessions = await db.Sessions
+            .Where(s => s.UserId == userId && s.RevokedAt == null && s.Id != except)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var session in sessions)
+        {
+            session.RevokedAt = at;
+            session.RevokeReason = Sessions.ToStored(reason);
+        }
+
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await RevokeTokensAsync([.. sessions.Select(s => s.Id)], at, cancellationToken).ConfigureAwait(false);
+        return sessions.Count;
+    }
+
+    public async Task TouchAsync(Guid sessionId, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var session = await db.Sessions.FindAsync([sessionId], cancellationToken).ConfigureAwait(false);
+        if (session is not null)
+        {
+            session.LastSeenAt = at;
+        }
+    }
+
+    /// <summary>Revokes every token of the sessions and erases their kept copies, in the same transaction.</summary>
+    private Task<int> RevokeTokensAsync(Guid[] sessionIds, DateTimeOffset at, CancellationToken cancellationToken) =>
+        sessionIds.Length == 0
+            ? Task.FromResult(0)
+            : db.RefreshTokens
+                .Where(t => sessionIds.Contains(t.SessionId) && t.RevokedAt == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(t => t.RevokedAt, at).SetProperty(t => t.SuccessorProtected, (string?)null), cancellationToken);
+
+    private static Session ToSession(SessionEntity s) => new(
+        s.Id, s.UserId, s.DeviceId, s.DeviceName, s.Platform, s.AppVersion, s.CreatedAt, s.LastSeenAt, s.RevokedAt,
+        s.RevokeReason is null ? null : Sessions.FromStored(s.RevokeReason));
+}
+
+internal sealed class EfRefreshTokenStore(KitaabDbContext db) : IRefreshTokenStore
+{
+    public async Task<RefreshTokenRow?> FindByHashForUpdateAsync(byte[] tokenHash, CancellationToken cancellationToken)
+    {
+        // FOR UPDATE: a second refresh with the same token waits here until the first commits (ADR-0012).
+        var token = await db.RefreshTokens
+            .FromSql($"select * from identity.refresh_tokens where token_hash = {tokenHash} for update")
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return token is null ? null : ToRow(token);
+    }
+
+    public async Task<RefreshTokenRow?> FindAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var token = await db.RefreshTokens.FindAsync([id], cancellationToken).ConfigureAwait(false);
+        return token is null ? null : ToRow(token);
+    }
+
+    public void Add(Guid id, Guid sessionId, byte[] tokenHash, DateTimeOffset createdAt, DateTimeOffset expiresAt) =>
+        db.RefreshTokens.Add(new RefreshTokenEntity
+        {
+            Id = id,
+            SessionId = sessionId,
+            TokenHash = tokenHash,
+            CreatedAt = createdAt,
+            ExpiresAt = expiresAt,
+        });
+
+    public async Task MarkConsumedAsync(Guid id, DateTimeOffset at, Guid successorId, string successorProtected, CancellationToken cancellationToken)
+    {
+        var token = await db.RefreshTokens.FindAsync([id], cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("The refresh token doesn't exist.");
+        token.ConsumedAt = at;
+        token.SuccessorId = successorId;
+        token.SuccessorProtected = successorProtected;
+    }
+
+    public Task<int> EraseSuccessorCopiesAsync(DateTimeOffset consumedBefore, CancellationToken cancellationToken) =>
+        db.RefreshTokens
+            .Where(t => t.SuccessorProtected != null && t.ConsumedAt < consumedBefore)
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.SuccessorProtected, (string?)null), cancellationToken);
+
+    private static RefreshTokenRow ToRow(RefreshTokenEntity t) =>
+        new(t.Id, t.SessionId, t.ExpiresAt, t.ConsumedAt, t.SuccessorId, t.SuccessorProtected, t.RevokedAt);
+}
+
+internal sealed class EfLoginThrottleStore(KitaabDbContext db) : ILoginThrottleStore
+{
+    public async Task<LoginThrottleState?> GetAsync(byte[] emailHash, CancellationToken cancellationToken)
+    {
+        var row = await db.LoginThrottle.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.EmailHash == emailHash, cancellationToken).ConfigureAwait(false);
+        return row is null ? null : new LoginThrottleState(row.Failures, row.LastFailureAt);
+    }
+
+    public Task SaveAsync(byte[] emailHash, LoginThrottleState state, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return db.Database.ExecuteSqlAsync(
+            $"""
+            insert into identity.login_throttle (email_hash, failures, last_failure_at)
+            values ({emailHash}, {state.Failures}, {state.LastFailureAt})
+            on conflict (email_hash) do update set failures = excluded.failures, last_failure_at = excluded.last_failure_at
+            """,
+            cancellationToken);
+    }
+
+    public Task ClearAsync(byte[] emailHash, CancellationToken cancellationToken) =>
+        db.LoginThrottle.Where(t => t.EmailHash == emailHash).ExecuteDeleteAsync(cancellationToken);
+
+    public Task<int> PurgeStaleAsync(DateTimeOffset lastFailureBefore, CancellationToken cancellationToken) =>
+        db.LoginThrottle.Where(t => t.LastFailureAt < lastFailureBefore).ExecuteDeleteAsync(cancellationToken);
+}
+
+/// <summary>identity.audit_events, written in the caller's transaction with the request's correlation ID.</summary>
+internal sealed class EfAuditLog(KitaabDbContext db, IHttpContextAccessor http) : IAuditLog
+{
+    public void Add(AuditEvent auditEvent, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(auditEvent);
+        db.AuditEvents.Add(new AuditEventEntity
+        {
+            OccurredAt = at,
+            ActorType = auditEvent.ActorType,
+            ActorId = auditEvent.ActorId,
+            EventType = auditEvent.EventType,
+            TargetType = auditEvent.TargetType,
+            TargetId = auditEvent.TargetId,
+            Details = JsonSerializer.Serialize(auditEvent.Details),
+            CorrelationId = http.HttpContext?.TraceIdentifier,
+        });
+    }
+}

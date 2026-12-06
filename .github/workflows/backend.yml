@@ -92,6 +92,8 @@ jobs:
       - name: docker compose up, with the migrations and the API
         run: |
           cp infra/.env.example infra/.env
+          # The API's two local secrets, made in the job and never printed (infra/.env.example).
+          printf 'JWT_SIGNING_KEY_PEM="%s"\nEMAIL_HASH_KEY=%s\n' "$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256)" "$(openssl rand -base64 32)" >> infra/.env
           compose="docker compose --file infra/docker-compose.yml --profile api"
           $compose up --detach --build
           for attempt in $(seq 1 60); do

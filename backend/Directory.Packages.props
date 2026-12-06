@@ -10,6 +10,19 @@
     <PackageVersion Include="Scalar.AspNetCore" Version="3.4.3" />
   </ItemGroup>
 
+  <ItemGroup Label="Identity, jobs and email">
+    <PackageVersion Include="Hangfire.AspNetCore" Version="1.8.25" />
+    <PackageVersion Include="Hangfire.Core" Version="1.8.25" />
+    <PackageVersion Include="Hangfire.PostgreSql" Version="1.21.1" />
+    <PackageVersion Include="MailKit" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
+    <!-- Hangfire.Core asks for Newtonsoft.Json >= 11.0.1, which has a high-severity advisory
+         (GHSA-5crp-9r3c-p9vr); the patched version is referenced directly. -->
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
+  </ItemGroup>
+
   <ItemGroup Label="Persistence and storage">
     <PackageVersion Include="AWSSDK.S3" Version="4.1.4" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />

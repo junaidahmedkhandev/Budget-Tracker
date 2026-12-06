@@ -76,7 +76,9 @@ jobs:
           jq --exit-status '[.projects[].frameworks[]? | (.topLevelPackages[]?, .transitivePackages[]?) | select(.vulnerabilities)] | length == 0' /tmp/vulnerable.json
 
       - name: Licenses match the allowlist (PLAN §4.1)
-        run: dotnet nuget-license --input Kitaab.slnx --include-transitive --allowed-license-types allowed-licenses.json
+        # license-overrides.json names the four Hangfire packages by exact version (ADR-0021): their
+        # licence ships as a file the tool can't read. Nothing else is overridden.
+        run: dotnet nuget-license --input Kitaab.slnx --include-transitive --allowed-license-types allowed-licenses.json --override-package-information license-overrides.json
 
   source-hygiene:
     name: No raw invisible or bidi characters in sources (Trojan Source)
