@@ -61,5 +61,35 @@ else
   echo "not ok - a missing file fails (exit $got)"
 fi
 
+# With no arguments the script lists files itself: tracked ones, and untracked ones that aren't ignored,
+# so a new file fails before anyone adds it (2A: an untracked test file once slipped through).
+repo="$work/repo"
+mkdir -p "$repo"
+git -C "$repo" init --quiet
+printf 'void main() {}\n' >"$repo/tracked.dart"
+git -C "$repo" add tracked.dart
+printf 'const s = "Phone\xe2\x80\xaegnp.exe";\n' >"$repo/untracked.cs"
+got=0
+(cd "$repo" && perl "$script") >"$work/out" 2>&1 || got=$?
+if [[ "$got" == 1 ]] && grep -q "untracked.cs:1:.*raw U+202E" "$work/out"; then
+  passed=$((passed + 1))
+else
+  failed=$((failed + 1))
+  echo "not ok - an untracked file with a raw U+202E fails (exit $got)"
+  sed 's/^/    /' "$work/out"
+fi
+
+# An ignored file isn't the repository's, so it isn't checked.
+printf 'untracked.cs\n' >"$repo/.gitignore"
+got=0
+(cd "$repo" && perl "$script") >"$work/out" 2>&1 || got=$?
+if [[ "$got" == 0 ]]; then
+  passed=$((passed + 1))
+else
+  failed=$((failed + 1))
+  echo "not ok - an ignored file isn't checked (exit $got)"
+  sed 's/^/    /' "$work/out"
+fi
+
 echo "check_invisible_chars_test: $passed passed, $failed failed"
 [[ $failed -eq 0 ]]
