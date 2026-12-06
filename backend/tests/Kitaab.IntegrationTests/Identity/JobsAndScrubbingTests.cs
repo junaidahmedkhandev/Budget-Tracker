@@ -77,8 +77,10 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
         await using (var db = PostgresServer.CreateContext(connectionString))
         {
             await db.GetService<IMigrator>().MigrateAsync("20261202081725_InitialCreate", Cancel);
-            await db.Database.ExecuteSqlRawAsync(
-                "update admin.remote_config set value = '{\"minSupportedVersion\":\"0.1.5\",\"latestVersion\":\"0.2.0\"}' where key = 'platform.android'", Cancel);
+            // A parameter, not a literal: EF reads the braces of a raw JSON literal as format placeholders.
+            const string Versions = """{"minSupportedVersion":"0.1.5","latestVersion":"0.2.0"}""";
+            await db.Database.ExecuteSqlAsync(
+                $"update admin.remote_config set value = cast({Versions} as jsonb) where key = 'platform.android'", Cancel);
         }
 
         await using (var db = PostgresServer.CreateContext(connectionString))

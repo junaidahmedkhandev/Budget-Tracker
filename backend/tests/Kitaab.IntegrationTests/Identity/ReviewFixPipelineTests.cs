@@ -104,7 +104,7 @@ public sealed class ReviewFixPipelineTests
 
         var response = await client.PostAsJsonAsync(
             "/v1/auth/login",
-            new { email = "ali@example.com", password = "correct horse 42", device = new { deviceId = device, deviceName = "Phone202Egnp.exe", platform = "android", appVersion = "0.2.0" } },
+            new { email = "ali@example.com", password = "correct horse 42", device = new { deviceId = device, deviceName = "Phone\u202Egnp.exe", platform = "android", appVersion = "0.2.0" } },
             Cancel);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);

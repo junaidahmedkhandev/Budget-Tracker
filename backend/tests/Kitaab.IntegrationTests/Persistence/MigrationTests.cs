@@ -61,7 +61,20 @@ public sealed class MigrationTests(PostgresServer postgres)
         (await ModuleTablesAsync(db)).ShouldBeEmpty();
 
         await db.Database.MigrateAsync(Cancel);
-        (await ModuleTablesAsync(db)).ShouldBe(["admin.remote_config", "reference.currencies"]);
+
+        // Every table the model maps comes back (the list grows with each phase's migrations).
+        var mapped = db.Model.GetEntityTypes()
+            .Select(e => $"{e.GetSchema()}.{e.GetTableName()}")
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        (await ModuleTablesAsync(db)).ShouldBe(mapped);
+        mapped.ShouldContain("identity.users");
+        mapped.ShouldContain("identity.sessions");
+        mapped.ShouldContain("identity.refresh_tokens");
+        mapped.ShouldContain("identity.login_throttle");
+        mapped.ShouldContain("identity.data_protection_keys");
+        mapped.ShouldContain("notifications.outbox_messages");
     }
 
     private static async Task<List<string>> ModuleTablesAsync(KitaabDbContext db)

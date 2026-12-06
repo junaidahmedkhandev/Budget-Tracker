@@ -311,10 +311,37 @@ public sealed class ReviewFixFlowTests(PostgresServer postgres, MailServer mail)
 
         (await Refresh(host, phone, second)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
+        // Each row found by its token's SHA-256: under the frozen clock every row has the same created_at, and
+        // UUIDv7 IDs made in one millisecond differ only in their random bits, so no ordering is reliable.
         await using var db = host.Database();
-        var rows = await db.RefreshTokens.AsNoTracking().OrderBy(t => t.CreatedAt).ThenBy(t => t.Id).ToListAsync(Cancel);
-        rows[0].SuccessorProtected.ShouldBeNull("erased when its successor was used, not by the minutely job");
-        rows[1].SuccessorProtected.ShouldNotBeNull("its own successor hasn't been used yet");
+        var firstHash = RefreshTokens.Hash(first);
+        var secondHash = RefreshTokens.Hash(second);
+        (await db.RefreshTokens.AsNoTracking().SingleAsync(t => t.TokenHash == firstHash, Cancel))
+            .SuccessorProtected.ShouldBeNull("erased when its successor was used, not by the minutely job");
+        (await db.RefreshTokens.AsNoTracking().SingleAsync(t => t.TokenHash == secondHash, Cancel))
+            .SuccessorProtected.ShouldNotBeNull("its own successor hasn't been used yet");
+    }
+
+    // CI on PR #8: hosts built one after another in one process share the test signing key.
+
+    [Fact]
+    public async Task A_second_host_signs_in_and_authenticates_after_the_first_host_is_disposed()
+    {
+        var device = Guid.CreateVersion7();
+        await using (var first = await IdentityHost.StartAsync(postgres, mail))
+        {
+            var email = NewEmail("first");
+            await first.CreateVerifiedAccountAsync(mail, email);
+            var token = (await first.LoginAsync(device, email)).GetProperty("accessToken").GetString()!;
+            (await first.Authorized(device, token).GetAsync("/v1/sessions", Cancel)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        await using var second = await IdentityHost.StartAsync(postgres, mail);
+        var secondEmail = NewEmail("second");
+        await second.CreateVerifiedAccountAsync(mail, secondEmail);
+        var pair = await second.LoginAsync(device, secondEmail);
+        (await second.Authorized(device, pair.GetProperty("accessToken").GetString()!).GetAsync("/v1/sessions", Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     private static Task<HttpResponseMessage> Refresh(IdentityHost host, Guid device, string token) =>

@@ -78,9 +78,11 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
         await using var host = await IdentityHost.StartAsync(postgres, mail);
         var existing = NewEmail();
         await host.CreateVerifiedAccountAsync(mail, existing);
-        var unknown = NewEmail("nobody");
         var client = host.App(Guid.CreateVersion7());
 
+        // A fresh address for each step: registering one creates its account, so it can't stand in for
+        // "unknown" afterwards. The resend and forgot addresses are never registered.
+        var neverRegistered = new List<string>();
         foreach (var (path, makeBody) in new (string, Func<string, object>)[]
                  {
                      ("/v1/auth/register", e => new { email = e, password = IdentityHost.Password, locale = "en" }),
@@ -88,6 +90,12 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
                      ("/v1/auth/password/forgot", e => new { email = e }),
                  })
         {
+            var unknown = NewEmail("nobody");
+            if (path != "/v1/auth/register")
+            {
+                neverRegistered.Add(unknown);
+            }
+
             var known = await client.PostAsJsonAsync(path, makeBody(existing), Cancel);
             var notKnown = await client.PostAsJsonAsync(path, makeBody(unknown), Cancel);
             notKnown.StatusCode.ShouldBe(known.StatusCode, path);
@@ -96,8 +104,10 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
             HeaderNames(notKnown).ShouldBe(HeaderNames(known), path);
         }
 
+        var neverSignedUp = NewEmail("nobody");
+        neverRegistered.Add(neverSignedUp);
         var wrongPassword = await host.LoginResponseAsync(Guid.CreateVersion7(), existing, "not the password 42");
-        var unknownEmail = await host.LoginResponseAsync(Guid.CreateVersion7(), unknown, "not the password 42");
+        var unknownEmail = await host.LoginResponseAsync(Guid.CreateVersion7(), neverSignedUp, "not the password 42");
         wrongPassword.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         unknownEmail.StatusCode.ShouldBe(wrongPassword.StatusCode);
         (await ProblemWithoutIdsAsync(unknownEmail)).ShouldBe(await ProblemWithoutIdsAsync(wrongPassword));
@@ -107,7 +117,10 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
         var subjects = (await mail.WaitForAsync(existing, 3, Cancel)).Select(m => m.Subject).ToList();
         subjects.ShouldContain("You already have a Budget Tracker account");
         subjects.ShouldContain("Reset your Budget Tracker password");
-        (await mail.ToAsync(unknown, Cancel)).ShouldBeEmpty();
+        foreach (var address in neverRegistered)
+        {
+            (await mail.ToAsync(address, Cancel)).ShouldBeEmpty(address);
+        }
     }
 
     [Fact]
@@ -124,7 +137,7 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
 
         var newSignIns = (await mail.WaitForAsync(email, 2, Cancel)).Where(m => m.Subject.StartsWith("New sign-in", StringComparison.Ordinal)).ToList();
         var message = await mail.GetAsync(newSignIns.ShouldHaveSingleItem().ID, Cancel);
-        message.Text.ShouldContain("Redmi Note 11 (android)");
+        message.Text.ShouldContain("Device name: “Redmi Note 11” (android)");
         message.Text.ShouldContain("PKT");
     }
 
@@ -330,8 +343,10 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
 
         var list = await aliPhone.GetFromJsonAsync<JsonElement>("/v1/sessions", Cancel);
         list.GetArrayLength().ShouldBe(3);
-        var laptopSession = list.EnumerateArray().Single(s => !s.GetProperty("current").GetBoolean()
-            && s.GetProperty("id").GetGuid() != Guid.Empty).GetProperty("id").GetGuid();
+        // The laptop's session, from its own token's sid claim: the list is ordered by last_seen_at, which
+        // the frozen clock makes equal for all three.
+        var laptopSession = Guid.Parse(new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(aliLaptopToken).GetClaim("sid").Value);
+        list.EnumerateArray().Select(s => s.GetProperty("id").GetGuid()).ShouldContain(laptopSession);
 
         await ShouldBeProblemAsync(await aliPhone.DeleteAsync($"/v1/sessions/{saraSession}", Cancel), HttpStatusCode.NotFound, "not_found");
         (await aliPhone.DeleteAsync($"/v1/sessions/{laptopSession}", Cancel)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -339,7 +354,6 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
 
         (await aliPhone.GetFromJsonAsync<JsonElement>("/v1/sessions", Cancel)).GetArrayLength().ShouldBe(1);
         (await saraClient.GetFromJsonAsync<JsonElement>("/v1/sessions", Cancel)).GetArrayLength().ShouldBe(1);
-        _ = aliLaptopToken;
     }
 
     [Fact]
@@ -369,7 +383,7 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
         var refresh = (await host.LoginAsync(phone, email)).GetProperty("refreshToken").GetString()!;
 
         await using var db = host.Database();
-        var events = await db.AuditEvents.AsNoTracking().ToListAsync(Cancel);
+        var events = await db.AuditEvents.AsNoTracking().OrderBy(e => e.Id).ToListAsync(Cancel); // identity column: insertion order
         events.Select(e => e.EventType).ShouldBe(["account_registered", "email_verified", "sign_in_failed", "sign_in_succeeded"]);
         foreach (var audit in events)
         {
@@ -391,8 +405,9 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
         await host.LoginAsync(phone, email);
 
         await using var db = host.Database();
-        var sessions = await db.Sessions.AsNoTracking().OrderBy(s => s.CreatedAt).ToListAsync(Cancel);
-        sessions.Select(s => s.RevokeReason).ShouldBe([Sessions.ToStored(SessionEndReason.Replaced), null]);
+        // No ordering: the frozen clock gives both sessions the same created_at.
+        var sessions = await db.Sessions.AsNoTracking().ToListAsync(Cancel);
+        sessions.Select(s => s.RevokeReason).ShouldBe([Sessions.ToStored(SessionEndReason.Replaced), null], ignoreOrder: true);
     }
 
     private static async Task<HttpResponseMessage> RefreshAsync(IdentityHost host, Guid device, string refreshToken) =>

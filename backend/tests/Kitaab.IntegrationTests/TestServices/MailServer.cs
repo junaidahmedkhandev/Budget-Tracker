@@ -60,8 +60,11 @@ public sealed class MailServer : IAsyncLifetime
     public async Task<IReadOnlyDictionary<string, string[]>> HeadersAsync(string id, CancellationToken cancellationToken)
     {
         await StartAsync(cancellationToken);
-        return await _http!.GetFromJsonAsync<Dictionary<string, string[]>>($"/api/v1/message/{id}/headers", cancellationToken)
+        var headers = await _http!.GetFromJsonAsync<Dictionary<string, string[]>>($"/api/v1/message/{id}/headers", cancellationToken)
             ?? throw new InvalidOperationException("Mailpit returned no headers.");
+
+        // Header names are case-insensitive, and Mailpit may canonicalize them (X-Pm-Tracklinks).
+        return new Dictionary<string, string[]>(headers, StringComparer.OrdinalIgnoreCase);
     }
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
