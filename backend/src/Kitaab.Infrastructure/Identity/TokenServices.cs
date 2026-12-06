@@ -21,6 +21,15 @@ public sealed class JwtKeyRing : IDisposable
 
     private readonly List<ECDsa> _keys = [];
 
+    /// <summary>
+    /// The factory every key of this ring signs and validates through, with signature providers not
+    /// cached. Microsoft.IdentityModel's default factory caches providers process-wide by key, so a ring
+    /// rebuilt from the same key (a second host in one process, as in tests) would get a cached provider
+    /// wrapping this ring's ECDsa after it was disposed (CI on PR #8). Owning the factory keeps every
+    /// provider tied to a live key; creating one per token costs little next to the ECDSA operation.
+    /// </summary>
+    public CryptoProviderFactory CryptoProviderFactory { get; } = new() { CacheSignatureProviders = false };
+
     public JwtKeyRing(IOptions<JwtOptions> options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -39,11 +48,11 @@ public sealed class JwtKeyRing : IDisposable
                 throw new InvalidOperationException($"Jwt signing key '{configured.Kid}' isn't a P-256 key.");
             }
 
-            var key = new ECDsaSecurityKey(ecdsa) { KeyId = configured.Kid };
+            var key = new ECDsaSecurityKey(ecdsa) { KeyId = configured.Kid, CryptoProviderFactory = CryptoProviderFactory };
             verification.Add(key);
             if (configured.Kid == settings.ActiveKid)
             {
-                Signing = new SigningCredentials(key, Algorithm);
+                Signing = new SigningCredentials(key, Algorithm) { CryptoProviderFactory = CryptoProviderFactory };
             }
         }
 

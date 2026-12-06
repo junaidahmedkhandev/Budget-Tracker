@@ -33,6 +33,7 @@ public static class Authentication
                     ValidIssuer = keys.Issuer,
                     ValidAudience = keys.Audience,
                     IssuerSigningKeys = keys.VerificationKeys,
+                    CryptoProviderFactory = keys.CryptoProviderFactory, // the ring's own (see JwtKeyRing)
                     ValidAlgorithms = [JwtKeyRing.Algorithm],
                     ValidTypes = [JwtKeyRing.TokenType],
                     RequireSignedTokens = true,
