@@ -29,13 +29,15 @@ RUN dotnet publish src/Kitaab.Api/Kitaab.Api.csproj --configuration Release --no
 
 FROM build AS bundle
 # Self-contained, so the bundle doesn't depend on where the runtime image keeps .NET. A build for a
-# runtime needs a restore for that runtime first (otherwise NETSDK1047).
+# runtime needs a restore for that runtime first (otherwise NETSDK1047). --verbose stays: without it a
+# failure only says "Build failed. Use --verbose to see errors" (CI round 4 on PR #8). Building a bundle
+# needs no connection string or secret, so the log holds none.
 ARG TARGETARCH
 RUN case "$TARGETARCH" in arm64) rid=linux-arm64 ;; *) rid=linux-x64 ;; esac \
  && dotnet restore src/Kitaab.Api/Kitaab.Api.csproj --runtime "$rid" \
  && dotnet ef migrations bundle \
       --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api \
-      --configuration Release --runtime "$rid" --self-contained --output /out/efbundle
+      --configuration Release --runtime "$rid" --self-contained --output /out/efbundle --verbose
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra@sha256:34effe1dcde0312696c4d45bcb8782f8b3f8dbc7b05510e4c80b3d7ba23252b6 AS runtime
 # The chiseled image has no shell and runs as the non-root user "app" (UID 1654).
