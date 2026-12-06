@@ -19,9 +19,11 @@
 - **CI on PR #8 (`2f49928`) failed 4 checks; fixed** (2026-12-06; section "CI round 1 on PR #8" below).
   Locally after the fixes: backend 645 tests, 591 passed and 54 skipped (Docker); mobile format, analyze,
   493 tests, domain coverage 99.7%, tool tests; the invisible-character check over tracked and new files.
-- **Waiting on the owner**: one Docker test assertion is wrong, not the code (`The_Data_Protection_keys_are…`
-  expects `CertificateXmlEncryptor`, which encrypted key XML never contains); left unchanged until the
-  owner agrees, as asked. It fails in CI until then.
+- The Data Protection test's assertion was fixed with the owner's approval (`84837e1`: `encryptedSecret`,
+  `EncryptedXmlDecryptor`, `X509Data` with the test certificate's thumbprint, no `masterKey`).
+- **CI round 3 (`84837e1`): 186 of 187 green**; the one failure was a flaky test, now fixed in the tests,
+  and the "Compose logs" step no longer fails when compose never ran (section "CI round 3" below). The
+  next run is the first to exercise those fixes in the Docker tests.
 - **Next step: CI on the draft PR.** It must show green, with these seen for the first time (the review's
   Testcontainers tests are in `ReviewFixFlowTests`):
   - the Testcontainers identity tests: `IdentityFlowTests`, `AuthorizationMatrixTests` (the
@@ -35,6 +37,34 @@
   - the license gate with `license-overrides.json` (security workflow)
   Claude can't read CI yet (GitHub CLI not installed): the owner sends the result.
 - Then 2A's stop point: the owner's review at CI green. No phone check in 2A.
+
+### CI round 3 on PR #8 (`84837e1`, run 47667725574, 2026-12-06)
+
+186 of 187 checks green. Two problems:
+1. **A flaky test**: `IdentityFlowTests.Refresh_rotates_returns_the_same_successor_within_60_s…` failed at
+   line 190 (`KeyNotFoundException`): the old token refreshed at exactly +60 s got 401 instead of the same
+   successor. **Cause, confirmed in Npgsql's source** (`src/Npgsql/Internal/Converters/Temporal/PgTimestamp.cs`
+   on `main`: `return (value.Ticks - PostgresTimestampOffsetTicks) / 10;`, under the comment "we just drop
+   the additional precision"; `DateTime` and `DateTimeOffset` both use it; the docs give only "1
+   microsecond" precision): Npgsql **truncates** the 100-ns digit when writing timestamptz. `IdentityHost`
+   started its `FakeTimeProvider` at the system time, with a sub-microsecond fraction, so `consumed_at`
+   read back slightly earlier than written; at exactly +60 s the gap was 60 s plus that fraction,
+   `RefreshRotation`'s "≤ 60 s" failed, and the server rightly saw reuse. It passed only when the start
+   landed on a whole microsecond. **Fix, in the tests** (production's error is under 1 µs; the rule isn't
+   loosened): `IdentityHost` starts its clock on a whole second, so every stored time round-trips exactly.
+   It's the only fixture that builds a fake clock from the system time. Also: the outbox-retry test moved
+   rows with the wall clock while the dispatcher compares with the host's clock; it now uses the host's.
+   **Time-edge assertions after a database round trip**, now deterministic: the +60 s grace and the +61 s
+   reuse (`Refresh_rotates…`, `Two_parallel_refreshes…`); the login delay's `Retry-After: 2`
+   (`The_delay_answers_429…`); the claims at the wait's edge, including the stranger's 5 claims then 429
+   (`Ten_parallel…from_a_stranger…`) and the per-count edges and the 24-hour stale row in
+   `The_claims_SQL_agrees…` (a fixed whole-second time already). The 90-day and 365-day limits and the
+   email-link expiry edges are tested only without a database (domain and application unit tests), and
+   stay exact there.
+2. **A noisy step**: "Compose logs" (`if: failure()`) failed with "required variable EMAIL_HASH_KEY is missing
+   a value": the tests failed before the compose step created `infra/.env`. Without that file the step now
+   prints "compose never started" and succeeds; otherwise it prints the logs as before. The file is never
+   printed.
 
 ### CI round 1 on PR #8 (`2f49928`, 2026-12-06)
 
