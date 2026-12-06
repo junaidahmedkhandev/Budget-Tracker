@@ -155,11 +155,18 @@ internal sealed class EmailRateLimiter : IEmailRateLimiter, IDisposable
     public void Dispose() => _limiter.Dispose();
 }
 
+/// <summary>Marks for outgoing HTTP requests.</summary>
+public static class OutboundRequests
+{
+    /// <summary>Tells the HttpClient tracing filter (ObservabilitySetup) to record no span for the request.</summary>
+    public static readonly HttpRequestOptionsKey<bool> Untraced = new("kitaab.untraced");
+}
+
 /// <summary>
 /// The Have I Been Pwned range API (PLAN §10.2, §21.2): only the first 5 hex characters of the SHA-1
 /// leave the server, with padding. Fails open: an outage, a timeout or a bad answer accepts the password,
 /// with a warning that says nothing about it and a metric. The client has no request logging and no
-/// trace spans (see <see cref="Untraced"/>), so the prefix appears nowhere.
+/// trace spans (<see cref="OutboundRequests.Untraced"/>), so the prefix appears nowhere.
 /// </summary>
 internal sealed partial class HibpBreachedPasswords(
     HttpClient http,
@@ -167,9 +174,6 @@ internal sealed partial class HibpBreachedPasswords(
     KitaabMetrics metrics,
     ILogger<HibpBreachedPasswords> logger) : IBreachedPasswords
 {
-    /// <summary>A request option that tells the HttpClient tracing filter to skip the request.</summary>
-    public static readonly HttpRequestOptionsKey<bool> Untraced = new("kitaab.untraced");
-
     /// <summary>Two attempts of at most a second each: the check never adds more than about 2 s.</summary>
     public static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(1);
 
@@ -217,7 +221,7 @@ internal sealed partial class HibpBreachedPasswords(
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(options.Value.BaseUrl), "range/" + prefix));
         request.Headers.Add("Add-Padding", "true");
-        request.Options.Set(Untraced, true);
+        request.Options.Set(OutboundRequests.Untraced, true);
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 

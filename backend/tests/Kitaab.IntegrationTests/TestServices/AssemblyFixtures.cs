@@ -4,3 +4,4 @@ using Kitaab.IntegrationTests.TestServices;
 // for them.
 [assembly: AssemblyFixture(typeof(PostgresServer))]
 [assembly: AssemblyFixture(typeof(ObjectStorageServer))]
+[assembly: AssemblyFixture(typeof(MailServer))]

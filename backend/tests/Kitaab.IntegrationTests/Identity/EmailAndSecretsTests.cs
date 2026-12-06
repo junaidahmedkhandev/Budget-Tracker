@@ -1,0 +1,182 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Kitaab.Api.Admin.Cli;
+using Kitaab.Application.Notifications.Contracts;
+using Kitaab.Infrastructure.Email;
+using Kitaab.Infrastructure.Identity;
+using Microsoft.Extensions.Options;
+
+namespace Kitaab.IntegrationTests.Identity;
+
+/// <summary>
+/// The email templates (English and Urdu), the CI timing of one password hash (owner's 2A review item 8)
+/// and the admin secret verbs (item 7). No Docker needed.
+/// </summary>
+public sealed class EmailAndSecretsTests
+{
+    private static readonly DateTimeOffset At = new(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
+    private const string Link = "https://site.example.test/verify-email#u=0193b2d0-0000-7000-8000-000000000001&t=TOKEN";
+
+    public static TheoryData<EmailMessageType, string> Every()
+    {
+        var data = new TheoryData<EmailMessageType, string>();
+        foreach (var type in Enum.GetValues<EmailMessageType>())
+        {
+            data.Add(type, "en");
+            data.Add(type, "ur");
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// Every email renders in both languages with no placeholder left. With EMAIL_PREVIEW_DIR set (CI), each
+    /// is also saved as HTML for the owner to look at (the Urdu ones especially): the "emails" artifact.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Every))]
+    public void Every_email_renders_in_both_languages(EmailMessageType type, string language)
+    {
+        var email = EmailTemplates.Render(type, language, "ali@example.com", new EmailValues(Link, "Redmi Note 11", "android", At));
+
+        email.Subject.ShouldNotBeNullOrWhiteSpace();
+        foreach (var part in new[] { email.Subject, email.Text, email.Html })
+        {
+            part.ShouldNotContain("{{");
+        }
+
+        email.Html.ShouldContain(language == "ur" ? "<html lang=\"ur\" dir=\"rtl\">" : "<html lang=\"en\" dir=\"ltr\">");
+        if (type is EmailMessageType.VerifyEmail or EmailMessageType.PasswordResetLink)
+        {
+            email.Text.ShouldContain(Link);
+            email.Html.ShouldContain("data-pm-no-track");
+        }
+
+        if (type is EmailMessageType.NewSignIn)
+        {
+            email.Html.ShouldContain("<bdi>Redmi Note 11</bdi>");
+            email.Text.ShouldContain("2026-12-06 15:00 PKT");
+        }
+
+        var previews = Environment.GetEnvironmentVariable("EMAIL_PREVIEW_DIR");
+        if (!string.IsNullOrEmpty(previews))
+        {
+            Directory.CreateDirectory(previews);
+            File.WriteAllText(Path.Combine(previews, $"{EmailTemplates.StoredType(type)}.{language}.html"), email.Html);
+        }
+    }
+
+    [Fact]
+    public void Device_names_are_HTML_encoded()
+    {
+        var email = EmailTemplates.Render(EmailMessageType.NewSignIn, "en", "ali@example.com", new EmailValues(Device: "<script>x</script>", Platform: "android", Time: At));
+
+        email.Html.ShouldNotContain("<script>");
+        email.Html.ShouldContain("&lt;script&gt;");
+    }
+
+    [Fact]
+    public void An_unknown_language_falls_back_to_English() =>
+        EmailTemplates.Render(EmailMessageType.AlreadyRegistered, "fr", "ali@example.com", new EmailValues()).Html.ShouldContain("lang=\"en\"");
+
+    /// <summary>
+    /// One hash at 210,000 iterations, timed here and written to the GitHub run summary in CI, for
+    /// PROGRESS. CI's CPU isn't staging's: Phase 4 measures again there (PLAN §19 Phase 4).
+    /// </summary>
+    [Fact]
+    public async Task One_password_hash_is_timed_for_the_record()
+    {
+        using var hashing = new PasswordHashing(Options.Create(new IdentitySecurityOptions { MaxConcurrentHashes = 1 }));
+        await hashing.HashAsync("warm up the JIT 42", TestContext.Current.CancellationToken);
+
+        var times = new List<TimeSpan>();
+        for (var i = 0; i < 5; i++)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            await hashing.HashAsync("correct horse battery 42", TestContext.Current.CancellationToken);
+            times.Add(stopwatch.Elapsed);
+        }
+
+        var median = times.Order().ElementAt(2);
+        var line = string.Create(CultureInfo.InvariantCulture,
+            $"One PBKDF2-HMAC-SHA512 hash at {PasswordHashing.Iterations:N0} iterations: median {median.TotalMilliseconds:F0} ms of 5 ({Environment.ProcessorCount} processors, {Environment.OSVersion.Platform})");
+        TestContext.Current.SendDiagnosticMessage(line);
+        var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
+        if (!string.IsNullOrEmpty(summary))
+        {
+            await File.AppendAllTextAsync(summary, "### Password hashing\n\n" + line + "\n", TestContext.Current.CancellationToken);
+        }
+
+        median.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void The_secret_verbs_write_user_secrets_and_print_only_ids()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "kitaab-secrets-" + Guid.CreateVersion7().ToString("N"), "secrets.json");
+        try
+        {
+            var output = new StringWriter();
+            var time = TimeProvider.System;
+
+            AdminCli.Run(["generate-signing-key", "--kid", "dev-1"], output, time, path).ShouldBe(0);
+            AdminCli.Run(["generate-signing-key", "--kid", "dev-2"], output, time, path).ShouldBe(0);
+            AdminCli.Run(["generate-signing-key", "--kid", "dev-2"], output, time, path).ShouldBe(1);
+            AdminCli.Run(["generate-dp-certificate"], output, time, path).ShouldBe(0);
+            AdminCli.Run(["generate-dp-certificate"], output, time, path).ShouldBe(0);
+            AdminCli.Run(["generate-email-hash-key"], output, time, path).ShouldBe(0);
+            AdminCli.Run(["generate-email-hash-key"], output, time, path).ShouldBe(1);
+            AdminCli.Run(["no-such-verb"], output, time, path).ShouldBe(2);
+
+            var secrets = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            secrets["Jwt:ActiveKid"]!.GetValue<string>().ShouldBe("dev-1", "a later key isn't activated without --activate");
+            secrets["Jwt:SigningKeys:1:Kid"]!.GetValue<string>().ShouldBe("dev-2");
+            secrets.ContainsKey("DataProtection:PreviousCertificates:0:Pfx").ShouldBeTrue("the first certificate is kept after a rotation");
+            Convert.FromBase64String(secrets["Identity:EmailHashKey"]!.GetValue<string>()).Length.ShouldBe(32);
+
+            var printed = output.ToString();
+            printed.ShouldNotContain("PRIVATE KEY");
+            foreach (var (_, value) in secrets)
+            {
+                var text = value!.GetValue<string>();
+                if (text.Length > 20)
+                {
+                    printed.ShouldNotContain(text, customMessage: "a secret was printed");
+                }
+            }
+
+            printed.ShouldContain("dev-1");
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void No_private_key_is_committed_anywhere_in_the_repository()
+    {
+        // Tracked files only (what a commit can hold); a developer's untracked infra/.env is meant to hold keys.
+        var root = TestServices.RepositoryPaths.Root;
+        using var git = Process.Start(new ProcessStartInfo("git", "ls-files -z")
+        {
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        })!;
+        var tracked = git.StandardOutput.ReadToEnd().Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        git.WaitForExit();
+        git.ExitCode.ShouldBe(0);
+
+        string[] headers = ["-----BEGIN " + "PRIVATE KEY-----", "-----BEGIN EC " + "PRIVATE KEY-----", "-----BEGIN RSA " + "PRIVATE KEY-----"];
+        var offenders = tracked
+            .Select(f => Path.Combine(root, f))
+            .Where(f => File.Exists(f) && new FileInfo(f).Length < 5_000_000)
+            .Where(f => headers.Any(h => File.ReadAllText(f).Contains(h, StringComparison.Ordinal)))
+            .ToList();
+
+        tracked.Length.ShouldBeGreaterThan(100);
+        offenders.ShouldBeEmpty();
+    }
+}

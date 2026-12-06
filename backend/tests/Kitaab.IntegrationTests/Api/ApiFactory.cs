@@ -74,8 +74,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// The API on real services (a migrated database): the Data Protection keys go to the database as in
     /// production, encrypted with the test certificate.
     /// </summary>
-    public static ApiFactory OnRealServices(IReadOnlyDictionary<string, string?> settings, Action<IServiceCollection>? services = null) =>
-        new(settings, services, null, keysInDatabase: true);
+    public static ApiFactory OnRealServices(
+        IReadOnlyDictionary<string, string?> settings,
+        Action<IServiceCollection>? services = null,
+        Action<IWebHostBuilder>? webHost = null) =>
+        new(settings, services, webHost, keysInDatabase: true);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

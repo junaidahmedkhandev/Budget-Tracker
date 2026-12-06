@@ -221,8 +221,10 @@ job, the outbox dispatcher** (owner, Phase 1 plan); Phase 1 doesn't wire it. The
 5. Request size limit (2 MB; push bodies are gzip-decompressed and checked against the same limit).
 6. Request decompression.
 7. CORS (website origin only).
-8. Rate limiter.
-9. Authentication, then authorization.
+8. Device headers (`X-Device-Id`, `X-App-Version`; §10.4), then the 426 app-version check (§10.1).
+9. Authentication (with the per-request session check, §10.2), then the rate limiter, then
+   authorization. The rate limiter comes after authentication (changed in Phase 2, 2A) so the per-user
+   limit knows the user; anonymous endpoints are limited per IP or device.
 10. Endpoints.
 
 **Configuration.**
@@ -449,7 +451,7 @@ PROGRESS.md.
 | Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | PostgreSQL | EF Core provider |
 | EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names |
 | FluentValidation (+ .DependencyInjectionExtensions) | 12.2.0 | Apache-2.0 | Validation |
-| Hangfire.Core / Hangfire.AspNetCore | 1.8.25 | LGPL-3.0 | Background jobs (§10 exception) |
+| Hangfire.Core / Hangfire.AspNetCore (+ Hangfire.NetCore) | 1.8.25 | LGPL-3.0-or-later | Background jobs (§10 exception, ADR-0021 amended in Phase 2: NetCore comes with AspNetCore; the licence gate names the four packages by version) |
 | Hangfire.PostgreSql | 1.21.1 | LGPL-3.0 | Hangfire storage (approved under the Hangfire exception, ADR-0021) |
 | Serilog.AspNetCore | 10.0.0 | Apache-2.0 | Structured logging (the 10.x line matches .NET 10) |
 | Serilog.Formatting.Compact | 3.0.0 | Apache-2.0 | JSON log format |
@@ -459,7 +461,8 @@ PROGRESS.md.
 | Sentry.AspNetCore | 7.1.0 | MIT | Error reporting (D7) |
 | AWSSDK.S3 | 4.1.3.1 | Apache-2.0 | S3 API for Spaces and the local S3 store. Checksum settings use "WHEN_REQUIRED" for S3-compatible stores (verify in Phase 4) |
 | MailKit | 5.0.0 | MIT | SMTP to Mailpit locally and Postmark in the cloud |
-| Microsoft.Extensions.Http.Resilience | 10.11.1 | MIT | Retries for outgoing HTTP (breached-password check, Google keys). Pulls in Polly 8.x indirectly, which is allowed |
+| Microsoft.Extensions.Http.Resilience | — | — | **Not used** (Phase 2, 2A): the HIBP client makes its own two 1-second attempts, so no Polly types appear in our code; JwtBearer caches Google's keys (2B) |
+| Newtonsoft.Json | 13.0.4 | MIT | Referenced directly so Hangfire.Core doesn't resolve the vulnerable 11.0.1 (Phase 2) |
 
 Test and tooling packages:
 
@@ -472,7 +475,7 @@ Test and tooling packages:
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | In-memory API host |
 | Microsoft.Extensions.TimeProvider.Testing | 10.11.1 | MIT | `FakeTimeProvider` |
 | TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests (NetArchTest has had no release since 2021) |
-| Respawn | 7.0.0 | Apache-2.0 | Resets the database between integration tests |
+| Respawn | — | — | **Not used** (Phase 2): each integration test gets its own new database instead |
 | coverlet.MTP | 10.1.1 | MIT | Coverage and the ≥ 90% gate (`--coverlet-threshold`), on the testing platform. It replaces coverlet.collector and ReportGenerator (Phase 1). Microsoft's own coverage extension isn't used, because its license isn't permissive |
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and bundles |
 | nuget-license (local tool) | 4.0.19 | Apache-2.0 | License gate |
@@ -1419,6 +1422,12 @@ The PFX and its password come from the secret store; in development from user se
 `admin generate-dp-certificate`, which prints only the thumbprint; tests and CI generate one per run.
 Outside Development and Testing, the API doesn't start without it. Losing them breaks only in-flight
 email links (24 h at most) and grace copies (60 s).
+
+**How Identity is used** (Phase 2, 2A): ASP.NET Core Identity's user model and tables
+(`IdentityUserContext<User, Guid>`, in the `identity` schema) and its password hasher. The handlers write
+through EF Core in one transaction per command, not through `UserManager`, which saves on its own: the
+outbox and audit rows must commit with the change that causes them. `SignInManager` isn't used (it's for
+cookies).
 
 **Passwords.**
 - Identity's PBKDF2 hasher (V3: HMAC-SHA512, 128-bit salt, 256-bit subkey; checked in the .NET 10 source)

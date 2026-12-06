@@ -8,10 +8,23 @@
   phase-2-backend-identity`). It holds only this docs commit so far.
 - **2A's design is approved** (owner and reviewer, 2026-12-06, with ten changes; recorded in PLAN §3.3,
   §7, §10.2, §10.4, §15.3, §19 Phase 4, §21.2, and ADR-0012). The draft PR is opened by the owner.
-- **Next step: 2A's code, test-first**, in this order: domain rules (passwords, email normalization,
-  throttle, refresh decisions) with the `auth/password_policy` vectors; persistence and the migration;
-  application handlers; infrastructure (hashing gate, HIBP, tokens, Data Protection, email, outbox,
-  Hangfire); endpoints and the pipeline; integration tests with Mailpit; CI changes.
+- **2A's code is written and passes everything this PC can run** (2026-12-06): 574 backend tests, 534
+  passed and 40 skipped (the Testcontainers tests: no Docker here); the Domain + Application coverage
+  gate; architecture tests; `dotnet format`; the license gate; no vulnerable packages; the invisible-char
+  check; both stacks' vector catalogs. Commits: domain rules (`52e9e22`), application handlers
+  (`2b69ba8`), infrastructure and endpoints (`4999d7d`), then the integration tests and CI changes.
+- **Next step: CI on the draft PR.** It must show green, with these seen for the first time:
+  - the Testcontainers identity tests: `IdentityFlowTests`, `AuthorizationMatrixTests` (the
+    signed-in and other-user cases), `JobsAndScrubbingTests` (Hangfire on PostgreSQL sending to Mailpit
+    and the three recurring jobs; the migration over Phase 1's schema with data; no secret in logs,
+    traces or Sentry across a whole flow). Their counts are in the run summary ("Integration tests")
+  - the **"emails" artifact**: every email rendered in English and Urdu, for the owner to look at
+  - the **CI timing of one password hash** at 210,000 iterations, in the run summary ("Password
+    hashing"): to be copied here
+  - `docker compose --profile api up` with the API's two secrets made in the job
+  - the license gate with `license-overrides.json` (security workflow)
+  Claude can't read CI yet (GitHub CLI not installed): the owner sends the result.
+- Then 2A's stop point: the owner's review at CI green. No phone check in 2A.
 
 ### 2A design review (owner and reviewer, 2026-12-06)
 
@@ -725,7 +738,21 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | CI: actions/cache (`restore` and `save`) 6.1.0 | by SHA (`55cc834`) | MIT | Gradle cache in the `android` job, after Maven Central returned HTTP 429 on PR #3. Chosen over gradle/actions/setup-gradle 6.4.1, whose default cache provider (`gradle-actions-caching`) is proprietary | 1 |
 | CI tools: gitleaks 8.30.1, Trivy 0.77.0, oasdiff 1.41.0 | by SHA-256 | MIT, Apache-2.0, Apache-2.0 | Secret scan, image scan, OpenAPI breaking changes. Not updated by Dependabot | 1 |
 | nuget-license (local tool) | 4.0.19 | Apache-2.0 | License gate in CI (step 8) | 1 |
+| Hangfire.Core / Hangfire.AspNetCore / Hangfire.NetCore | 1.8.25 | LGPL-3.0-or-later (or a paid commercial licence; we use LGPL), under ADR-0021 (amended: NetCore comes with AspNetCore) | Background jobs in the API process (PLAN §3.3): the outbox, the grace-copy erasure, the throttle purge. The licence gate allows exactly these versions through `backend/license-overrides.json` | 2 |
+| Hangfire.PostgreSql | 1.21.1 | LGPL-3.0 (ADR-0021) | Hangfire storage in the `hangfire` schema | 2 |
+| Newtonsoft.Json | 13.0.4 | MIT | Hangfire.Core needs it (≥ 11.0.1); referenced directly because 11.0.1 has a high-severity advisory (GHSA-5crp-9r3c-p9vr) | 2 |
+| MailKit (with MimeKit.Core 5.0.0, BouncyCastle.Cryptography 2.7.0) | 5.0.0 | MIT | SMTP to Mailpit and, from Phase 4, Postmark (PLAN §4.2). MailKit 5 sends a `SendRequest` (checked in its XML docs) | 2 |
+| Microsoft.AspNetCore.Authentication.JwtBearer (with Microsoft.IdentityModel.* 8.19.2) | 10.0.15 | MIT | ES256 access tokens: issuing (JsonWebTokenHandler) and validating | 2 |
+| Microsoft.AspNetCore.Identity.EntityFrameworkCore (with Microsoft.Extensions.Identity.Core/Stores) | 10.0.15 | MIT | Identity's user model and tables (SPEC F2) and its PBKDF2 hasher | 2 |
+| Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.15 | MIT | Data Protection keys in `identity.data_protection_keys`, encrypted with an X.509 certificate | 2 |
+| Microsoft.Extensions.TimeProvider.Testing (tests) | 10.11.1 | MIT | `FakeTimeProvider` for the token, throttle and link-lifetime tests | 2 |
 | Common-password list: SecLists `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` | commit `6169e3d4ed5e894505f024c83a56d10fdc2ee025` (github.com/danielmiessler/SecLists, `master`, read 2026-12-06); 99,840 lines, 835,538 bytes, SHA-256 `c2e5696882c603b76bb67a47ee970897e5a76fc4c3f5547abe3d0ca340c576e0` | MIT (Copyright (c) 2018 Daniel Miessler; the licence file is next to it, `SecLists-LICENSE.txt`) | The password policy's common list (PLAN §10.2). Embedded unmodified in `Kitaab.Domain` (`Identity/Resources/`); a unit test checks the hash. The source NCSC list's own origin isn't stated in the SecLists folder README. Only the 9,307 entries with 10 or more characters matter (shorter ones fail the length rule). Checked with `check_invisible_chars.pl`: clean | 2 |
+
+**Not added in Phase 2 (2A), though PLAN §4.2 listed it:** Microsoft.Extensions.Http.Resilience. Its only
+2A use was the HIBP call, and catching its timeout and circuit-breaker exceptions would mean naming Polly
+types in our code (PLAN §4.1 allows Polly only indirectly). The HIBP client makes its own two attempts of
+1 s each instead. Google's keys (2B) are cached by JwtBearer's configuration manager. Respawn isn't used
+either: each integration test gets its own database.
 
 **Rejected in Phase 1:** JsonSchema.Net 9.7.1. Its nuspec license is the Open Source Maintenance Fee EULA
 (`OSMFEULA.txt`), which isn't permissive. The catalog test checks the schema rules itself instead.
@@ -739,6 +766,10 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 1.73.0, ISC) and loads fonts from Google Fonts (OFL).
 
 ## Machine-drafted Urdu awaiting native review
+
+- `backend/src/Kitaab.Infrastructure/Email/Templates/ur.json` (Phase 2, 2A): the five account emails
+  (verify, already registered, password-reset link, new sign-in, password was reset): subjects and bodies.
+  CI saves every rendered email (English and Urdu) as the run's "emails" artifact for review.
 
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).

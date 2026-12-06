@@ -69,13 +69,34 @@ jobs:
       - name: Build the API image
         run: docker build --file backend/Dockerfile --target api --tag kitaab-api:ci .
 
-      # Testcontainers: PostgreSQL, SeaweedFS and the image just built. CI=true makes these tests
-      # mandatory (they never skip here).
+      # Testcontainers: PostgreSQL, SeaweedFS, Mailpit and the image just built. CI=true makes these
+      # tests mandatory (they never skip here). The counts go to the run summary, with the CI timing of
+      # one password hash (PLAN §10.2), and every email is saved for the "emails" artifact below.
       - name: Integration tests
         working-directory: backend
         env:
           KITAAB_API_IMAGE: kitaab-api:ci
-        run: dotnet test --project tests/Kitaab.IntegrationTests --no-build --configuration Release
+          EMAIL_PREVIEW_DIR: ${{ runner.temp }}/emails
+        run: |
+          set +e
+          dotnet test --project tests/Kitaab.IntegrationTests --no-build --configuration Release | tee /tmp/integration-tests.txt
+          status=${PIPESTATUS[0]}
+          {
+            echo "### Integration tests"
+            echo
+            grep -E "^\s*(total|failed|succeeded|skipped):" /tmp/integration-tests.txt | sed 's/^ */- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      # The rendered emails in English and Urdu, to look at (owner, Phase 2 plan).
+      - name: Upload the rendered emails
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: emails
+          path: ${{ runner.temp }}/emails
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Install Trivy 0.77.0
         run: |

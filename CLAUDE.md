@@ -62,6 +62,8 @@ current.
   - coverage gate: `dotnet test --project tests/Kitaab.UnitTests --coverlet --coverlet-include "[Kitaab.Domain]*" --coverlet-include "[Kitaab.Application]*" --coverlet-threshold 90`
   - run: `dotnet run --project src/Kitaab.Api` (needs `Database` and `ObjectStorage` user secrets; the
     commands are at the end of `infra/.env.example`)
+  - dev secrets (written into user secrets, only an ID printed): `dotnet run --project src/Kitaab.Api --
+    admin generate-signing-key` · `admin generate-email-hash-key` · `admin generate-dp-certificate`
   - add migration: `dotnet ef migrations add <Name> --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --output-dir Persistence/Migrations`
   - apply migrations: `dotnet ef database update --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --connection "<conn>"`, or the bundle: `dotnet ef migrations bundle …` then `./efbundle --connection "<conn>"`
 - Mobile (run in `mobile/`; Flutter 3.50.1):
