@@ -44,3 +44,7 @@ change. A new behavior needs a new suite, a new version name and an ADR.
 | `invalid_offset` | A UTC offset outside −720 to +840 minutes |
 | `invalid_start_day` | A month start day outside 1–31, or a week start day outside 1–7 |
 | `empty_name` | A tag or keyword that normalizes to an empty string |
+| `password_too_short` | Fewer than 10 code points after NFKC (`auth.password_policy`) |
+| `password_too_long` | More than 128 code points after NFKC, or more than 512 UTF-16 units before it |
+| `password_common` | On the bundled common-password list, compared after NFKC and lower-casing |
+| `password_invalid` | Not valid Unicode (a lone surrogate); C# unit test only, since JSON can't carry it |

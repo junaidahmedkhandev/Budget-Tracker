@@ -3,6 +3,9 @@
   <ItemGroup>
     <!-- The currency table's source of truth is the contracts file; it is embedded, not copied. -->
     <EmbeddedResource Include="..\..\..\contracts\reference\currencies.json" LogicalName="Kitaab.Domain.currencies.json" />
+    <!-- SecLists 100k-most-used-passwords-NCSC.txt, unmodified (MIT; source, commit and SHA-256 in
+         docs/PROGRESS.md "Dependencies added"; the licence is next to it). -->
+    <EmbeddedResource Include="Identity\Resources\common-passwords-ncsc-100k.txt" LogicalName="Kitaab.Domain.common-passwords.txt" />
   </ItemGroup>
 
   <ItemGroup>
