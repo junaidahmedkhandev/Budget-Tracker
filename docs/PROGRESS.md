@@ -24,6 +24,11 @@
 - **CI round 3 (`84837e1`): 186 of 187 green**; the one failure was a flaky test, now fixed in the tests,
   and the "Compose logs" step no longer fails when compose never ran (section "CI round 3" below). The
   next run is the first to exercise those fixes in the Docker tests.
+- **CI round 4 (`9feb32f`): only the migration bundle's image build failed** (the first `docker compose
+  up` on this PR). Reproduced locally without Docker and fixed: Hangfire is now always registered, so the
+  bundle build's OpenAPI generation passes service validation; `--verbose` stays on the bundle command
+  (section "CI round 4" below). Locally after the fix: 645 backend tests, 591 passed and 54 skipped
+  (Docker), format and the script tests.
 - **Next step: CI on the draft PR.** It must show green, with these seen for the first time (the review's
   Testcontainers tests are in `ReviewFixFlowTests`):
   - the Testcontainers identity tests: `IdentityFlowTests`, `AuthorizationMatrixTests` (the
@@ -37,6 +42,34 @@
   - the license gate with `license-overrides.json` (security workflow)
   Claude can't read CI yet (GitHub CLI not installed): the owner sends the result.
 - Then 2A's stop point: the owner's review at CI green. No phone check in 2A.
+
+### CI round 4 on PR #8 (`9feb32f`, 2026-12-06)
+
+All 187 integration tests, the API image and Trivy passed, and the "Compose logs" guard worked. The
+first-ever `docker compose up` on this PR failed building the migration bundle (Dockerfile target
+`bundle`): "Build failed. Use --verbose to see errors."
+- **Reproduced locally without Docker** with the Dockerfile's commands plus `--verbose` (output in the
+  scratchpad, deleted afterwards). The first real errors:
+  `error MSB3073: The command "dotnet …dotnet-getdocument.dll --assembly …Kitaab.Api.dll … --file-name
+  openapi" exited with code 11.`, from
+  `Error while validating the service descriptor 'ServiceType: Kitaab.Infrastructure.Email.IOutboxDispatchTrigger
+  … ImplementationType: Kitaab.Infrastructure.Email.HangfireOutboxTrigger'` →
+  `Unable to resolve service for type 'Hangfire.IBackgroundJobClient' while attempting to activate
+  'Kitaab.Infrastructure.Email.HangfireOutboxTrigger'.`
+- **Cause**: not a package or a resource. Building the bundle builds the API project, which generates
+  `openapi.json` by starting the app in `dotnet-getdocument`. While the document is generated, 2A skipped
+  `AddHangfire`, but `HangfireOutboxTrigger` (which needs Hangfire's `IBackgroundJobClient`) was still
+  registered. `dotnet ef` runs that build with the Development environment, where ASP.NET Core validates
+  every service registration at start (`ValidateOnBuild`), so it failed. A plain `dotnet build` generates
+  the document as Production (no validation), which is why it passed everywhere else.
+- **Fix** (`DependencyInjection.AddEmailAndJobs`): Hangfire's services are always registered (registering
+  connects to nothing; the storage is built on first use); the job server and the recurring jobs still
+  never start while the document is generated. The same bundle command now succeeds locally ("Done.
+  Migrations Bundle: …").
+- **`--verbose` stays in the Dockerfile's bundle command**, so a future failure shows its cause instead of
+  "Use --verbose to see errors"; building a bundle needs no connection string or secret, so the log holds
+  none.
+- `docker compose up` itself (with the migrations and the API) runs for the first time on the next CI run.
 
 ### CI round 3 on PR #8 (`84837e1`, run 47667725574, 2026-12-06)
 
