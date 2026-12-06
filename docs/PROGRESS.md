@@ -16,6 +16,12 @@
 - **The owner's code review of 2A (`65e9373`) found 11 issues; all are fixed on the branch** (2026-12-06;
   section "2A code review fixes" below). Locally: 641 backend tests, 588 passed and 53 skipped (Docker),
   plus the coverage gate, architecture tests, format, licenses, vulnerabilities and the invisible-char check.
+- **CI on PR #8 (`2f49928`) failed 4 checks; fixed** (2026-12-06; section "CI round 1 on PR #8" below).
+  Locally after the fixes: backend 645 tests, 591 passed and 54 skipped (Docker); mobile format, analyze,
+  493 tests, domain coverage 99.7%, tool tests; the invisible-character check over tracked and new files.
+- **Waiting on the owner**: one Docker test assertion is wrong, not the code (`The_Data_Protection_keys_are…`
+  expects `CertificateXmlEncryptor`, which encrypted key XML never contains); left unchanged until the
+  owner agrees, as asked. It fails in CI until then.
 - **Next step: CI on the draft PR.** It must show green, with these seen for the first time (the review's
   Testcontainers tests are in `ReviewFixFlowTests`):
   - the Testcontainers identity tests: `IdentityFlowTests`, `AuthorizationMatrixTests` (the
@@ -29,6 +35,42 @@
   - the license gate with `license-overrides.json` (security workflow)
   Claude can't read CI yet (GitHub CLI not installed): the owner sends the result.
 - Then 2A's stop point: the owner's review at CI green. No phone check in 2A.
+
+### CI round 1 on PR #8 (`2f49928`, 2026-12-06)
+
+Four checks failed. Causes, each confirmed before changing anything, and fixes:
+1. **security / Trojan Source**: a raw U+202E in `ReviewFixPipelineTests.cs`. It passed locally because the
+   check listed only tracked files, and the file was new. Now the escape `‮` (written with a byte
+   trick: the editing tools and a perl `\u` both turned the escape back into something else, which
+   `641504c` shows). `check_invisible_chars.pl` now lists tracked files and untracked ones that aren't
+   ignored; its tests have an untracked-file case and an ignored-file case (20 pass).
+2. **Mobile / generated code**: `contracts/openapi.json` gained 10 DTOs in 2A without regenerating
+   `mobile/lib/core/api/generated`. Regenerated with mobile.yml's exact commands (only swagger_parser's
+   output changed). CLAUDE.md's Definition of Done now says every `openapi.json` change regenerates the
+   DTOs in the same commit.
+3. **Backend integration tests (22 of 183)**:
+   - a) **Real bug**, reproduced locally without Docker: Microsoft.IdentityModel's default
+     `CryptoProviderFactory` caches signature providers process-wide by key, so a second host's key ring
+     (same test key) signed and validated with a provider wrapping the first ring's disposed ECDsa. The key
+     ring now owns a factory with caching off, used for signing and validation (`JwtKeyRingTests`, and a
+     two-host test on PostgreSQL).
+   - b) The image test's container (Production) had no Data Protection certificate, nor the other 2A
+     settings: it now gets this run's secrets. `infra/make-local-secrets.sh` makes the compose secrets,
+     the certificate included, and compose requires all of them. **The test hosts did have their
+     certificate**: shown without Docker (`DataProtectionTests`: the stored XML holds `encryptedSecret`,
+     `EncryptedXmlDecryptor` and `X509Data`, no `masterKey`). The failing Docker test asserts
+     `CertificateXmlEncryptor`, which never appears in that XML: the assertion is wrong. Not changed yet:
+     the owner asked to be told first.
+   - c) EF read the JSON literal's braces as placeholders: now a parameter.
+   - d) The new-sign-in text since item 5, and the revert-and-reapply test now expects every mapped table.
+   - e) The existing-vs-unknown test registered its "unknown" address first: now a fresh address per step,
+     and the never-registered ones get no email.
+   - f) Row order under the frozen clock: refresh rows by token hash; elsewhere the laptop session by its
+     token's `sid` (the old `Single` also matched two sessions), sessions compared unordered, audit events
+     by their identity column.
+   - g) The 401 in `Sign_up_verify_and_sign_in…` (validation with the disposed key) and the
+     `KeyNotFoundException` in `Refresh_rotates…` (a 500 body has no `refreshToken`) both came from (a).
+     Mailpit's header names are now looked up case-insensitively.
 
 ### 2A code review fixes (owner's review of `65e9373`, 2026-12-06)
 

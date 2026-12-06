@@ -49,8 +49,9 @@ otherwise.
 Replace these placeholders with the real commands in Phase 1, and keep them
 current.
 - Local services (PostgreSQL, SeaweedFS as the local S3 store, Mailpit): copy `infra/.env.example`
-  to `infra/.env` once, then `docker compose -f infra/docker-compose.yml up -d`. Add `--profile api
-  --build` to also run the migrations and the API image (http://localhost:8080)
+  to `infra/.env` once and run `bash infra/make-local-secrets.sh` (the API's secrets, never printed),
+  then `docker compose -f infra/docker-compose.yml up -d`. Add `--profile api --build` to also run the
+  migrations and the API image (http://localhost:8080)
 - API image (from the repo root): `docker build -f backend/Dockerfile -t kitaab-api:local .`
 - Backend (run in `backend/`; `dotnet tool restore` once):
   - build: `dotnet build` (warnings are errors; also regenerates `contracts/openapi.json`)
