@@ -167,7 +167,8 @@ public sealed class IdentityPipelineTests
                     }
                     else
                     {
-                        await hashing.VerifyAsync(null, "correct horse 42", Cancel);
+                        using var slot = await hashing.AcquireAsync(Cancel);
+                        slot.Verify(null, "correct horse 42");
                     }
                 },
                 Cancel))
@@ -196,9 +197,10 @@ public sealed class IdentityPipelineTests
         using var hashing = new PasswordHashing(Options.Create(new IdentitySecurityOptions()));
         var hash = await hashing.HashAsync("correct horse 42", Cancel);
 
-        (await hashing.VerifyAsync(hash, "correct horse 42", Cancel)).ShouldBe(Application.Identity.PasswordVerification.Success);
-        (await hashing.VerifyAsync(hash, "wrong horse 4242", Cancel)).ShouldBe(Application.Identity.PasswordVerification.Failed);
-        (await hashing.VerifyAsync(null, "correct horse 42", Cancel)).ShouldBe(Application.Identity.PasswordVerification.Failed);
+        using var slot = await hashing.AcquireAsync(Cancel);
+        slot.Verify(hash, "correct horse 42").ShouldBe(Application.Identity.PasswordVerification.Success);
+        slot.Verify(hash, "wrong horse 4242").ShouldBe(Application.Identity.PasswordVerification.Failed);
+        slot.Verify(null, "correct horse 42").ShouldBe(Application.Identity.PasswordVerification.Failed);
     }
 
     [Fact]
