@@ -1019,6 +1019,10 @@ create table identity.audit_events (id bigserial primary key, occurred_at timest
   details jsonb not null default '{}'::jsonb,       -- never PII: ids, enums, counts only
   correlation_id text null);
 create index ix_audit_actor on identity.audit_events (actor_id, occurred_at);
+-- Progressive login delay (§10.2), keyed by the normalized email's HMAC-SHA256 (a server secret key),
+-- never by account, so an unknown email is delayed exactly like a known one (owner, Phase 2 plan).
+create table identity.login_throttle (email_hash bytea primary key, failures integer not null check (failures > 0),
+  last_failure_at timestamptz not null);
 
 -- books
 create table books.books (id uuid primary key, type text not null check (type in ('personal','team','split')),
@@ -1196,6 +1200,7 @@ create table admin.exports (id uuid primary key, user_id uuid not null,
 | `sync.idempotency_records` | 7 days |
 | Processed outbox rows | 7 days |
 | Expired refresh tokens | 30 days after expiry |
+| `identity.login_throttle` | 24 hours after the last failure |
 | Exports | Files deleted 72 hours after `ready_at` |
 | Feedback | 12 months |
 | Audit events | 12 months (ADR-0020) |
@@ -2201,7 +2206,9 @@ Feature IDs refer to the spec.
 1. **Email and password**: register, verify, resend, login, forgot/reset, change password, add
    password, change email (new address verified). The password policy includes HIBP with fail-open.
    Responses for existing and unknown emails are the same.
-2. **Google sign-in** on Android (dev and staging clients), with the linking rules from §10.2.
+2. **Google sign-in** on Android (the dev client), with the linking rules from §10.2. **The staging
+   client moved to Phase 4** (owner, Phase 2 plan, 2026-12-06): the staging flavor can't start until
+   staging exists, and its client needs the SHA-1 of the key that signs the staging build.
 3. **Tokens and sessions:**
    - ES256 access tokens and refresh rotation
    - the 60 s same-device grace returning the same token, and reuse after the window revoking the
@@ -2209,8 +2216,15 @@ Feature IDs refer to the spec.
    - listing sessions and revoking one or all; one account per device
    - new-sign-in and security emails in English and Urdu (checked in Mailpit)
 4. Rate limits and progressive delays (§10.4), covered by integration tests.
-5. Onboarding as in §11.2 (1): under 60 s on the reference phone, every step after currency skippable,
-   no permission prompts.
+5. Onboarding as in §11.2 (1), **steps 1–4 and 7** (language, currency, number format, account choice,
+   analytics consent): every step after currency skippable, no permission prompts. **Moved** (owner,
+   Phase 2 plan, 2026-12-06), because they create things that don't exist yet, and storing the choices
+   now only to create them later would be code that waits:
+   - step 5, starting accounts, to **Phase 3** (the first book and its accounts are created on the
+     device there)
+   - step 6, the monthly budget, to **Phase 5** (budgets)
+   The under-60 s target is timed on the full flow once step 6 exists (Phase 5); Phase 2 times its own
+   steps on the development phone.
 6. **Guest mode:**
    - the "Not backed up" indicator and reminders (after 7 days and 20 entries, then every 14 days)
    - guests make only `GET /v1/config` calls, which an interceptor test verifies
@@ -2223,8 +2237,10 @@ Feature IDs refer to the spec.
        - reset on, reset off, no screen lock
        - sign-in with the same account keeping unsynced changes; a different account rejected, with
          its session revoked and no old data shown
-       - guest restore
-       - erase: sync first when online, otherwise show the count of unsynced changes
+       - erase, behind two confirmations, showing the count of unsynced changes
+       - **moved** (owner, Phase 2 plan, 2026-12-06): **guest restore** to **Phase 6**, because it
+         restores the F31 backup file, which Phase 6 creates; **"sync first when online" before an
+         erase** to **Phase 3**, because it needs the sync engine
      - tested with a fake `LocalAuthentication` and checked on the reference phone, including that
        `isDeviceSupported()` is false without a screen lock
 8. **Entitlements**: the free plan is seeded; `GET /v1/entitlements` works; the client caches it.
@@ -2244,8 +2260,18 @@ Feature IDs refer to the spec.
     - verify-email and reset-password pages (token in the URL fragment), support page, and privacy and
       terms placeholders marked DRAFT
     - `assetlinks.json` for the dev and staging packages
-    - deployed on the free static tier once the domain exists; App Links verified on the reference phone
+    - built and checked in CI in Phase 2. **Deployment moved to Phase 4** (owner, Phase 2 plan,
+      2026-12-06), with the staging hosting, so **App Links verification on the phone moves with it**:
+      it needs `assetlinks.json` served from the domain
 13. Every new endpoint has authorization tests. No PII appears in logs.
+14. **The database error screen's recovery** (carried forward from Phase 1, ADR-0002), reachable for
+    every failure reason, including `unexpected`:
+    - a damaged key record rebuilt by trying the stored `db.key.*` entries before start fresh is offered
+    - set-aside data: restore one as current, or delete it together with its key entry
+    - "Sign in to restore from your account": sets the data aside, opens a new database and signs in
+    - **moved** (owner, Phase 2 plan, 2026-12-06): **the full resync** after that sign-in to **Phase 3**
+      (the account has nothing to pull before the sync engine), and **"Restore from a backup file"** to
+      **Phase 6** (the F31 file is created there)
 
 ### Phase 3: Books and sync engine (F5 partly, SPEC §9)
 
@@ -2271,6 +2297,14 @@ Feature IDs refer to the spec.
 8. Indicative CI benchmark: push of 100 changes p95 ≤ 1 s, pull page p95 ≤ 500 ms. Re-measured on
    staging in Phase 4.
 9. The authorization matrix covers every synced entity.
+10. **Moved here from Phase 2** (owner, Phase 2 plan, 2026-12-06):
+    - **onboarding step 5**, starting accounts from presets with opening balances, creating the first
+      book's accounts (skippable); signing in to an account that already has books skips it and goes
+      to the initial sync with a progress bar (§11.2 (1))
+    - **app lock's erase syncs first when online** (§15.4): pending changes are pushed before the erase;
+      if that fails or the phone is offline, the count of unsynced changes is shown
+    - **the database error screen's "Sign in to restore from your account" runs the full resync**
+      into the new database (ADR-0002 step 4)
 
 ### Phase 4: Ledger core (F9–F13, F15; staging) → **milestone: you use the app daily**
 
@@ -2298,6 +2332,12 @@ Feature IDs refer to the spec.
    on your phone, and on the 1 GB API 24 emulator over TLS (R20).
 8. `reports/counting` passes (Dart).
 9. You confirm you're using it daily.
+10. **Moved here from Phase 2** (owner, Phase 2 plan, 2026-12-06), with the staging hosting:
+    - the **website deployed** on the free static tier (built in Phase 2), and **App Links verified on
+      the phone** (`assetlinks.json` served from the domain)
+    - the **staging Google OAuth Android client** (`<app id>.staging`, the SHA-1 of the key that signs
+      the staging build, plus Play's app-signing key if it's installed from a Play track), and Google
+      sign-in checked on the staging build
 
 ### Phase 5: Planning (F16–F18, F20, F32 local)
 
@@ -2316,6 +2356,9 @@ Feature IDs refer to the spec.
    - rescheduling on open and after sync
    - quiet hours and per-type preferences (synced)
 6. Testers for Play's closed test are recruited (you, with a list template from me).
+7. **Moved here from Phase 2** (owner, Phase 2 plan, 2026-12-06): **onboarding step 6**, the optional
+   monthly budget (skippable). With it, the whole onboarding flow (§11.2 (1)) is timed: under 60 s on
+   the reference phone (the development phone until the reference phone is available, ADR-0026).
 
 ### Phase 6: Insight and data (F21–F23, F29 CSV, F30, F31, F33)
 
@@ -2332,6 +2375,11 @@ Feature IDs refer to the spec.
    - guests get reminders
 6. **Full data export**: a server JSON zip including receipts, as a time-limited link, once a day at most.
 7. The complete **Settings** screen (F33), with synced and device-local settings as in §8.
+8. **Moved here from Phase 2** (owner, Phase 2 plan, 2026-12-06), because both restore the backup file
+   from item 5:
+   - **"Restore from a backup file"** on the database error screen (ADR-0002 step 4), for every reason
+     it shows, including `unexpected`
+   - **app lock's Forgot PIN for guests**: restore a backup file, then set a new PIN (§15.4)
 
 ### Phase 7: Hardening and launch (Android) → v1
 
@@ -2389,8 +2437,9 @@ CLAUDE.md's default order, with team books first:
 | During Phase 1 | Sentry account in the EU region (free Developer plan). Optional until staging | $0 |
 | Phase 1, stop point 2 | Android Studio with SDK 36 and two emulators for the memory test (ADR-0026): Android 7.0 (API 24) x86_64 with 1 GB RAM, and Android 16 (API 36) x86_64 with 2 GB RAM. Claude gives the exact steps then. Plus the reference phone with USB debugging | $0 |
 | Before Phase 2 | Buy the domain and put DNS on Cloudflare · Google Cloud project with OAuth clients (web, plus Android dev/staging with debug SHA-1) · PostHog Cloud EU project (free) | Domain about $10–40/yr |
+| Phase 2, as planned (owner, 2026-12-06; replaces the row above) | GitHub CLI with a read-only fine-grained token, used only to read CI (before 2A's first CI run) · the domain and app name, PostgreSQL 18 and Mailpit installed natively (no Docker), the Google web client and the Android dev client with the debug key's SHA-1 (before 2C) · the PostHog EU project key (before 2D) · the Sentry DSN and the `SENTRY_AUTH_TOKEN` Actions secret (2F). The staging Google client moves to Phase 4 | Domain about $10–40/yr; the rest $0 |
 | Phase 3 | Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
-| Phase 4 | DigitalOcean account with a billing alert · approve the staging cost · Postmark account when real email is needed | §16.6 |
+| Phase 4 | DigitalOcean account with a billing alert · approve the staging cost · Postmark account when real email is needed · the website on the free static tier (moved from Phase 2) · the staging Google OAuth Android client (moved from Phase 2) | §16.6 |
 | Phase 5 | Start recruiting 12+ closed testers | $0 |
 | Phase 7 | Approve the production cost · lawyer review of the privacy policy and terms · native Urdu reviewer · a support inbox (e.g. Cloudflare Email Routing to your Gmail) | §16.6, plus legal fees |
 | Before Phase 2 (again) | Choose the domain, which fixes the real app ID | — |

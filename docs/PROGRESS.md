@@ -2,7 +2,60 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-06)**: **Phase 1 and its review fixes are merged.** PR #3 went into `main`
+- **Current state (2026-12-06)**: **Phase 2 has started.** The plan below was approved by the owner on
+  2026-12-06. PR 2A's branch `phase-2-backend-identity` exists (from `main` at `db4d58f`, with no
+  upstream, so a bare `git push` can't reach `main`; push with `git push -u origin
+  phase-2-backend-identity`). It holds only this docs commit so far.
+- **Next step: 2A's design checkpoint.** Claude sends 2A's design in one short message (password
+  hashing and policy, HIBP outage, signing keys, token lifetimes and claims, refresh rotation and grace,
+  how each token is stored and made single-use, Data Protection keys, `login_throttle`, the same
+  response for existing and unknown emails, logging and auditing per endpoint, the endpoint list). **No
+  2A code until the owner's reviewer approves it.**
+
+### Phase 2 plan (approved by the owner on 2026-12-06)
+
+Six pull requests, one at a time. Each branch is created from `main` after the previous PR merges,
+and each PR is mergeable on its own with CI green. The full plan, with tasks, files, tests, risks and
+stop points per PR, was presented in plan mode; the summary:
+
+| PR | Branch | Delivers | Owner input before it starts |
+|---|---|---|---|
+| 2A | `phase-2-backend-identity` | Hangfire and the outbox; email/password auth; ES256 tokens; refresh rotation and grace; sessions; rate limits and progressive delays; security emails (en/ur, checked in Mailpit in CI); the 426 check; `X-Device-Id`; `DomainRuleException` → 4xx; the 2 MB body test on Kestrel | none |
+| 2B | `phase-2-backend-account` | Google sign-in (server), re-auth, `/v1/me`, password and email changes, entitlements, account deletion and the 30-day purge, the full authorization matrix | none |
+| 2C | `phase-2-app-auth` | App sign-in and sign-up, tokens and refresh, sessions, account settings, Google sign-in, sign-out and deactivation, the database error screen's recovery (PLAN §19 Phase 2 item 14) | domain and app name; PostgreSQL and Mailpit installed natively; Google web and Android dev clients |
+| 2D | `phase-2-app-onboarding` | Onboarding steps 1–4 and 7, guest mode, local user settings and consent, the one `MoneyFormatOptions` provider, entitlements cache, maintenance and notice overlays, the consent-gated PostHog client with `forced_update_shown` | PostHog EU project key |
+| 2E | `phase-2-app-lock` | PIN, biometrics, timeout, switcher hiding, screenshot blocking, ADR-0024 and the Forgot-PIN branches | none |
+| 2F | `phase-2-release-and-website` | `--obfuscate` and `--split-debug-info` with Sentry symbol upload; the website built and checked in CI | Sentry DSN; `SENTRY_AUTH_TOKEN` Actions secret |
+
+**Owner's answers to the plan's questions** (2026-12-06):
+1. Onboarding steps 5–6 move to Phases 3 and 5 (PLAN §19 updated in each phase, with the reason).
+2. On the database error screen, the full resync moves to Phase 3 and "Restore from a backup file" to
+   Phase 6; 2C builds the key-record rebuild, the set-aside data manager and "Sign in to restore".
+3. Forgot PIN's guest restore moves to Phase 6, and "sync first when online" before an erase to Phase 3.
+4. The owner installs **PostgreSQL and Mailpit natively** (no Docker) before 2C. Claude gives the exact
+   versions and steps when 2C starts, including what the API needs for object storage locally. The
+   forced update against a real API is checked on the phone then.
+5. The owner installs **GitHub CLI**, signed in with a fine-grained token with an expiry date that can
+   only read this repository (contents, actions, pull requests, commit statuses). Git keeps its
+   credential manager for pushing. **Claude uses `gh` only to read CI results and logs**: never to
+   create, approve or merge PRs, re-run workflows or change settings unless the owner asks. Until
+   it's installed, Claude asks the owner for each CI result and never assumes a run passed.
+6. The website is built in 2F and **deployed in Phase 4** with the staging hosting; App Links
+   verification on the phone moves with it.
+7. The staging Google OAuth client moves to Phase 4.
+8. `identity.login_throttle`, keyed by the normalized email's HMAC, is added (PLAN §7).
+The domain and app name come before 2C; until then the placeholder app ID stays.
+
+**Pushing** (owner, 2026-12-06): Claude pushes each Phase 2 branch and says so; the owner opens it as a
+draft pull request, after which every push runs CI. Claude may push work in progress for CI. Never push
+to `main`, never force-push, never merge: the owner opens, marks ready and merges the PRs.
+
+### Phase 1 close-out (2026-12-06)
+
+- **Phase 1 is closed.** `main` is at `db4d58f` (PR #7, the close-out, squashed).
+- **The skip path is verified on GitHub**: PR #7 changed only docs, so its CI run skipped Backend and
+  Mobile, and "CI result" still passed (owner, 2026-12-06).
+- **Before (2026-12-06)**: **Phase 1 and its review fixes are merged.** PR #3 went into `main`
   as `cacd818` (then Dependabot #5 and #4); the review fixes went in through **PR #6** as the merge
   commit **`eb54c6e`** (2026-12-06; parents `450ed31` and `7a1f26a`, the bot's commit with the 40
   new golden images). CI #3 and security #21 passed on `eb54c6e`. `main` is protected by the ruleset
@@ -10,9 +63,9 @@
   security checks** required. The `phase-1-review-fixes` branch is deleted, locally and on GitHub.
   (CI #1, an old pull-request run on `82c5fe7` from before the images existed, was re-run by mistake
   and failed again; it means nothing.)
-- **Next step: the Phase 2 plan, in plan mode** (CLAUDE.md "How each phase runs": read this file,
-  Phase 2 in PLAN, the relevant SPEC sections, then list the tasks, files, tests and risks and wait
-  for the owner's OK). Phase 2 also picks up the items marked "Phase 2" under "Later" below.
+- The next step then, the Phase 2 plan in plan mode, is done (approved 2026-12-06, above). The items
+  marked "Phase 2" under "Later" below are placed in it (2A: `DomainRuleException`; 2C: the set-aside
+  key entries, the key-record rebuild, restore and resync on the error screen; 2F: `--obfuscate`).
 
 ### Phase 1 review fixes (branch `phase-1-review-fixes`, 2026-12-05)
 
@@ -744,8 +797,8 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
     unchanged; "Mobile / Goldens (Linux only)" passed against them on CI #3.
   - **Verified on GitHub** (2026-12-06): `ci.yml`'s area detection and "CI result". On PR #6 and on
     `eb54c6e` "Changed areas" selected both areas, Backend and Mobile ran, and "CI result" passed; it
-    is now a required check. **Not seen yet**: a run where an area is skipped (a docs-only change,
-    such as this close-out) leaving "CI result" green.
+    is now a required check. **Verified on GitHub** (owner, 2026-12-06): PR #7, a docs-only change,
+    skipped Backend and Mobile, and "CI result" passed.
   - `ci.yml`'s concurrency: a new push to a pull request cancels its older run; two quick pushes to
     `main` both run to the end. Not seen yet.
   - Start fresh on the development phone: new Keystore entries under the new names, the read-back,
@@ -800,6 +853,14 @@ checked. Verified during the review (2026-12-02):
 
 ## Log
 
+- **2026-12-06** (Phase 2 start)
+  - Phase 1 closed: PR #7 squashed into `main` as `db4d58f`; its docs-only CI run skipped Backend and
+    Mobile with "CI result" green.
+  - The Phase 2 plan approved (six PRs, above), with the owner's answers. PLAN §19 updated: the items
+    that need later phases moved, each with its reason, and added to Phases 3, 4, 5 and 6; Phase 2
+    item 14 (the database error screen's recovery) added; `identity.login_throttle` in §7 with its
+    retention; §20 has the Phase 2 owner timeline.
+  - Branch `phase-2-backend-identity` created from `main`.
 - **2026-12-06**
   - PR #6 (`phase-1-review-fixes`) merged into `main` as `eb54c6e`, with the bot's 40 new golden
     images (`7a1f26a`); CI #3 and security #21 passed on it. "CI result" made a required check in
