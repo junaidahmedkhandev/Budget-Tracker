@@ -188,7 +188,9 @@ job, the outbox dispatcher** (owner, Phase 1 plan); Phase 1 doesn't wire it. The
 
 | Job | Schedule |
 |---|---|
-| Outbox dispatch | every 30 s |
+| Outbox dispatch | enqueued right after the transaction that writes an outbox row commits, plus a sweep every minute (Hangfire's recurring jobs are minute-based: no seconds in its cron; checked in Phase 2, so the earlier "every 30 s" became this) |
+| Refresh-grace copy erasure (ADR-0012) | every minute |
+| Login-throttle purge (rows idle 24 h) | daily |
 | Tombstone purge | daily |
 | Orphaned-file cleanup | daily |
 | Account purge | daily |
@@ -1004,7 +1006,11 @@ create table identity.users (id uuid primary key, email text not null, normalize
 -- identity.user_logins / user_tokens / user_claims: standard Identity tables
 create table identity.sessions (id uuid primary key, user_id uuid not null references identity.users(id) on delete cascade,
   device_id uuid not null, device_name text not null, platform text not null, app_version text not null,
-  created_at timestamptz not null, last_seen_at timestamptz not null, revoked_at timestamptz null, revoke_reason text null);
+  created_at timestamptz not null, last_seen_at timestamptz not null, revoked_at timestamptz null,
+  revoke_reason text null check (revoke_reason in ('signed_out','replaced','expired',            -- ended normally
+                                                   'user_revoked','refresh_reuse','password_reset','account_deactivated')),
+  check ((revoked_at is null) = (revoke_reason is null)));
+-- Only sessions that are active or ended normally let their device skip the login delay (§10.2).
 create unique index ux_sessions_active_device on identity.sessions (user_id, device_id) where revoked_at is null;
 create table identity.refresh_tokens (id uuid primary key, session_id uuid not null references identity.sessions(id) on delete cascade,
   token_hash bytea not null unique,                 -- SHA-256 of the 256-bit random token
@@ -1381,22 +1387,83 @@ The PIN hash, database key and tokens live in `flutter_secure_storage`, never in
   device*, the server returns the *same* successor. The successor is kept Data-Protected for those
   60 s, then erased.
 - **Reuse after the window**, or from a different device, revokes the session
-  (`auth_refresh_reuse_detected`) and is audited.
+  (`auth_refresh_reuse_detected`) and is audited. The previous token returns the same successor only
+  while that successor is unused; otherwise it's a reuse (ADR-0012 clarifications).
+- **Lifetimes** (owner, 2A design review, 2026-12-06): access token 15 min (clock skew 30 s); refresh
+  token 90 days without use; **absolute session lifetime 365 days**, after which refresh fails and the
+  user signs in again (local data kept). The kept successor is erased within about 2 minutes; the grace
+  itself is exactly 60 s.
+- **Access token**: header `alg ES256`, `kid`, `typ at+jwt`; claims `iss`, `aud`, `sub`, `sid`, `iat`,
+  `nbf`, `exp`, `jti`, and nothing else (no email, name or device). Only ES256 is accepted. Every
+  authenticated request also checks its session row: revoked → `401 auth_session_revoked`, deactivated
+  account → `401 auth_account_deactivated`.
+- **Signing keys**: `Jwt:SigningKeys[]` (`Kid`, P-256 private key PEM) and `Jwt:ActiveKid`; tokens are
+  checked against every listed key. Rotation: add the new key and deploy; make it active and deploy;
+  remove the old one after 15 min plus the skew. Dev keys go straight into user secrets through
+  `admin generate-signing-key`, which prints only the key ID; tests generate keys in memory; CI's compose
+  job generates one in the job; staging and production use App Platform encrypted variables. Never
+  committed (gitleaks, plus a test for PEM private-key headers in tracked files).
+
+**Email-link tokens** (verify, email change, password reset). Generated when the email is sent and never
+stored: the outbox row holds only the user ID and the message type. Each token is Data-Protected (one
+purpose per kind) and holds the user ID, the kind, an expiry from the injected `TimeProvider`, and a
+binding: SHA-256 of the security stamp and the address it was sent to, compared in constant time. A
+successful use rotates the security stamp in the same transaction, so every token is single-use (and
+using one link ends that user's other outstanding links). Lifetimes: **verify 24 h, email change 24 h,
+reset 1 h**. Invalid, expired and used tokens get the same `400 validation_failed` with
+`token: ["token_invalid"]`.
+
+**Data Protection keys** live in `identity.data_protection_keys`, and their XML is encrypted with an
+X.509 certificate (`ProtectKeysWithCertificate`; previous certificates stay listed to read older keys).
+The PFX and its password come from the secret store; in development from user secrets through
+`admin generate-dp-certificate`, which prints only the thumbprint; tests and CI generate one per run.
+Outside Development and Testing, the API doesn't start without it. Losing them breaks only in-flight
+email links (24 h at most) and grace copies (60 s).
 
 **Passwords.**
-- Identity's PBKDF2 hasher with `IterationCount = 210,000`.
-- 10–128 characters, with no composition rules.
-- Rejected if on a bundled common-password list (top 100k), or if found in the Have I Been Pwned
-  k-anonymity range API. Only 5 hex characters of the SHA-1 hash leave the server. If HIBP is
-  unavailable, the check fails open and the outage is logged.
+- Identity's PBKDF2 hasher (V3: HMAC-SHA512, 128-bit salt, 256-bit subkey; checked in the .NET 10 source)
+  with `IterationCount = 210,000`; hashes with fewer iterations are rehashed at the next sign-in.
+- **NFKC first** (owner, 2A design review): the password is normalized with NFKC before the length
+  check, the common-list and HIBP checks and hashing. Length is counted in code points (runes) after
+  normalizing, never UTF-16 units; nothing is trimmed. So the same password typed as composed or
+  decomposed characters is the same password, and `ﷺ` (U+FDFA) counts as the 18 letters NFKC expands it
+  to. **The app's password field (2C) follows the same rule.**
+- 10–128 code points, with no composition rules.
+- Rejected if on a bundled common-password list (SecLists `100k-most-used-passwords-NCSC.txt`, MIT; source
+  and hash in PROGRESS), or if found in the Have I Been Pwned k-anonymity range API. Only 5 hex characters
+  of the SHA-1 hash leave the server, with `Add-Padding: true`; a 2 s timeout and one retry. If HIBP is
+  unavailable, the check fails open, and a warning (`hibp_unavailable`, nothing about the password) and a
+  metric are recorded. The HIBP client has no request logging and no trace spans, so the 5-character
+  prefix appears nowhere.
+- **CPU**: every hash and verification (including the dummy one for unknown emails) goes through one
+  concurrency limit, so a burst can't starve other requests. A request that can't get a slot within a
+  short wait gets `429 rate_limited` with `Retry-After`. One hash's time at 210,000 iterations is measured
+  in CI (PROGRESS) and again on staging (Phase 4).
 
 **No account enumeration.** Register, resend-verification, forgot-password and email-change always
-return `202`. If an account already exists, its owner gets an email instead.
+return `202`. If an account already exists, its owner gets an email instead. Register checks the password
+for everyone and hashes it in every case (discarding the hash when the address already has an account);
+login always runs exactly one PBKDF2 check (a fixed dummy hash when there's no account or no password).
+The remaining difference, one small outbox insert on resend and forgot (about 1 ms), was accepted by the
+owner (2A design review).
 
 **Failed logins.**
-- A per-IP rate limit, plus a per-account progressive delay: from the 5th failure,
-  `2^(n−4)` s up to 60 s.
+- A per-IP rate limit, plus a progressive delay per email: from the 5th failure, `2^(n−4)` s up to 60 s.
 - There's no hard lockout, which would let anyone lock a victim out.
+- **The delay is keyed by the email, not the account** (`identity.login_throttle`, §7): the HMAC-SHA256 of
+  the normalized email under the `Identity:EmailHashKey` secret, the failure count and the last failure's
+  time. Every failure counts, including an unknown email or an account without a password; the count
+  restarts after 24 h without a failure; a success deletes the row. During a delay the answer is `429
+  rate_limited` with `Retry-After`, the password isn't checked and the count doesn't rise.
+- **A device that has a session for this account skips the delay** (owner, 2A design review), so one wrong
+  attempt a minute from elsewhere can't keep the real user waiting. It still counts against the per-IP
+  limit. Only sessions that are active or ended normally count (signed out, expired, replaced by a new
+  sign-in on the same device); sessions revoked from the sessions list, by refresh-reuse detection, by a
+  password reset or by account deactivation don't, so a stolen phone whose session was revoked gets the
+  delay. For every other caller, known and unknown emails behave the same.
+- **One email normalization** is used for the account lookup, the throttle hash and the per-email rate
+  limit, and a test checks they agree: NFC, then upper-case invariant (what Identity's default
+  normalizer does). Addresses with surrounding spaces are rejected as invalid, not trimmed.
 
 **Google sign-in.**
 - The app gets an ID token from `google_sign_in` (Credential Manager). The server validates it against
@@ -1465,12 +1532,22 @@ email, adding a password, exporting data and linking Google (§2.4).
 
 ### 10.4 Rate limits
 
-All limits use ASP.NET Core's built-in limiter and return `429 rate_limited` with `Retry-After`.
+All limits use ASP.NET Core's built-in limiter and return `429 rate_limited` with `Retry-After`. A metric
+counts 429 responses per class (its only label is the class: never an IP address or email). Pakistani
+mobile networks often put many users behind one IP (carrier-grade NAT), so the per-IP limits are reviewed
+against real staging traffic in Phase 4. The limits are kept in memory, per API instance (one instance in
+v1).
+
+**Device headers** (owner, 2A design review): `X-Device-Id` and `X-App-Version` are required on app
+calls. `GET /v1/config` and the health endpoints accept them but never require them (old apps learn they
+must update from `/v1/config`), and neither do `email/verify` and `password/reset`, which the website's
+pages call from a browser. The 426 rule applies wherever `X-App-Version` is sent.
 
 | Class | Endpoints | Limit |
 |---|---|---|
-| Sign-in | `login`, `google`, `reauth` | 10/min per IP, plus the per-account progressive delay |
+| Sign-in | `login`, `google`, `reauth` | 10/min per IP, plus the per-email progressive delay (§10.2) |
 | Account emails | `register`, `email/resend`, `password/forgot`, `me/email` | 5/h per IP and 3/h per normalized-email hash |
+| Email-link tokens | `email/verify`, `password/reset`, `me/email/confirm` | 10/min per IP (owner, 2A design review) |
 | Refresh | `auth/refresh` | 30/min per device |
 | Sync | pull · push | 120/min · 30/min per user |
 | Attachments | presign, complete | 120/min per user |
@@ -1893,7 +1970,7 @@ Phase 7 builds a PostHog dashboard with these, plus the Sentry and Play Console 
 | Financial records (books, accounts, transactions, notes, payees, receipts) | Device; server for signed-in users | The service itself (sync, backup) | Until deleted (tombstones 180 days; account purge 30 days; backups up to 60 days after deletion, ADR-0013) | DigitalOcean |
 | Device name, platform, app version | Server (sessions) | Session list, security alerts | Session lifetime + 30 days | DigitalOcean |
 | Security audit events (no PII in `details`) | Server | Security investigations | 12 months; pseudonymized when the account is purged (ADR-0020) | DigitalOcean |
-| Emails sent (address, template) | Postmark | Verification, reset, security alerts | Postmark's retention (check in Phase 2) | Postmark |
+| Emails sent (address, template) | Postmark | Verification, reset, security alerts | 45 days of content and activity (Postmark's default; checked in Phase 2). A shorter period (7–365 days) is a paid add-on on Pro plans and above, starting at $5/month: not planned. Link and open tracking are off (`X-PM-TrackLinks: None`, no open tracking) | Postmark |
 | Crash reports (stack traces, device model, OS, app version; scrubbed) | Sentry EU | Fixing crashes | Sentry plan retention (30–90 days) | Sentry |
 | Analytics events (§14, anonymous) | PostHog EU | Product improvement | ≤ 12 months | PostHog |
 | Feedback text and optional diagnostics | Server | Support | 12 months | DigitalOcean |
@@ -2338,6 +2415,11 @@ Feature IDs refer to the spec.
     - the **staging Google OAuth Android client** (`<app id>.staging`, the SHA-1 of the key that signs
       the staging build, plus Play's app-signing key if it's installed from a Play track), and Google
       sign-in checked on the staging build
+11. **From the 2A design review** (owner, 2026-12-06):
+    - one password hash at 210,000 iterations is re-measured on the staging container (CI's CPU isn't
+      staging's), and the hashing concurrency limit is checked against it
+    - the per-IP rate limits (§10.4) are reviewed against real staging traffic, using the 429-per-class
+      metric, because carrier-grade NAT puts many users behind one IP
 
 ### Phase 5: Planning (F16–F18, F20, F32 local)
 
@@ -2479,10 +2561,23 @@ New questions start in each phase's plan.
   - Sentry EU region at sign-up
   - SeaweedFS SigV4 presigned PUT and GET behave like Spaces (otherwise RustFS, ADR-0018)
 - **Phase 2:**
-  - posthog_flutter 6.x stability and stripping default properties; PostHog retention setting
-  - Postmark SMTP message streams and retention
-  - HIBP range API terms
-  - `google_sign_in` 7.x server client ID flow
+  - posthog_flutter 6.x stability and stripping default properties; PostHog retention setting (2D)
+  - **Postmark SMTP message streams and retention: checked 2026-12-06** (postmarkapp.com SMTP, tracking
+    and pricing pages). Over SMTP the stream is chosen with `X-PM-Message-Stream`; without it Postmark
+    uses the server's default transactional stream, `outbound`. Authentication: the Server API token as
+    user name and password, or a per-stream SMTP token; `smtp.postmarkapp.com`, ports 25, 2525 or 587,
+    STARTTLS. Link tracking `None` is the default for every server and message (`X-PM-TrackLinks`
+    overrides per message); open tracking is added only with `X-PM-TrackOpens: true` or a server
+    setting. We send `X-PM-Message-Stream: outbound`, `X-PM-TrackLinks: None` and no open tracking.
+    Retention: 45 days by default; 7–365 days is a paid add-on on Pro plans and above (§15.3). Free plan:
+    100 emails a month; Basic $15/month for 10,000
+  - **HIBP range API terms: checked 2026-12-06** (haveibeenpwned.com/API/v3 and /Passwords). Free, no API
+    key or subscription; "no licencing or attribution requirements on the Pwned Passwords API" (welcomed,
+    not required); no rate limit on that API; `Add-Padding: true` pads every answer to 800–1,000 lines,
+    padded lines having count 0; SHA-1 is the default mode; a User-Agent isn't required but identifying
+    the application is recommended (we send a generic one with no personal data). We'll name HIBP on the
+    About page anyway
+  - `google_sign_in` 7.x server client ID flow (2B)
 - **Phase 4:**
   - AWSSDK.S3 checksum settings against Spaces
   - Spaces versioning and non-current version expiry

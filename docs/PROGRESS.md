@@ -6,11 +6,61 @@
   2026-12-06. PR 2A's branch `phase-2-backend-identity` exists (from `main` at `db4d58f`, with no
   upstream, so a bare `git push` can't reach `main`; push with `git push -u origin
   phase-2-backend-identity`). It holds only this docs commit so far.
-- **Next step: 2A's design checkpoint.** Claude sends 2A's design in one short message (password
-  hashing and policy, HIBP outage, signing keys, token lifetimes and claims, refresh rotation and grace,
-  how each token is stored and made single-use, Data Protection keys, `login_throttle`, the same
-  response for existing and unknown emails, logging and auditing per endpoint, the endpoint list). **No
-  2A code until the owner's reviewer approves it.**
+- **2A's design is approved** (owner and reviewer, 2026-12-06, with ten changes; recorded in PLAN §3.3,
+  §7, §10.2, §10.4, §15.3, §19 Phase 4, §21.2, and ADR-0012). The draft PR is opened by the owner.
+- **Next step: 2A's code, test-first**, in this order: domain rules (passwords, email normalization,
+  throttle, refresh decisions) with the `auth/password_policy` vectors; persistence and the migration;
+  application handlers; infrastructure (hashing gate, HIBP, tokens, Data Protection, email, outbox,
+  Hangfire); endpoints and the pipeline; integration tests with Mailpit; CI changes.
+
+### 2A design review (owner and reviewer, 2026-12-06)
+
+**Approved as proposed**: the 365-day absolute session; email-link lifetimes (verify 24 h, email change
+24 h, reset 1 h); 10/min per IP for the email-link token endpoints; `ProtectKeysWithCertificate` for the
+Data Protection keys; the `Identity:EmailHashKey` secret; the grace copy erased within about 2 minutes
+while the grace stays exactly 60 s; the ~1 ms outbox timing difference on resend and forgot.
+
+**Changes asked for, and where each is**:
+1. `/v1/config` and the health endpoints never require `X-Device-Id` (accepted when present); the 426 rule
+   still applies (PLAN §10.4). The same exemption covers `email/verify` and `password/reset`, which the
+   website's pages call from a browser (found while designing; PLAN §10.4).
+2. Passwords are NFKC-normalized before the length, common-list and HIBP checks and hashing; length in
+   code points; no trimming; tests with Urdu, emoji, composed vs decomposed, and U+FDFA (PLAN §10.2;
+   **2C: the app's password field uses the same rule**).
+3. A device with an active or normally ended session for the account skips the login delay, still
+   counting against the per-IP limit; revoked sessions (sessions list, refresh reuse, password reset,
+   deactivation) don't count (PLAN §7 `revoke_reason`, §10.2). Each case tested.
+4. ADR-0012 clarifications: the same successor only while it's unused; the copy erased within ~2 minutes.
+5. One email normalization for the lookup, the throttle hash and the per-email limit, with a test.
+6. Emails in 2A: verification, "already registered", the password-reset link, and the security emails
+   "new sign-in" and "your password was reset", each in English and Urdu and checked in Mailpit in CI.
+   2B: "password changed", the email-change notices, and the Google-link reset email.
+7. `admin generate-signing-key` and `admin generate-dp-certificate` write straight into user secrets and
+   print only the key ID or the certificate thumbprint. Secrets never appear in the chat.
+8. One hash at 210,000 iterations is measured in CI and recorded here (CI's CPU isn't staging's; staging
+   re-measures in Phase 4). Every hash goes through a small concurrency limit; when full, a short wait,
+   then `429` with `Retry-After`; the dummy hash too. Tested.
+9. A 429 metric per rate-limit class (label: the class only); Phase 4 reviews the per-IP limits against
+   real staging traffic (carrier-grade NAT).
+10. The common-password list's source and license are under "Dependencies added".
+
+**Checks done before the code** (§21.2 and the APIs 2A depends on, 2026-12-06):
+- HIBP and Postmark: PLAN §21.2.
+- **Hangfire's recurring jobs are minute-based** (docs: "checks the recurring jobs on a minute-based
+  interval"; `Cron` builds 5-field expressions only). So the outbox can't be swept every 30 s: each
+  outbox row enqueues a dispatch job after its transaction commits, and a recurring sweep runs every
+  minute (PLAN §3.3). Hangfire.PostgreSql 1.21.1 (LGPL-3.0 on NuGet): `UsePostgreSqlStorage(c =>
+  c.UseNpgsqlConnection(...), options)`, `SchemaName` default `hangfire`, `PrepareSchemaIfNecessary`
+  default true, `QueuePollInterval` default 15 s.
+- **Identity's `PasswordHasher` in .NET 10** (source, release/10.0): V3 is PBKDF2-HMAC-SHA512, 16-byte
+  salt, 32-byte subkey, default 100,000 iterations; a stored hash with fewer iterations than configured
+  verifies as `SuccessRehashNeeded`; subkeys are compared with `CryptographicOperations.FixedTimeEquals`;
+  the `user` argument isn't used.
+- **Mailpit**: SMTP on 1025 and the API on 8025, no authentication by default; `GET /api/v1/messages`,
+  `GET /api/v1/message/{id}`, `GET /api/v1/message/{id}/headers`, `DELETE /api/v1/messages`. The JSON
+  field names are read from the running container in the first CI run, not assumed.
+- **SecLists** is MIT; `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` exists on
+  `master`.
 
 ### Phase 2 plan (approved by the owner on 2026-12-06)
 
