@@ -1004,6 +1004,7 @@ create table identity.users (id uuid primary key, email text not null, normalize
   email_confirmed boolean not null default false, password_hash text null, security_stamp text not null,
   concurrency_stamp text not null, lockout_end timestamptz null, lockout_enabled boolean not null default true,
   access_failed_count integer not null default 0, locale text not null default 'en' check (locale in ('en','ur')),
+  password_unconfirmed boolean not null,            -- true while the password was set without proof of the inbox (§10.2)
   created_at timestamptz not null, last_sign_in_at timestamptz null,
   deactivated_at timestamptz null, purge_after timestamptz null);
 -- identity.user_logins / user_tokens / user_claims: standard Identity tables
@@ -1393,7 +1394,8 @@ The PIN hash, database key and tokens live in `flutter_secure_storage`, never in
   (`auth_refresh_reuse_detected`) and is audited. The previous token returns the same successor only
   while that successor is unused; otherwise it's a reuse (ADR-0012 clarifications).
 - **Lifetimes** (owner, 2A design review, 2026-12-06): access token 15 min (clock skew 30 s); refresh
-  token 90 days without use; **absolute session lifetime 365 days**, after which refresh fails and the
+  token 90 days without use, its expiry being min(now + 90 days, the session's start + 365 days) on
+  sign-in and on every rotation (owner, 2A review item 7); **absolute session lifetime 365 days**, after which refresh fails and the
   user signs in again (local data kept). The kept successor is erased within about 2 minutes; the grace
   itself is exactly 60 s.
 - **Access token**: header `alg ES256`, `kid`, `typ at+jwt`; claims `iss`, `aud`, `sub`, `sid`, `iat`,
@@ -1454,10 +1456,35 @@ return `202`. If an account already exists, its owner gets an email instead. Reg
 for everyone and hashes it in every case (discarding the hash when the address already has an account);
 login always runs exactly one PBKDF2 check (a fixed dummy hash when there's no account or no password).
 The remaining difference, one small outbox insert on resend and forgot (about 1 ms), was accepted by the
-owner (2A design review).
+owner (2A design review). When the address already has an **unverified** account, its owner gets a
+**finish_sign_up** email carrying a password-reset link (1 hour), not a verify link: whoever registered
+first can't keep the account by having the real owner verify it (owner, 2A review item 1). A brand-new
+account and `/email/resend` still get the normal verify link.
+
+**Unconfirmed passwords** (owner, 2A review item 10). `identity.users.password_unconfirmed` is true when a
+password is set while the address is unverified (registration). It becomes false when a password is set
+through an emailed link (reset, or finish_sign_up), and when a verify is made with a valid access token
+for the same account (the app, signed in, opening the link: proof that the inbox's owner also holds a
+session for that password). A verify without such a token (the website, the app signed out or signed in
+as someone else) verifies the address and leaves the flag true; an invalid or expired token on
+`/email/verify` counts as no token, never a 401. **The 2B rule**: Google linking to an existing account
+with `password_unconfirmed = true` is refused with the same `409 auth_link_requires_verification` plus the
+reset email, exactly as for an unverified account. **The app (2C) opens verify links while signed in**, so
+most users never meet this.
 
 **Failed logins.**
 - A per-IP rate limit, plus a progressive delay per email: from the 5th failure, `2^(n−4)` s up to 60 s.
+- **Attempts are claimed atomically before the password check** (owner, 2A review item 2): one SQL
+  statement upserts the row, raising the count (or restarting at 1 when the row is older than 24 h), but
+  only if the wait has passed or the device is known, and returns the new state; no row back is a 429 with
+  `Retry-After`. A correct password deletes the row. So parallel guesses can't all slip past the wait,
+  and none is lost. The statement's delay expression is the Domain rule in SQL; a test checks they agree
+  for every count.
+- **Order** (item 3): short reads, then a hashing slot (a request turned away by the hashing limit never
+  counts as an attempt), then the claim (commits on its own), then PBKDF2 with no transaction or
+  connection held, then a short write transaction. Reset hashes before its transaction too, and checks
+  the link again with the account row locked (`FOR UPDATE`) inside it, so a link works once even when
+  used twice at once.
 - There's no hard lockout, which would let anyone lock a victim out.
 - **The delay is keyed by the email, not the account** (`identity.login_throttle`, §7): the HMAC-SHA256 of
   the normalized email under the `Identity:EmailHashKey` secret, the failure count and the last failure's
@@ -1552,12 +1579,16 @@ calls. `GET /v1/config` and the health endpoints accept them but never require t
 must update from `/v1/config`), and neither do `email/verify` and `password/reset`, which the website's
 pages call from a browser. The 426 rule applies wherever `X-App-Version` is sent.
 
+**The client address** (owner, 2A review item 9): every per-IP limit keys IPv4 by the full address (an
+IPv4-mapped IPv6 address counts as IPv4) and IPv6 by its /64 prefix, because an IPv6 client usually
+controls a whole /64 and could use a new address for every request.
+
 | Class | Endpoints | Limit |
 |---|---|---|
 | Sign-in | `login`, `google`, `reauth` | 10/min per IP, plus the per-email progressive delay (§10.2) |
 | Account emails | `register`, `email/resend`, `password/forgot`, `me/email` | 5/h per IP and 3/h per normalized-email hash |
 | Email-link tokens | `email/verify`, `password/reset`, `me/email/confirm` | 10/min per IP (owner, 2A design review) |
-| Refresh | `auth/refresh` | 30/min per device |
+| Refresh | `auth/refresh` | 30/min per device, and a ceiling of 120/min per client address over it (owner, 2A review item 4: a new `X-Device-Id` each time can't get round it) |
 | Sync | pull · push | 120/min · 30/min per user |
 | Attachments | presign, complete | 120/min per user |
 | Export | `POST /v1/me/exports` | 1/day per user |
@@ -1576,7 +1607,7 @@ message along with the correlation ID.
 | 403 | `auth_reauth_required`, `auth_email_not_verified`, `book_access_revoked` (ADR-0011), `book_read_only`, `forbidden` |
 | 404 | `book_not_found` (also returned to non-members, so books can't be discovered), `attachment_not_found`, `export_not_found`, `not_found` |
 | 405 / 415 | `method_not_allowed`, `unsupported_media_type` (generic HTTP errors, added in Phase 1) |
-| 409 | `auth_link_requires_verification`, `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
+| 409 | `auth_link_requires_verification`, `auth_sign_in_conflict` (two sign-ins on one device at once, and the retry lost too), `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
 | 410 | `sync_cursor_expired` |
 | 413 | `payload_too_large`, `sync_batch_too_large` |
 | 422 | `idempotency_key_reused`, `attachment_too_large`, `attachment_type_not_allowed`, `attachment_has_metadata` |

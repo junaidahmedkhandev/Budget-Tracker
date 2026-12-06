@@ -13,7 +13,11 @@
   gate; architecture tests; `dotnet format`; the license gate; no vulnerable packages; the invisible-char
   check; both stacks' vector catalogs. Commits: domain rules (`52e9e22`), application handlers
   (`2b69ba8`), infrastructure and endpoints (`4999d7d`), then the integration tests and CI changes.
-- **Next step: CI on the draft PR.** It must show green, with these seen for the first time:
+- **The owner's code review of 2A (`65e9373`) found 11 issues; all are fixed on the branch** (2026-12-06;
+  section "2A code review fixes" below). Locally: 641 backend tests, 588 passed and 53 skipped (Docker),
+  plus the coverage gate, architecture tests, format, licenses, vulnerabilities and the invisible-char check.
+- **Next step: CI on the draft PR.** It must show green, with these seen for the first time (the review's
+  Testcontainers tests are in `ReviewFixFlowTests`):
   - the Testcontainers identity tests: `IdentityFlowTests`, `AuthorizationMatrixTests` (the
     signed-in and other-user cases), `JobsAndScrubbingTests` (Hangfire on PostgreSQL sending to Mailpit
     and the three recurring jobs; the migration over Phase 1's schema with data; no secret in logs,
@@ -25,6 +29,43 @@
   - the license gate with `license-overrides.json` (security workflow)
   Claude can't read CI yet (GitHub CLI not installed): the owner sends the result.
 - Then 2A's stop point: the owner's review at CI green. No phone check in 2A.
+
+### 2A code review fixes (owner's review of `65e9373`, 2026-12-06)
+
+| # | Issue | Fix | Tests |
+|---|---|---|---|
+| 1 | Pre-account takeover: registering an address with an unverified account sent a verify link | That case sends **finish_sign_up** (English and Urdu) with a reset link (1 h); the reset handler sets the password, verifies the address, clears `password_unconfirmed`, ends every session. Same 202 and timing; new accounts and `/email/resend` keep the verify link | `ReviewFixTests`, `ReviewFixFlowTests.An_attacker_who_registers_first…` |
+| 2 | Login-delay race: unlocked read, absolute write | One atomic claim (upsert with the wait in its `WHERE`, `RETURNING`) before the password check; no row → 429; a correct password deletes the row; the hashing slot is taken first | `Ten_parallel…` (both), `The_claims_SQL_agrees_with_the_Domain_delay…` |
+| 3 | A transaction held during PBKDF2 | Login and reset: reads, slot, claim, hash with nothing open, short write transaction; reset re-checks the link under `FOR UPDATE` | the unit fake fails on an open transaction; `Hashing_never_runs_with_a_transaction_or_connection_open…` on the real DbContext |
+| 4 | No per-IP refresh ceiling | `RateLimits:RefreshPerIpPerMinute` (120) as an endpoint filter after the per-device policy | `A_new_device_id_on_every_refresh…` |
+| 5 | Disguising device names | Cf, line/paragraph separators, controls and unassigned code points refused (`device_name_invalid`); new_sign_in says `Device name: “…”` in both languages | `ReviewFixPipelineTests` (each code point), template tests |
+| 6 | Concurrency edges | a) a unique violation on the one-session index retries once, then `409 auth_sign_in_conflict`; b) one on the email index means "already has an account" (202); c) the link check locks the user row (`FOR UPDATE`, then reloads the row) | unit tests for each; `A_double_tap…`, `Two_registrations…`, `The_same_reset_link_used_twice…` |
+| 7 | Refresh expiry past the session | `expires_at = min(now + 90 d, session start + 365 d)` on sign-in and rotation | `Sessions` theory at the edge; the 80-day refresh walk |
+| 8 | Missing parallel-refresh test | Two parallel refreshes return the same successor; the old token after 60 s revokes | `Two_parallel_refreshes…` |
+| 9 | IPv6 in per-IP limits | `ClientAddress.KeyOf`: IPv4 by address (mapped IPv6 as IPv4), IPv6 by /64, for every per-IP limit | `Per_address_limits_key…` |
+| 10 | Verifying with the attacker's password still live | `identity.users.password_unconfirmed`: true at registration; cleared by a password set through an emailed link, or by a verify carrying a valid access token for the same account; a bad token on verify is ignored, never a 401. PLAN §10.2 has the 2B Google rule | `ReviewFixTests` (four cases), the three verify flows in `ReviewFixFlowTests` |
+| 11 | The kept successor copy outlived its use | Rotating a token erases its predecessor's copy in the same transaction; the minutely job stays for successors never used | `Using_the_successor_erases…` (unit) and `The_predecessors_kept_copy…` |
+
+- **The migration was amended, not added to**: `IdentityAndOutbox` was regenerated with
+  `password_unconfirmed`, because it isn't on `main` or deployed anywhere and CI's databases are thrown
+  away after each run, so 2A keeps one migration.
+- **Item 2's test expectation, changed and explained**: with the claim, 10 truly parallel wrong guesses
+  from a stranger are claimed only until the wait starts (5 count; the other 5 get 429), so "failures =
+  10" and "429 during a wait" can't both hold for one burst. The tests check both properties
+  separately: 10 parallel guesses from the user's known device (which skips the wait) leave exactly
+  `failures = 10`, and the stranger's burst counts exactly 5 with 5 × 429.
+- **The commits aren't one per item**: items 1, 2, 3, 6, 7, 10 and 11 change the same ports and handlers
+  (`Ports.cs`, `Login.cs`, `Register.cs`, `PasswordReset.cs`, the EF stores), so splitting them would have
+  left commits that don't build. The source changes are one commit, then unit tests, integration tests and
+  docs.
+- **For 2C**: (a) the app strips format characters (Cf, including ZWJ U+200D and ZWNJ U+200C, which
+  family emoji and some Urdu names use) and separators from the device name before sending, so a
+  phone named with them still signs in; (b) the password field normalizes with NFKC and counts code
+  points (PLAN §10.2); (c) the app opens verify links while signed in, so the password is confirmed.
+- **Not built, offered to the owner**: an account that is verified but still `password_unconfirmed`
+  (verified from the website) gets "already registered" on a new registration, which points to Forgot
+  password and fixes it. Sending finish_sign_up there too would be a small improvement; not done without
+  the owner's OK.
 
 ### 2A design review (owner and reviewer, 2026-12-06)
 
@@ -767,8 +808,9 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 
 ## Machine-drafted Urdu awaiting native review
 
-- `backend/src/Kitaab.Infrastructure/Email/Templates/ur.json` (Phase 2, 2A): the five account emails
-  (verify, already registered, password-reset link, new sign-in, password was reset): subjects and bodies.
+- `backend/src/Kitaab.Infrastructure/Email/Templates/ur.json` (Phase 2, 2A): the six account emails
+  (verify, already registered, password-reset link, finish sign-up, new sign-in with its "آلے کا نام"
+  label, password was reset): subjects and bodies.
   CI saves every rendered email (English and Urdu) as the run's "emails" artifact for review.
 
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
