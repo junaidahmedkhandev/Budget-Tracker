@@ -11,6 +11,13 @@ public sealed class User : IdentityUser<Guid>
 {
     public string Locale { get; set; } = "en";
 
+    /// <summary>
+    /// True while the password was set without proof that its setter controls the inbox (PLAN §10.2): set at
+    /// registration; cleared by a password set through an emailed link, or a verify made while signed in to
+    /// this account. In 2B, Google won't link to an account while it's true.
+    /// </summary>
+    public bool PasswordUnconfirmed { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset? LastSignInAt { get; set; }

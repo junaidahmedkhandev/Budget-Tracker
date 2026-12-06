@@ -37,6 +37,17 @@ public static class Sessions
     public static readonly TimeSpan AccessTokenLifetime = TimeSpan.FromMinutes(15);
 
     /// <summary>
+    /// When a refresh token issued at <paramref name="now"/> expires: 90 days without use, but never after the
+    /// session's 365-day limit (owner's 2A review item 7). Used on sign-in and on every rotation.
+    /// </summary>
+    public static DateTimeOffset RefreshExpiresAt(DateTimeOffset now, DateTimeOffset sessionCreatedAt)
+    {
+        var idle = now + RefreshIdleLifetime;
+        var absolute = sessionCreatedAt + AbsoluteLifetime;
+        return idle < absolute ? idle : absolute;
+    }
+
+    /// <summary>
     /// True for sessions that ended the way sessions normally end. A device with such a session (or an
     /// active one) for the account skips the login delay (owner, 2A design review). Revoked sessions don't
     /// count, so a stolen phone whose session was revoked gets the delay like anyone else.

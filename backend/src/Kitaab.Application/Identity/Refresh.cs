@@ -62,9 +62,13 @@ public sealed class RefreshHandler(
                 {
                     var next = RefreshTokens.Create();
                     var nextId = Guid.CreateVersion7(now);
-                    var nextExpiresAt = now + Sessions.RefreshIdleLifetime;
+                    var nextExpiresAt = Sessions.RefreshExpiresAt(now, session.CreatedAt);
                     refreshTokens.Add(nextId, session.Id, RefreshTokens.Hash(next), now, nextExpiresAt);
                     await refreshTokens.MarkConsumedAsync(token.Id, now, nextId, protector.Protect(next), cancellationToken).ConfigureAwait(false);
+
+                    // This token is being used, so its predecessor can no longer hand it out: erase that copy
+                    // now (ADR-0012 clarifications); the minutely job only handles successors never used.
+                    await refreshTokens.ClearPredecessorCopyAsync(token.Id, cancellationToken).ConfigureAwait(false);
                     return await FinishAsync(transaction, account, session, next, nextExpiresAt, now, cancellationToken).ConfigureAwait(false);
                 }
 

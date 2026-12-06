@@ -18,3 +18,12 @@ public interface IUnitOfWorkTransaction : IAsyncDisposable
     /// </summary>
     Task CommitAsync(CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// A unique index refused a write (a concurrent request got there first). Infrastructure raises it with
+/// the index's name; handlers that can resolve the race catch it by name.
+/// </summary>
+public sealed class UniqueViolationException(string constraint, Exception inner) : Exception("A unique index refused the write.", inner)
+{
+    public string Constraint { get; } = constraint;
+}

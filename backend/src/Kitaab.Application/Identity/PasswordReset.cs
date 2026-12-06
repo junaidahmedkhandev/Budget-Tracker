@@ -40,7 +40,7 @@ public sealed class ForgotPasswordHandler(
 public sealed record ResetPasswordCommand(Guid UserId, string Token, string NewPassword);
 
 /// <summary>
-/// Sets the new password, verifies the address (the link reached it), rotates the security stamp so the
+/// Sets the new password (confirming it: the link proves the inbox), verifies the address, rotates the security stamp so the
 /// link is spent, ends every session, clears the login delay for the address, and sends the security email.
 /// </summary>
 public sealed class ResetPasswordHandler(
@@ -65,11 +65,16 @@ public sealed class ResetPasswordHandler(
         await IdentityInput.RejectBreachedAsync(breached, password, "newPassword", cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
 
+        // Checked first without a lock, so a bad link costs no hash; then hashed with no transaction or
+        // connection open (owner's 2A review item 3); then checked again with the account row locked, inside
+        // the short write transaction, so the link stays single-use when two requests race (item 6c).
+        await EmailLinkCheck.RequireAsync(
+            linkTokens, accounts, EmailLinkKind.ResetPassword, command.UserId, command.Token, now, lockAccount: false, cancellationToken).ConfigureAwait(false);
+        var hash = await hashing.HashAsync(password, cancellationToken).ConfigureAwait(false);
+
         await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
         var account = await EmailLinkCheck.RequireAsync(
-            linkTokens, accounts, EmailLinkKind.ResetPassword, command.UserId, command.Token, now, cancellationToken).ConfigureAwait(false);
-
-        var hash = await hashing.HashAsync(password, cancellationToken).ConfigureAwait(false);
+            linkTokens, accounts, EmailLinkKind.ResetPassword, command.UserId, command.Token, now, lockAccount: true, cancellationToken).ConfigureAwait(false);
         await accounts.SetPasswordAsync(account.Id, hash, SecurityStamps.Create(), confirmEmail: true, cancellationToken).ConfigureAwait(false);
         var ended = await sessions.EndAllAsync(account.Id, except: null, SessionEndReason.PasswordReset, now, cancellationToken).ConfigureAwait(false);
         await throttle.ClearAsync(emailHasher.Hash(account.NormalizedEmail), cancellationToken).ConfigureAwait(false);

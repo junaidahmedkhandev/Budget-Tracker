@@ -2,7 +2,12 @@ using Kitaab.Domain.Identity;
 
 namespace Kitaab.Application.Identity;
 
-/// <summary>An account as the handlers see it (identity.users).</summary>
+/// <summary>
+/// An account as the handlers see it (identity.users). <see cref="PasswordUnconfirmed"/> is true while the
+/// password was set without proof that its setter controls the inbox (registration with the address
+/// unverified): only an emailed link (reset, finish sign-up), or a verify made while signed in to this
+/// account, clears it (PLAN §10.2, owner's 2A review item 10).
+/// </summary>
 public sealed record Account(
     Guid Id,
     string Email,
@@ -11,7 +16,8 @@ public sealed record Account(
     string? PasswordHash,
     string SecurityStamp,
     string Locale,
-    DateTimeOffset? DeactivatedAt);
+    DateTimeOffset? DeactivatedAt,
+    bool PasswordUnconfirmed);
 
 /// <summary>A sign-in on one device (identity.sessions).</summary>
 public sealed record Session(
@@ -48,12 +54,21 @@ public interface IAccountStore
 
     Task<Account?> FindByIdAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Finds an account and locks its row until the transaction ends (an email link is used once, PLAN §10.2).</summary>
+    Task<Account?> FindByIdForUpdateAsync(Guid id, CancellationToken cancellationToken);
+
     void Add(Account account, DateTimeOffset createdAt);
 
-    /// <summary>Marks the address verified and replaces the security stamp, ending every outstanding email link.</summary>
-    Task ConfirmEmailAsync(Guid id, string newSecurityStamp, CancellationToken cancellationToken);
+    /// <summary>
+    /// Marks the address verified and replaces the security stamp, ending every outstanding email link.
+    /// <paramref name="confirmPassword"/> also clears <see cref="Account.PasswordUnconfirmed"/>.
+    /// </summary>
+    Task ConfirmEmailAsync(Guid id, string newSecurityStamp, bool confirmPassword, CancellationToken cancellationToken);
 
-    /// <summary>Sets a new password hash and security stamp; <paramref name="confirmEmail"/> also verifies the address.</summary>
+    /// <summary>
+    /// Sets a password through an emailed link: a new hash and security stamp, and
+    /// <see cref="Account.PasswordUnconfirmed"/> cleared; <paramref name="confirmEmail"/> also verifies the address.
+    /// </summary>
     Task SetPasswordAsync(Guid id, string passwordHash, string newSecurityStamp, bool confirmEmail, CancellationToken cancellationToken);
 
     /// <summary>Replaces the hash after a successful sign-in with weaker parameters (same password).</summary>
@@ -102,22 +117,43 @@ public interface IRefreshTokenStore
     /// <summary>Records the rotation: the token is consumed, and its successor kept Data-Protected for the grace window.</summary>
     Task MarkConsumedAsync(Guid id, DateTimeOffset at, Guid successorId, string successorProtected, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Erases the copy kept by the token whose successor is <paramref name="successorId"/>: the successor is
+    /// being used, so its predecessor can no longer return it (ADR-0012 clarifications).
+    /// </summary>
+    Task ClearPredecessorCopyAsync(Guid successorId, CancellationToken cancellationToken);
+
     /// <summary>Erases the kept successor copies whose grace window ended before <paramref name="consumedBefore"/>.</summary>
     Task<int> EraseSuccessorCopiesAsync(DateTimeOffset consumedBefore, CancellationToken cancellationToken);
 }
 
-/// <summary>Password hashing (Identity's PBKDF2 hasher) behind one concurrency limit (PLAN §10.2).</summary>
+/// <summary>
+/// Password hashing (Identity's PBKDF2 hasher) behind one concurrency limit (PLAN §10.2). Callers never hold
+/// a database transaction while hashing or waiting for a slot.
+/// </summary>
 public interface IPasswordHashing
 {
-    /// <summary>Hashes an NFKC-normalized password. Throws <see cref="RateLimitedException"/> when the limit is full.</summary>
+    /// <summary>Waits for a slot, hashes an NFKC-normalized password, frees the slot. Throws <see cref="RateLimitedException"/> when no slot frees in time.</summary>
     Task<string> HashAsync(string normalizedPassword, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Checks a password against a hash. With no hash (unknown email, or an account without a password),
-    /// it checks a fixed dummy hash, so the time taken is the same, and fails. Throws
-    /// <see cref="RateLimitedException"/> when the limit is full.
+    /// Waits for a slot and holds it until the returned slot is disposed, so a sign-in can take the slot before
+    /// it claims an attempt (a request turned away by the hashing limit never counts as a failed attempt).
+    /// Throws <see cref="RateLimitedException"/> when no slot frees in time.
     /// </summary>
-    Task<PasswordVerification> VerifyAsync(string? passwordHash, string normalizedPassword, CancellationToken cancellationToken);
+    Task<IPasswordHashingSlot> AcquireAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>A held hashing slot.</summary>
+public interface IPasswordHashingSlot : IDisposable
+{
+    /// <summary>
+    /// Checks a password against a hash. With no hash (unknown email, or an account without a password), it
+    /// checks a fixed dummy hash, so the time taken is the same, and fails.
+    /// </summary>
+    PasswordVerification Verify(string? passwordHash, string normalizedPassword);
+
+    string Hash(string normalizedPassword);
 }
 
 public enum PasswordVerification
@@ -146,7 +182,13 @@ public interface ILoginThrottleStore
 {
     Task<LoginThrottleState?> GetAsync(byte[] emailHash, CancellationToken cancellationToken);
 
-    Task SaveAsync(byte[] emailHash, LoginThrottleState state, CancellationToken cancellationToken);
+    /// <summary>
+    /// Claims one sign-in attempt atomically, before the password is checked (PLAN §10.2): in one statement,
+    /// if the wait after the last attempt has passed (or the device is known, or the record is stale), the
+    /// count goes up (restarting at 1 when stale) and the new state is returned. Null means the caller must
+    /// still wait. Commits on its own, outside any transaction.
+    /// </summary>
+    Task<LoginThrottleState?> TryClaimAttemptAsync(byte[] emailHash, DateTimeOffset now, bool knownDevice, CancellationToken cancellationToken);
 
     Task ClearAsync(byte[] emailHash, CancellationToken cancellationToken);
 

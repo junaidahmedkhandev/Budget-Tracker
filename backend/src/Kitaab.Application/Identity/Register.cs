@@ -8,6 +8,20 @@ namespace Kitaab.Application.Identity;
 /// <summary>POST /v1/auth/register (PLAN §10.3). Always 202, whether the address has an account or not.</summary>
 public sealed record RegisterCommand(string Email, string Password, string Locale);
 
+/// <summary>Unique indexes that handlers resolve races on (PLAN §7).</summary>
+public static class IdentityConstraints
+{
+    public const string UsersNormalizedEmail = "ux_users_normalized_email";
+    public const string SessionsActiveDevice = "ux_sessions_active_device";
+}
+
+/// <summary>
+/// Registration (PLAN §10.2). A new address gets an unverified account whose password is unconfirmed, and
+/// the verification email. An address that already has an account gets nothing new: its owner is told
+/// instead, so the caller learns nothing. When that account is still unverified, the owner gets a
+/// finish-sign-up email with a link to set the password: whoever registered first can't keep the account
+/// by having the real owner verify it (owner's 2A review item 1).
+/// </summary>
 public sealed class RegisterHandler(
     IUnitOfWork unitOfWork,
     IAccountStore accounts,
@@ -20,6 +34,8 @@ public sealed class RegisterHandler(
     TimeProvider time) : ICommandHandler<RegisterCommand, Done>
 {
     public static readonly IReadOnlyList<string> Locales = ["en", "ur"];
+
+    private static readonly Dictionary<string, string> Empty = [];
 
     public async Task<Done> HandleAsync(RegisterCommand command, CancellationToken cancellationToken)
     {
@@ -36,17 +52,34 @@ public sealed class RegisterHandler(
         await IdentityInput.RejectBreachedAsync(breached, password, "password", cancellationToken).ConfigureAwait(false);
         emailLimiter.Acquire(emailHasher.Hash(normalizedEmail));
 
-        // Hashed in every case, so an existing address takes as long as a new one.
+        // Hashed in every case, with no transaction open, so an existing address takes as long as a new one.
         var passwordHash = await hashing.HashAsync(password, cancellationToken).ConfigureAwait(false);
-        var now = time.GetUtcNow();
 
+        try
+        {
+            await RegisterAsync(command, normalizedEmail, passwordHash, cancellationToken).ConfigureAwait(false);
+        }
+        catch (UniqueViolationException conflict) when (conflict.Constraint == IdentityConstraints.UsersNormalizedEmail)
+        {
+            // A concurrent registration created the account first: this one is "already has an account".
+            await RegisterAsync(command, normalizedEmail, passwordHash, cancellationToken).ConfigureAwait(false);
+        }
+
+        return default;
+    }
+
+    private async Task RegisterAsync(RegisterCommand command, string normalizedEmail, string passwordHash, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
         await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
         var existing = await accounts.FindByEmailAsync(normalizedEmail, cancellationToken).ConfigureAwait(false);
         if (existing is null)
         {
             var id = Guid.CreateVersion7(now);
             accounts.Add(
-                new Account(id, command.Email, normalizedEmail, EmailConfirmed: false, passwordHash, SecurityStamps.Create(), command.Locale, DeactivatedAt: null),
+                new Account(
+                    id, command.Email, normalizedEmail, EmailConfirmed: false, passwordHash, SecurityStamps.Create(), command.Locale,
+                    DeactivatedAt: null, PasswordUnconfirmed: true),
                 now);
             outbox.Add(new EmailMessage(EmailMessageType.VerifyEmail, id));
             audit.Add(new AuditEvent(AuditEvents.AccountRegistered, AuditEvents.ActorUser, id, AuditEvents.TargetUser, id, Empty), now);
@@ -54,15 +87,12 @@ public sealed class RegisterHandler(
         else if (existing.DeactivatedAt is null)
         {
             // The owner of the address hears about it; the caller learns nothing. The password isn't changed.
-            outbox.Add(new EmailMessage(existing.EmailConfirmed ? EmailMessageType.AlreadyRegistered : EmailMessageType.VerifyEmail, existing.Id));
+            outbox.Add(new EmailMessage(existing.EmailConfirmed ? EmailMessageType.AlreadyRegistered : EmailMessageType.FinishSignUp, existing.Id));
             audit.Add(new AuditEvent(AuditEvents.RegistrationExistingEmail, AuditEvents.ActorSystem, null, AuditEvents.TargetUser, existing.Id, Empty), now);
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return default;
     }
-
-    private static readonly Dictionary<string, string> Empty = [];
 }
 
 /// <summary>Input rules shared by the identity handlers.</summary>

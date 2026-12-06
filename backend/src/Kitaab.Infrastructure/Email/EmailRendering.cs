@@ -62,6 +62,7 @@ public static class EmailTemplates
         EmailMessageType.VerifyEmail => "verify_email",
         EmailMessageType.AlreadyRegistered => "already_registered",
         EmailMessageType.PasswordResetLink => "password_reset_link",
+        EmailMessageType.FinishSignUp => "finish_sign_up",
         EmailMessageType.NewSignIn => "new_sign_in",
         EmailMessageType.PasswordWasReset => "password_was_reset",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),

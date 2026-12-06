@@ -1473,6 +1473,10 @@ namespace Kitaab.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
 
+                    b.Property<bool>("PasswordUnconfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("password_unconfirmed");
+
                     b.Property<string>("PhoneNumber")
                         .HasColumnType("text")
                         .HasColumnName("phone_number");

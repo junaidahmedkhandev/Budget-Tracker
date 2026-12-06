@@ -22,6 +22,9 @@ public sealed class RateLimitOptions
 
     [Range(1, 10_000)] public int RefreshPerDevicePerMinute { get; set; } = 30;
 
+    /// <summary>A ceiling per client address over the per-device refresh limit (owner's 2A review item 4), generous for shared mobile IPs.</summary>
+    [Range(1, 100_000)] public int RefreshPerIpPerMinute { get; set; } = 120;
+
     [Range(1, 10_000)] public int ConfigPerIpPerMinute { get; set; } = 60;
 
     [Range(1, 100_000)] public int SignedInPerUserPerMinute { get; set; } = 300;
@@ -46,6 +49,8 @@ public static class RateLimits
     {
         var limits = configuration.GetSection(RateLimitOptions.Section).Get<RateLimitOptions>() ?? new RateLimitOptions();
         Validator.ValidateObject(limits, new ValidationContext(limits), validateAllProperties: true);
+        services.AddOptions<RateLimitOptions>().BindConfiguration(RateLimitOptions.Section).ValidateDataAnnotations();
+        services.AddSingleton<RefreshIpCeiling>();
 
         services.AddRateLimiter(limiter =>
         {
@@ -73,8 +78,8 @@ public static class RateLimits
             QueueLimit = 0,
         });
 
-    /// <summary>The client's address (App Platform's proxy sets it through the forwarded headers).</summary>
-    private static string IpOf(HttpContext http) => http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    /// <summary>The client's address key (App Platform's proxy sets the address through the forwarded headers).</summary>
+    internal static string IpOf(HttpContext http) => ClientAddress.KeyOf(http.Connection.RemoteIpAddress);
 
     private static async ValueTask OnRejectedAsync(OnRejectedContext context, CancellationToken cancellationToken)
     {
@@ -100,4 +105,69 @@ internal static class ProblemWriting
             ProblemDetails = { Status = StatusCodes.Status429TooManyRequests, Extensions = { ["code"] = ProblemCodes.RateLimited } },
         }).ConfigureAwait(false);
     }
+}
+
+/// <summary>
+/// The key every per-IP limit uses (PLAN §10.4; owner's 2A review item 9). An IPv6 client usually controls a
+/// whole /64 and could use a new address for every request, so IPv6 is keyed by its /64 prefix. IPv4 is
+/// keyed by the full address, and an IPv4-mapped IPv6 address counts as the IPv4 address it carries.
+/// </summary>
+public static class ClientAddress
+{
+    public static string KeyOf(System.Net.IPAddress? address)
+    {
+        if (address is null)
+        {
+            return "unknown";
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            return "ip4:" + address;
+        }
+
+        Span<byte> bytes = stackalloc byte[16];
+        address.TryWriteBytes(bytes, out _);
+        bytes[8..].Clear();
+        return "ip6:" + new System.Net.IPAddress(bytes) + "/64";
+    }
+}
+
+/// <summary>
+/// The per-address ceiling on refresh (owner's 2A review item 4), on top of the per-device policy: a client
+/// can't get round the device limit by sending a new X-Device-Id each time. An endpoint filter, so it runs
+/// after the policy and both must pass; a rejection is a 429 counted as "refresh_per_ip".
+/// </summary>
+internal sealed class RefreshIpCeiling : IDisposable
+{
+    public const string LimitClass = "refresh_per_ip";
+
+    private readonly PartitionedRateLimiter<string> _limiter;
+
+    public RefreshIpCeiling(Microsoft.Extensions.Options.IOptions<RateLimitOptions> options)
+    {
+        var permits = options.Value.RefreshPerIpPerMinute;
+        _limiter = PartitionedRateLimiter.Create<string, string>(key => RateLimitPartition.GetFixedWindowLimiter(
+            key, _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    }
+
+    public static async ValueTask<object?> FilterAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var ceiling = context.HttpContext.RequestServices.GetRequiredService<RefreshIpCeiling>();
+        using var lease = ceiling._limiter.AttemptAcquire(RateLimits.IpOf(context.HttpContext));
+        if (!lease.IsAcquired)
+        {
+            throw new Kitaab.Application.Identity.RateLimitedException(
+                lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) ? retryAfter : TimeSpan.FromMinutes(1), LimitClass);
+        }
+
+        return await next(context).ConfigureAwait(false);
+    }
+
+    public void Dispose() => _limiter.Dispose();
 }

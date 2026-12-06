@@ -70,23 +70,39 @@ internal sealed partial class PasswordHashing : IPasswordHashing, IDisposable
 
     public async Task<string> HashAsync(string normalizedPassword, CancellationToken cancellationToken)
     {
-        await AcquireAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return _hasher.HashPassword(Nobody, normalizedPassword);
-        }
-        finally
-        {
-            _slots.Release();
-        }
+        using var slot = await AcquireAsync(cancellationToken).ConfigureAwait(false);
+        return slot.Hash(normalizedPassword);
     }
 
-    public async Task<AppPasswordVerification> VerifyAsync(string? passwordHash, string normalizedPassword, CancellationToken cancellationToken)
+    public async Task<IPasswordHashingSlot> AcquireAsync(CancellationToken cancellationToken)
     {
-        await AcquireAsync(cancellationToken).ConfigureAwait(false);
-        try
+        if (!await _slots.WaitAsync(_queueTimeout, cancellationToken).ConfigureAwait(false))
         {
-            var result = _hasher.VerifyHashedPassword(Nobody, passwordHash ?? _dummyHash, normalizedPassword);
+            throw new RateLimitedException(TimeSpan.FromSeconds(1), LimitClass);
+        }
+
+        return new Slot(this);
+    }
+
+    public void Dispose() => _slots.Dispose();
+
+    /// <summary>A held slot; disposing it frees the slot, once.</summary>
+    private sealed class Slot(PasswordHashing owner) : IPasswordHashingSlot
+    {
+        private int _released;
+
+        public string Hash(string normalizedPassword)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _released) != 0, this);
+            return owner._hasher.HashPassword(Nobody, normalizedPassword);
+        }
+
+        public AppPasswordVerification Verify(string? passwordHash, string normalizedPassword)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _released) != 0, this);
+
+            // With no hash, the dummy is checked so the time is the same, and the answer is always Failed.
+            var result = owner._hasher.VerifyHashedPassword(Nobody, passwordHash ?? owner._dummyHash, normalizedPassword);
             if (passwordHash is null)
             {
                 return AppPasswordVerification.Failed;
@@ -99,19 +115,13 @@ internal sealed partial class PasswordHashing : IPasswordHashing, IDisposable
                 _ => AppPasswordVerification.Failed,
             };
         }
-        finally
-        {
-            _slots.Release();
-        }
-    }
 
-    public void Dispose() => _slots.Dispose();
-
-    private async Task AcquireAsync(CancellationToken cancellationToken)
-    {
-        if (!await _slots.WaitAsync(_queueTimeout, cancellationToken).ConfigureAwait(false))
+        public void Dispose()
         {
-            throw new RateLimitedException(TimeSpan.FromSeconds(1), LimitClass);
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+            {
+                owner._slots.Release();
+            }
         }
     }
 }

@@ -19,7 +19,7 @@ public static class LoginThrottle
     public static readonly TimeSpan ResetAfter = TimeSpan.FromHours(24);
 
     /// <summary>The count is capped so it can't overflow; any count past 10 already means 60 s.</summary>
-    private const int MaxCountedFailures = 1_000;
+    public const int MaxCountedFailures = 1_000;
 
     /// <summary>The wait that follows <paramref name="failures"/> consecutive failures.</summary>
     public static TimeSpan DelayAfter(int failures)

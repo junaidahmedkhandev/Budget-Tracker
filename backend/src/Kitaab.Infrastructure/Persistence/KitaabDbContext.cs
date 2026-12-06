@@ -1,3 +1,4 @@
+using Kitaab.Application.Abstractions;
 using Kitaab.Domain.SharedKernel.Monetary;
 using Kitaab.Infrastructure.Persistence.Admin;
 using Kitaab.Infrastructure.Persistence.Configurations.Identity;
@@ -6,6 +7,7 @@ using Kitaab.Infrastructure.Persistence.Notifications;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Kitaab.Infrastructure.Persistence;
 
@@ -47,6 +49,22 @@ public sealed class KitaabDbContext(DbContextOptions<KitaabDbContext> options)
     {
         ArgumentNullException.ThrowIfNull(builder);
         return builder.UseNpgsql(connectionString).UseSnakeCaseNamingConvention();
+    }
+
+    /// <summary>
+    /// Saves, turning a unique-index violation (PostgreSQL 23505) into <see cref="UniqueViolationException"/>
+    /// with the index's name, so handlers can resolve races without knowing about Npgsql.
+    /// </summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } unique)
+        {
+            throw new UniqueViolationException(unique.ConstraintName ?? string.Empty, exception);
+        }
     }
 
     protected override void OnModelCreating(ModelBuilder builder)

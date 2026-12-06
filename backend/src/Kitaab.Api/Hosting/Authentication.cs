@@ -66,6 +66,16 @@ public static class Authentication
         return TryCallerOf(http.User) ?? throw new InvalidOperationException("The endpoint requires an authenticated caller.");
     }
 
+    /// <summary>
+    /// The caller when the request carried a valid access token for an active session (authentication ran,
+    /// session check included); otherwise null. For anonymous endpoints that use a token when one is sent.
+    /// </summary>
+    public static Caller? TryCallerOf(HttpContext http)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        return http.User.Identity?.IsAuthenticated == true ? TryCallerOf(http.User) : null;
+    }
+
     private static Caller? TryCallerOf(ClaimsPrincipal user) =>
         Guid.TryParse(user.FindFirstValue(JwtRegisteredClaimNames.Sub), out var userId)
         && Guid.TryParse(user.FindFirstValue("sid"), out var sessionId)

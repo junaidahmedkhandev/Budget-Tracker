@@ -85,6 +85,7 @@ public sealed partial class UnhandledExceptionHandler(
             BadHttpRequestException bad => (bad.StatusCode, ProblemCodes.ForStatus(bad.StatusCode)),
             DomainRuleException => (StatusCodes.Status400BadRequest, ProblemCodes.ValidationFailed),
             AuthenticationFailedException failed => (StatusCodes.Status401Unauthorized, failed.Code),
+            ConflictException conflict => (StatusCodes.Status409Conflict, conflict.Code),
             NotFoundException notFound => (StatusCodes.Status404NotFound, notFound.Code),
             _ => (StatusCodes.Status500InternalServerError, ProblemCodes.InternalError),
         };

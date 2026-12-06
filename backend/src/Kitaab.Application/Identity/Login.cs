@@ -17,6 +17,20 @@ public sealed record TokenPair(
 
 public sealed record SignedInUser(Guid Id, string Email, bool EmailVerified);
 
+/// <summary>
+/// Sign-in (PLAN §10.2), in this order, so no database transaction or connection is held while PBKDF2
+/// runs or waits (owner's 2A review items 2 and 3):
+/// <list type="number">
+/// <item>Short reads: the account and whether this device is known to it. The same queries run for unknown
+/// emails (with an ID that matches nothing).</item>
+/// <item>A hashing slot. A request turned away by the hashing limit never counts as an attempt.</item>
+/// <item>The attempt is claimed atomically (one statement that commits on its own): parallel guesses can't
+/// all slip past the wait, and each one counts.</item>
+/// <item>The password check, with the slot held and nothing open in the database.</item>
+/// <item>A short transaction for the writes. A double tap that loses the race on the one-active-session
+/// index is retried once, then answered 409 (item 6a).</item>
+/// </list>
+/// </summary>
 public sealed class LoginHandler(
     IUnitOfWork unitOfWork,
     IAccountStore accounts,
@@ -37,32 +51,37 @@ public sealed class LoginHandler(
         var normalizedEmail = IdentityInput.RequireEmail(command.Email);
         var password = PasswordPolicy.Normalize(command.Password);
         var emailHash = emailHasher.Hash(normalizedEmail);
-        var now = time.GetUtcNow();
 
-        await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
         var account = await accounts.FindByEmailAsync(normalizedEmail, cancellationToken).ConfigureAwait(false);
-
-        // The same queries run for unknown emails (with an ID that matches nothing), so known and unknown
-        // addresses take the same path.
         var knownDevice = await sessions.IsKnownDeviceAsync(account?.Id ?? Guid.Empty, command.Device.DeviceId, cancellationToken).ConfigureAwait(false);
-        var state = await throttle.GetAsync(emailHash, cancellationToken).ConfigureAwait(false);
-        var wait = LoginThrottle.RemainingWait(state, now);
-        if (wait > TimeSpan.Zero && !knownDevice)
-        {
-            throw new RateLimitedException(wait, RateLimitedException.LoginDelay);
-        }
 
-        var verification = await hashing.VerifyAsync(account?.PasswordHash, password, cancellationToken).ConfigureAwait(false);
-        if (account is null || verification == PasswordVerification.Failed)
+        PasswordVerification verification;
+        string? rehashed = null;
+        DateTimeOffset now;
+        using (var slot = await hashing.AcquireAsync(cancellationToken).ConfigureAwait(false))
         {
-            await throttle.SaveAsync(emailHash, LoginThrottle.RecordFailure(state, now), cancellationToken).ConfigureAwait(false);
-            if (account is not null)
+            now = time.GetUtcNow();
+            if (await throttle.TryClaimAttemptAsync(emailHash, now, knownDevice, cancellationToken).ConfigureAwait(false) is null)
             {
-                var reason = account.PasswordHash is null ? "no_password" : "wrong_password";
-                audit.Add(new AuditEvent(AuditEvents.SignInFailed, AuditEvents.ActorUser, account.Id, AuditEvents.TargetUser, account.Id, Details(("reason", reason))), now);
+                var state = await throttle.GetAsync(emailHash, cancellationToken).ConfigureAwait(false);
+                var wait = LoginThrottle.RemainingWait(state, now);
+                throw new RateLimitedException(wait > TimeSpan.Zero ? wait : TimeSpan.FromSeconds(1), RateLimitedException.LoginDelay);
             }
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            verification = slot.Verify(account?.PasswordHash, password);
+            if (verification == PasswordVerification.SuccessRehashNeeded)
+            {
+                rehashed = slot.Hash(password);
+            }
+        }
+
+        if (account is null || verification == PasswordVerification.Failed)
+        {
+            if (account is not null)
+            {
+                await AuditFailureAsync(account, now, cancellationToken).ConfigureAwait(false);
+            }
+
             throw new AuthenticationFailedException(AuthCodes.InvalidCredentials);
         }
 
@@ -72,27 +91,56 @@ public sealed class LoginHandler(
             throw new AuthenticationFailedException(AuthCodes.AccountDeactivated);
         }
 
-        if (state is not null)
+        try
         {
-            await throttle.ClearAsync(emailHash, cancellationToken).ConfigureAwait(false);
+            return await WriteSignInAsync(account, command.Device, emailHash, rehashed, now, cancellationToken).ConfigureAwait(false);
+        }
+        catch (UniqueViolationException conflict) when (conflict.Constraint == IdentityConstraints.SessionsActiveDevice)
+        {
+            // A double tap: the other request started a session on this device first. Retry once: this one
+            // ends that session (Replaced) and starts its own.
         }
 
-        if (verification == PasswordVerification.SuccessRehashNeeded)
+        try
         {
-            var rehashed = await hashing.HashAsync(password, cancellationToken).ConfigureAwait(false);
+            return await WriteSignInAsync(account, command.Device, emailHash, rehashed, now, cancellationToken).ConfigureAwait(false);
+        }
+        catch (UniqueViolationException conflict) when (conflict.Constraint == IdentityConstraints.SessionsActiveDevice)
+        {
+            throw new ConflictException(AuthCodes.SignInConflict);
+        }
+    }
+
+    private async Task<TokenPair> WriteSignInAsync(
+        Account account, DeviceInfo device, byte[] emailHash, string? rehashed, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
+        await throttle.ClearAsync(emailHash, cancellationToken).ConfigureAwait(false);
+        if (rehashed is not null)
+        {
             await accounts.RehashPasswordAsync(account.Id, rehashed, cancellationToken).ConfigureAwait(false);
         }
 
         var pair = await SignIn.StartSessionAsync(
-            account, command.Device, sessions, refreshTokens, accessTokens, outbox, audit, now, cancellationToken).ConfigureAwait(false);
+            account, device, sessions, refreshTokens, accessTokens, outbox, audit, now, cancellationToken).ConfigureAwait(false);
         await accounts.RecordSignInAsync(account.Id, now, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return pair;
     }
 
-    private static Dictionary<string, string> Details(params (string Key, string Value)[] items) =>
-        items.ToDictionary(i => i.Key, i => i.Value, StringComparer.Ordinal);
+    private async Task AuditFailureAsync(Account account, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
+        var reason = account.PasswordHash is null ? "no_password" : "wrong_password";
+        audit.Add(
+            new AuditEvent(
+                AuditEvents.SignInFailed, AuditEvents.ActorUser, account.Id, AuditEvents.TargetUser, account.Id,
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["reason"] = reason }),
+            now);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
 }
+
 
 /// <summary>Starting a session after a successful sign-in (password now; Google in 2B).</summary>
 public static class SignIn
@@ -130,7 +178,7 @@ public static class SignIn
         sessions.Add(session);
 
         var refreshToken = RefreshTokens.Create();
-        var refreshExpiresAt = now + Sessions.RefreshIdleLifetime;
+        var refreshExpiresAt = Sessions.RefreshExpiresAt(now, session.CreatedAt);
         refreshTokens.Add(Guid.CreateVersion7(now), session.Id, RefreshTokens.Hash(refreshToken), now, refreshExpiresAt);
         var access = accessTokens.Issue(account.Id, session.Id, now);
 

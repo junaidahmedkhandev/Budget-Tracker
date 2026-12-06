@@ -5,6 +5,7 @@ using Kitaab.Infrastructure.Persistence;
 using Kitaab.Infrastructure.Persistence.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Kitaab.Infrastructure.Identity;
 
@@ -22,6 +23,22 @@ internal sealed class EfAccountStore(KitaabDbContext db) : IAccountStore
         return user is null ? null : ToAccount(user);
     }
 
+    public async Task<Account?> FindByIdForUpdateAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var user = await db.Users
+            .FromSql($"select * from identity.users where id = {id} for update")
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (user is null)
+        {
+            return null;
+        }
+
+        // The row is locked now; an instance tracked from an earlier read in this request would still hold
+        // the values from before the lock (say, a security stamp a concurrent request has since rotated).
+        await db.Entry(user).ReloadAsync(cancellationToken).ConfigureAwait(false);
+        return ToAccount(user);
+    }
+
     public void Add(Account account, DateTimeOffset createdAt)
     {
         ArgumentNullException.ThrowIfNull(account);
@@ -35,16 +52,21 @@ internal sealed class EfAccountStore(KitaabDbContext db) : IAccountStore
             SecurityStamp = account.SecurityStamp,
             ConcurrencyStamp = SecurityStamps.Create(),
             Locale = account.Locale,
+            PasswordUnconfirmed = account.PasswordUnconfirmed,
             CreatedAt = createdAt,
             LockoutEnabled = false,
         });
     }
 
-    public async Task ConfirmEmailAsync(Guid id, string newSecurityStamp, CancellationToken cancellationToken)
+    public async Task ConfirmEmailAsync(Guid id, string newSecurityStamp, bool confirmPassword, CancellationToken cancellationToken)
     {
         var user = await RequireAsync(id, cancellationToken).ConfigureAwait(false);
         user.EmailConfirmed = true;
         user.SecurityStamp = newSecurityStamp;
+        if (confirmPassword)
+        {
+            user.PasswordUnconfirmed = false;
+        }
     }
 
     public async Task SetPasswordAsync(Guid id, string passwordHash, string newSecurityStamp, bool confirmEmail, CancellationToken cancellationToken)
@@ -53,6 +75,7 @@ internal sealed class EfAccountStore(KitaabDbContext db) : IAccountStore
         user.PasswordHash = passwordHash;
         user.SecurityStamp = newSecurityStamp;
         user.EmailConfirmed |= confirmEmail;
+        user.PasswordUnconfirmed = false; // set through an emailed link, which proves the inbox
     }
 
     public async Task RehashPasswordAsync(Guid id, string passwordHash, CancellationToken cancellationToken) =>
@@ -66,7 +89,7 @@ internal sealed class EfAccountStore(KitaabDbContext db) : IAccountStore
         ?? throw new InvalidOperationException("The account doesn't exist.");
 
     private static Account ToAccount(User user) => new(
-        user.Id, user.Email!, user.NormalizedEmail!, user.EmailConfirmed, user.PasswordHash, user.SecurityStamp!, user.Locale, user.DeactivatedAt);
+        user.Id, user.Email!, user.NormalizedEmail!, user.EmailConfirmed, user.PasswordHash, user.SecurityStamp!, user.Locale, user.DeactivatedAt, user.PasswordUnconfirmed);
 }
 
 internal sealed class EfSessionStore(KitaabDbContext db) : ISessionStore
@@ -215,6 +238,11 @@ internal sealed class EfRefreshTokenStore(KitaabDbContext db) : IRefreshTokenSto
             .Where(t => t.SuccessorProtected != null && t.ConsumedAt < consumedBefore)
             .ExecuteUpdateAsync(set => set.SetProperty(t => t.SuccessorProtected, (string?)null), cancellationToken);
 
+    public Task ClearPredecessorCopyAsync(Guid successorId, CancellationToken cancellationToken) =>
+        db.RefreshTokens
+            .Where(t => t.SuccessorId == successorId && t.SuccessorProtected != null)
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.SuccessorProtected, (string?)null), cancellationToken);
+
     private static RefreshTokenRow ToRow(RefreshTokenEntity t) =>
         new(t.Id, t.SessionId, t.ExpiresAt, t.ConsumedAt, t.SuccessorId, t.SuccessorProtected, t.RevokedAt);
 }
@@ -228,16 +256,51 @@ internal sealed class EfLoginThrottleStore(KitaabDbContext db) : ILoginThrottleS
         return row is null ? null : new LoginThrottleState(row.Failures, row.LastFailureAt);
     }
 
-    public Task SaveAsync(byte[] emailHash, LoginThrottleState state, CancellationToken cancellationToken)
+    /// <summary>
+    /// The claim (PLAN §10.2; owner's 2A review item 2), one statement, so parallel guesses can't all slip
+    /// past the wait: the row is inserted, or updated only when the wait has passed, the device is known, or
+    /// the row is stale (then the count restarts at 1). The delay expression is
+    /// <see cref="LoginThrottle.DelayAfter"/> in SQL; an integration test checks they agree for every count.
+    /// It runs on its own connection use, outside any transaction, so it commits at once.
+    /// </summary>
+    public async Task<LoginThrottleState?> TryClaimAttemptAsync(byte[] emailHash, DateTimeOffset now, bool knownDevice, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(state);
-        return db.Database.ExecuteSqlAsync(
-            $"""
-            insert into identity.login_throttle (email_hash, failures, last_failure_at)
-            values ({emailHash}, {state.Failures}, {state.LastFailureAt})
-            on conflict (email_hash) do update set failures = excluded.failures, last_failure_at = excluded.last_failure_at
-            """,
-            cancellationToken);
+        const string Sql = """
+            insert into identity.login_throttle as t (email_hash, failures, last_failure_at)
+            values (@hash, 1, @now)
+            on conflict (email_hash) do update set
+                failures = case when t.last_failure_at <= @now - interval '24 hours' then 1 else least(t.failures + 1, @cap) end,
+                last_failure_at = @now
+            where @known
+               or t.last_failure_at <= @now - interval '24 hours'
+               or @now >= t.last_failure_at + make_interval(secs => case
+                    when t.failures <= @free then 0
+                    when t.failures - @free >= 6 then @max
+                    else power(2, t.failures - @free) end)
+            returning failures, last_failure_at
+            """;
+
+        var connection = db.Database.GetDbConnection();
+        await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = Sql;
+            command.Parameters.Add(new NpgsqlParameter("hash", emailHash));
+            command.Parameters.Add(new NpgsqlParameter("now", now));
+            command.Parameters.Add(new NpgsqlParameter("known", knownDevice));
+            command.Parameters.Add(new NpgsqlParameter("cap", LoginThrottle.MaxCountedFailures));
+            command.Parameters.Add(new NpgsqlParameter("free", LoginThrottle.FreeFailures));
+            command.Parameters.Add(new NpgsqlParameter("max", (int)LoginThrottle.MaxDelay.TotalSeconds));
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                ? new LoginThrottleState(reader.GetInt32(0), reader.GetFieldValue<DateTimeOffset>(1))
+                : null;
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync().ConfigureAwait(false);
+        }
     }
 
     public Task ClearAsync(byte[] emailHash, CancellationToken cancellationToken) =>

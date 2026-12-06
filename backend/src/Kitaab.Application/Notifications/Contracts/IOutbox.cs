@@ -12,6 +12,13 @@ public enum EmailMessageType
     /// <summary>A link to reset the password (token generated at send time).</summary>
     PasswordResetLink,
 
+    /// <summary>
+    /// Someone registered an address that already has an unverified account: a link to set the password
+    /// (a reset link, 1 hour), so the inbox owner takes the account over from whoever started it (owner's
+    /// 2A review item 1).
+    /// </summary>
+    FinishSignUp,
+
     /// <summary>Security: a sign-in on a device this account hasn't used before.</summary>
     NewSignIn,
 

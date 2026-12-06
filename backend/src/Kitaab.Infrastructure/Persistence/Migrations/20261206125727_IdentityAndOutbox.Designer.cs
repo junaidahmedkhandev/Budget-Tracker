@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Kitaab.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(KitaabDbContext))]
-    [Migration("20261206105305_IdentityAndOutbox")]
+    [Migration("20261206125727_IdentityAndOutbox")]
     partial class IdentityAndOutbox
     {
         /// <inheritdoc />
@@ -1475,6 +1475,10 @@ namespace Kitaab.Infrastructure.Persistence.Migrations
                     b.Property<string>("PasswordHash")
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
+
+                    b.Property<bool>("PasswordUnconfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("password_unconfirmed");
 
                     b.Property<string>("PhoneNumber")
                         .HasColumnType("text")

@@ -15,9 +15,13 @@
       "subject": "Reset your {{product}} password",
       "text": "Hello,\n\nTo choose a new password, open this link within 1 hour:\n\n{{link}}\n\nIf you didn't ask for this, you can ignore this email. Your password hasn't changed."
     },
+    "finish_sign_up": {
+      "subject": "Finish signing up for {{product}}",
+      "text": "Hello,\n\nSomeone, perhaps you, tried to sign up with this email address. It already has a {{product}} account that hasn't been confirmed yet.\n\nTo finish signing up, choose your password with this link within 1 hour:\n\n{{link}}\n\nChoosing it signs out every device that has used this account. If it wasn't you, you can ignore this email."
+    },
     "new_sign_in": {
       "subject": "New sign-in to your {{product}} account",
-      "text": "Hello,\n\nYour account was just signed in on a device it hasn't used before:\n\n{{device}} ({{platform}}), {{time}}\n\nIf this was you, there's nothing to do.\n\nIf it wasn't you, reset your password now: choose \"Forgot password\" in the app. That signs out every device."
+      "text": "Hello,\n\nYour account was just signed in on a device it hasn't used before:\n\nDevice name: “{{device}}” ({{platform}}), {{time}}\n\nIf this was you, there's nothing to do.\n\nIf it wasn't you, reset your password now: choose \"Forgot password\" in the app. That signs out every device."
     },
     "password_was_reset": {
       "subject": "Your {{product}} password was reset",

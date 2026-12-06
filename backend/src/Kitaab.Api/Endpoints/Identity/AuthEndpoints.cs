@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Kitaab.Api.Hosting;
 using Kitaab.Api.Problems;
 using Kitaab.Application.Abstractions;
@@ -55,10 +57,12 @@ public static class AuthEndpoints
             .WithName("Login").WithSummary("Sign in with email and password")
             .RequireRateLimiting(RateLimits.SignIn)
             .Produces<TokenPair>().ProducesValidationProblem()
-            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status429TooManyRequests);
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
         auth.MapPost("/refresh", RefreshAsync)
             .WithName("Refresh").WithSummary("Rotate the refresh token (ADR-0012)")
             .RequireRateLimiting(RateLimits.Refresh)
+            .AddEndpointFilter(RefreshIpCeiling.FilterAsync)
             .Produces<TokenPair>().ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status429TooManyRequests);
         auth.MapPost("/logout", LogoutAsync)
@@ -83,10 +87,15 @@ public static class AuthEndpoints
         return TypedResults.Accepted((string?)null);
     }
 
-    private static async Task<IResult> VerifyEmailAsync(EmailLinkRequest body, ICommandHandler<VerifyEmailCommand, Done> handler, CancellationToken cancellationToken)
+    /// <summary>
+    /// Anonymous, but a valid access token is used when sent (the app, signed in, opening the link): it
+    /// confirms the password too when it belongs to the same account. A missing, invalid or expired token
+    /// is simply no caller, never a 401 (owner's 2A review item 10).
+    /// </summary>
+    private static async Task<IResult> VerifyEmailAsync(EmailLinkRequest body, HttpContext http, ICommandHandler<VerifyEmailCommand, Done> handler, CancellationToken cancellationToken)
     {
         RequireAll(("userId", body.UserId), ("token", body.Token));
-        await handler.HandleAsync(new VerifyEmailCommand(body.UserId!.Value, body.Token!), cancellationToken).ConfigureAwait(false);
+        await handler.HandleAsync(new VerifyEmailCommand(body.UserId!.Value, body.Token!, Authentication.TryCallerOf(http)), cancellationToken).ConfigureAwait(false);
         return TypedResults.NoContent();
     }
 
@@ -143,7 +152,7 @@ public static class AuthEndpoints
         }
 
         var name = device.DeviceName!.Trim();
-        if (name.Length == 0 || name.Length > MaxDeviceNameLength || name.Any(char.IsControl))
+        if (!IsValidDeviceName(name))
         {
             throw Invalid("device.deviceName", DeviceNameInvalid);
         }
@@ -159,6 +168,33 @@ public static class AuthEndpoints
         }
 
         return new DeviceInfo(device.DeviceId!.Value, name, device.Platform, device.AppVersion!);
+    }
+
+    /// <summary>
+    /// A device name the user sees in the sessions list and the new-sign-in email: 1–100 characters, with no
+    /// control characters, no format characters (Unicode Cf: zero-width and bidirectional marks, which can
+    /// disguise text) and no line or paragraph separators (owner's 2A review item 5). The app strips these
+    /// before sending (2C), so a phone named with them still signs in.
+    /// </summary>
+    public static bool IsValidDeviceName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (name.Length == 0 || name.Length > MaxDeviceNameLength)
+        {
+            return false;
+        }
+
+        foreach (var rune in name.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (category is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator
+                or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.OtherNotAssigned)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     internal static void RequireAll(params (string Field, object? Value)[] fields)
