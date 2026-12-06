@@ -81,7 +81,12 @@ internal sealed class IdentityHost : IAsyncDisposable
             settings[key] = value;
         }
 
-        var time = new FakeTimeProvider(TimeProvider.System.GetUtcNow());
+        // Start on a whole second. PostgreSQL stores timestamptz to the microsecond and Npgsql drops the
+        // 100-ns digit when writing (PgTimestamp.Encode divides the ticks by 10), so a start with a fraction
+        // of a microsecond reads back earlier than it was written, and a check exactly on an edge (the 60 s
+        // refresh grace) would pass or fail at random (CI round 3 on PR #8).
+        var now = TimeProvider.System.GetUtcNow();
+        var time = new FakeTimeProvider(new DateTimeOffset(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero));
         var hibp = new FakeHibp();
         var logs = new CollectingLogSink();
         var factory = ApiFactory.OnRealServices(

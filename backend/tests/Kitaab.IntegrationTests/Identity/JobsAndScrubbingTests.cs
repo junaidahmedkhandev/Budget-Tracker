@@ -66,7 +66,9 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
             row.LastError.ShouldNotBeNull();
             row.LastError.ShouldNotContain("@");
             (row.ProcessedAt is not null).ShouldBe(attempt == 8);
-            await db.OutboxMessages.ExecuteUpdateAsync(set => set.SetProperty(m => m.AvailableAt, DateTimeOffset.UtcNow.AddMinutes(-1)), Cancel);
+            // The host's clock, not the wall clock: the dispatcher compares available_at with the host's time.
+            var due = host.Time.GetUtcNow().AddMinutes(-1);
+            await db.OutboxMessages.ExecuteUpdateAsync(set => set.SetProperty(m => m.AvailableAt, due), Cancel);
         }
     }
 
