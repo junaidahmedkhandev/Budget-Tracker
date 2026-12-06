@@ -1,0 +1,41 @@
+namespace Kitaab.Application.Notifications.Contracts;
+
+/// <summary>The emails the outbox can send (PLAN §3.3). Each payload holds IDs only: never an address or a token.</summary>
+public enum EmailMessageType
+{
+    /// <summary>A link to verify the account's address (token generated at send time).</summary>
+    VerifyEmail,
+
+    /// <summary>Someone tried to register with an address that already has a verified account.</summary>
+    AlreadyRegistered,
+
+    /// <summary>A link to reset the password (token generated at send time).</summary>
+    PasswordResetLink,
+
+    /// <summary>
+    /// Someone registered an address that already has an unverified account: a link to set the password
+    /// (a reset link, 1 hour), so the inbox owner takes the account over from whoever started it (owner's
+    /// 2A review item 1).
+    /// </summary>
+    FinishSignUp,
+
+    /// <summary>Security: a sign-in on a device this account hasn't used before.</summary>
+    NewSignIn,
+
+    /// <summary>Security: the password was reset and every session ended.</summary>
+    PasswordWasReset,
+}
+
+/// <param name="Type">What to send.</param>
+/// <param name="UserId">The recipient account; its current address and language are read at send time.</param>
+/// <param name="SessionId">For <see cref="EmailMessageType.NewSignIn"/>: the session whose device is named.</param>
+public sealed record EmailMessage(EmailMessageType Type, Guid UserId, Guid? SessionId = null);
+
+/// <summary>
+/// The transactional outbox. A message added here is written in the caller's transaction and sent at
+/// least once after it commits; nothing is sent if the transaction rolls back.
+/// </summary>
+public interface IOutbox
+{
+    void Add(EmailMessage message);
+}

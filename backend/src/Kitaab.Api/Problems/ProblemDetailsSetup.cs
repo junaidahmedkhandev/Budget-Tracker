@@ -1,6 +1,10 @@
 using Kitaab.Api.Hosting;
+using Kitaab.Application.Identity;
+using Kitaab.Domain.SharedKernel.Errors;
+using Kitaab.Infrastructure.Identity;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 namespace Kitaab.Api.Problems;
@@ -65,11 +69,24 @@ public sealed partial class UnhandledExceptionHandler(
             return true;
         }
 
+        if (exception is RateLimitedException limited)
+        {
+            // The hashing limit and the per-email limits (the endpoint limits answer in the rate limiter).
+            ForgetException(httpContext);
+            httpContext.RequestServices.GetRequiredService<KitaabMetrics>().CountRateLimited(limited.LimitClass);
+            await ProblemWriting.RateLimitedAsync(httpContext, limited.RetryAfter).ConfigureAwait(false);
+            return true;
+        }
+
         var (status, code) = exception switch
         {
             BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } =>
                 (StatusCodes.Status413PayloadTooLarge, ProblemCodes.PayloadTooLarge),
             BadHttpRequestException bad => (bad.StatusCode, ProblemCodes.ForStatus(bad.StatusCode)),
+            DomainRuleException => (StatusCodes.Status400BadRequest, ProblemCodes.ValidationFailed),
+            AuthenticationFailedException failed => (StatusCodes.Status401Unauthorized, failed.Code),
+            ConflictException conflict => (StatusCodes.Status409Conflict, conflict.Code),
+            NotFoundException notFound => (StatusCodes.Status404NotFound, notFound.Code),
             _ => (StatusCodes.Status500InternalServerError, ProblemCodes.InternalError),
         };
 
@@ -77,14 +94,34 @@ public sealed partial class UnhandledExceptionHandler(
         {
             LogUnhandled(logger, exception);
         }
+        else
+        {
+            // An expected answer (a broken rule, a failed sign-in, a missing resource), not an error:
+            // nothing for Sentry, which reports handled exceptions from the exception feature.
+            ForgetException(httpContext);
+        }
+
+        // A broken domain rule is a 400 validation_failed with its stable code under the field it's about
+        // (Phase 1 "Later": DomainRuleException → 4xx). Its message never leaves the server.
+        ProblemDetails problem = exception is DomainRuleException rule
+            ? new HttpValidationProblemDetails(new Dictionary<string, string[]>(StringComparer.Ordinal) { [rule.Field ?? "$"] = [rule.Code] })
+            : new ProblemDetails();
+        problem.Status = status;
+        problem.Extensions["code"] = code;
 
         httpContext.Response.StatusCode = status;
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
             Exception = exception,
-            ProblemDetails = { Status = status, Extensions = { ["code"] = code } },
+            ProblemDetails = problem,
         }).ConfigureAwait(false);
+    }
+
+    private static void ForgetException(HttpContext httpContext)
+    {
+        httpContext.Features.Set<IExceptionHandlerFeature>(null);
+        httpContext.Features.Set<IExceptionHandlerPathFeature>(null);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled exception")]

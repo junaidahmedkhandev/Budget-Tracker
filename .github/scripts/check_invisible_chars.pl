@@ -7,7 +7,8 @@
 # mark as the very first character of a file is allowed. Files that aren't valid UTF-8 fail too.
 #
 # Usage: .github/scripts/check_invisible_chars.pl [file...]
-#   With no arguments, checks every tracked .dart .cs .kt .kts .xml .sh .ps1 .yml file in the repo.
+#   With no arguments, checks every .dart .cs .kt .kts .xml .sh .ps1 .yml file in the repo that is
+#   tracked, or untracked and not ignored (so a new file fails before it's added).
 #   Data files (contracts JSON, ARB files) aren't checked: they may hold these characters on purpose,
 #   written as \u escapes.
 # Exit code 0 = clean, 1 = problems found.
@@ -48,7 +49,9 @@ if (@ARGV) {
     chomp $root;
     chdir $root or die "error: can't enter $root: $!\n";
     local $/ = "\0";
-    open my $git, '-|', 'git', 'ls-files', '-z' or die "error: git ls-files failed: $!\n";
+    # Tracked files, and untracked ones that aren't ignored, so a new file is checked before it's added.
+    open my $git, '-|', 'git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'
+        or die "error: git ls-files failed: $!\n";
     while (my $path = <$git>) {
         chomp $path;
         push @files, $path if $path =~ $extensions && -f $path;

@@ -1,3 +1,4 @@
+using Kitaab.Infrastructure.Identity;
 using Kitaab.Infrastructure.Observability;
 using Npgsql;
 using OpenTelemetry.Exporter;
@@ -43,7 +44,14 @@ public static class ObservabilitySetup
                         aspNet.Filter = context => !context.Request.Path.StartsWithSegments("/health", StringComparison.Ordinal);
                         aspNet.RecordException = false;
                     })
-                    .AddHttpClientInstrumentation(http => http.RecordException = false)
+                    .AddHttpClientInstrumentation(http =>
+                    {
+                        http.RecordException = false;
+
+                        // No span for marked requests (the HIBP range check: its path holds a hash prefix).
+                        http.FilterHttpRequestMessage = request =>
+                            !request.Options.TryGetValue(OutboundRequests.Untraced, out var untraced) || !untraced;
+                    })
                     .AddNpgsql()
                     .AddKitaabExceptionScrubbing(); // before the exporter, so it runs first
                 if (otlpEndpoint is not null)
@@ -184,8 +192,12 @@ public static class ObservabilitySetup
         }
     }
 
+    /// <summary>
+    /// The endpoint, or null when it is empty or invalid: an invalid one is reported by name by the options
+    /// validation at startup, which also runs when settings are already known here.
+    /// </summary>
     private static Uri? OtlpEndpoint(ObservabilityOptions options) =>
-        string.IsNullOrWhiteSpace(options.OtlpEndpoint) ? null : new Uri(options.OtlpEndpoint);
+        options.HasValidOtlpEndpoint() && !string.IsNullOrWhiteSpace(options.OtlpEndpoint) ? new Uri(options.OtlpEndpoint) : null;
 
     private static void UseEndpoint(OtlpExporterOptions otlp, Uri endpoint, string signalPath)
     {

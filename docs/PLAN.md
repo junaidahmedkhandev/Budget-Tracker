@@ -188,7 +188,9 @@ job, the outbox dispatcher** (owner, Phase 1 plan); Phase 1 doesn't wire it. The
 
 | Job | Schedule |
 |---|---|
-| Outbox dispatch | every 30 s |
+| Outbox dispatch | enqueued right after the transaction that writes an outbox row commits, plus a sweep every minute (Hangfire's recurring jobs are minute-based: no seconds in its cron; checked in Phase 2, so the earlier "every 30 s" became this) |
+| Refresh-grace copy erasure (ADR-0012) | every minute |
+| Login-throttle purge (rows idle 24 h) | daily |
 | Tombstone purge | daily |
 | Orphaned-file cleanup | daily |
 | Account purge | daily |
@@ -219,8 +221,10 @@ job, the outbox dispatcher** (owner, Phase 1 plan); Phase 1 doesn't wire it. The
 5. Request size limit (2 MB; push bodies are gzip-decompressed and checked against the same limit).
 6. Request decompression.
 7. CORS (website origin only).
-8. Rate limiter.
-9. Authentication, then authorization.
+8. Device headers (`X-Device-Id`, `X-App-Version`; §10.4), then the 426 app-version check (§10.1).
+9. Authentication (with the per-request session check, §10.2), then the rate limiter, then
+   authorization. The rate limiter comes after authentication (changed in Phase 2, 2A) so the per-user
+   limit knows the user; anonymous endpoints are limited per IP or device.
 10. Endpoints.
 
 **Configuration.**
@@ -447,7 +451,7 @@ PROGRESS.md.
 | Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | PostgreSQL | EF Core provider |
 | EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names |
 | FluentValidation (+ .DependencyInjectionExtensions) | 12.2.0 | Apache-2.0 | Validation |
-| Hangfire.Core / Hangfire.AspNetCore | 1.8.25 | LGPL-3.0 | Background jobs (§10 exception) |
+| Hangfire.Core / Hangfire.AspNetCore (+ Hangfire.NetCore) | 1.8.25 | LGPL-3.0-or-later | Background jobs (§10 exception, ADR-0021 amended in Phase 2: NetCore comes with AspNetCore; the licence gate names the four packages by version) |
 | Hangfire.PostgreSql | 1.21.1 | LGPL-3.0 | Hangfire storage (approved under the Hangfire exception, ADR-0021) |
 | Serilog.AspNetCore | 10.0.0 | Apache-2.0 | Structured logging (the 10.x line matches .NET 10) |
 | Serilog.Formatting.Compact | 3.0.0 | Apache-2.0 | JSON log format |
@@ -457,7 +461,8 @@ PROGRESS.md.
 | Sentry.AspNetCore | 7.1.0 | MIT | Error reporting (D7) |
 | AWSSDK.S3 | 4.1.3.1 | Apache-2.0 | S3 API for Spaces and the local S3 store. Checksum settings use "WHEN_REQUIRED" for S3-compatible stores (verify in Phase 4) |
 | MailKit | 5.0.0 | MIT | SMTP to Mailpit locally and Postmark in the cloud |
-| Microsoft.Extensions.Http.Resilience | 10.11.1 | MIT | Retries for outgoing HTTP (breached-password check, Google keys). Pulls in Polly 8.x indirectly, which is allowed |
+| Microsoft.Extensions.Http.Resilience | — | — | **Not used** (Phase 2, 2A): the HIBP client makes its own two 1-second attempts, so no Polly types appear in our code; JwtBearer caches Google's keys (2B) |
+| Newtonsoft.Json | 13.0.4 | MIT | Referenced directly so Hangfire.Core doesn't resolve the vulnerable 11.0.1 (Phase 2) |
 
 Test and tooling packages:
 
@@ -470,7 +475,7 @@ Test and tooling packages:
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | In-memory API host |
 | Microsoft.Extensions.TimeProvider.Testing | 10.11.1 | MIT | `FakeTimeProvider` |
 | TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests (NetArchTest has had no release since 2021) |
-| Respawn | 7.0.0 | Apache-2.0 | Resets the database between integration tests |
+| Respawn | — | — | **Not used** (Phase 2): each integration test gets its own new database instead |
 | coverlet.MTP | 10.1.1 | MIT | Coverage and the ≥ 90% gate (`--coverlet-threshold`), on the testing platform. It replaces coverlet.collector and ReportGenerator (Phase 1). Microsoft's own coverage extension isn't used, because its license isn't permissive |
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and bundles |
 | nuget-license (local tool) | 4.0.19 | Apache-2.0 | License gate |
@@ -999,12 +1004,17 @@ create table identity.users (id uuid primary key, email text not null, normalize
   email_confirmed boolean not null default false, password_hash text null, security_stamp text not null,
   concurrency_stamp text not null, lockout_end timestamptz null, lockout_enabled boolean not null default true,
   access_failed_count integer not null default 0, locale text not null default 'en' check (locale in ('en','ur')),
+  password_unconfirmed boolean not null,            -- true while the password was set without proof of the inbox (§10.2)
   created_at timestamptz not null, last_sign_in_at timestamptz null,
   deactivated_at timestamptz null, purge_after timestamptz null);
 -- identity.user_logins / user_tokens / user_claims: standard Identity tables
 create table identity.sessions (id uuid primary key, user_id uuid not null references identity.users(id) on delete cascade,
   device_id uuid not null, device_name text not null, platform text not null, app_version text not null,
-  created_at timestamptz not null, last_seen_at timestamptz not null, revoked_at timestamptz null, revoke_reason text null);
+  created_at timestamptz not null, last_seen_at timestamptz not null, revoked_at timestamptz null,
+  revoke_reason text null check (revoke_reason in ('signed_out','replaced','expired',            -- ended normally
+                                                   'user_revoked','refresh_reuse','password_reset','account_deactivated')),
+  check ((revoked_at is null) = (revoke_reason is null)));
+-- Only sessions that are active or ended normally let their device skip the login delay (§10.2).
 create unique index ux_sessions_active_device on identity.sessions (user_id, device_id) where revoked_at is null;
 create table identity.refresh_tokens (id uuid primary key, session_id uuid not null references identity.sessions(id) on delete cascade,
   token_hash bytea not null unique,                 -- SHA-256 of the 256-bit random token
@@ -1019,6 +1029,10 @@ create table identity.audit_events (id bigserial primary key, occurred_at timest
   details jsonb not null default '{}'::jsonb,       -- never PII: ids, enums, counts only
   correlation_id text null);
 create index ix_audit_actor on identity.audit_events (actor_id, occurred_at);
+-- Progressive login delay (§10.2), keyed by the normalized email's HMAC-SHA256 (a server secret key),
+-- never by account, so an unknown email is delayed exactly like a known one (owner, Phase 2 plan).
+create table identity.login_throttle (email_hash bytea primary key, failures integer not null check (failures > 0),
+  last_failure_at timestamptz not null);
 
 -- books
 create table books.books (id uuid primary key, type text not null check (type in ('personal','team','split')),
@@ -1196,6 +1210,7 @@ create table admin.exports (id uuid primary key, user_id uuid not null,
 | `sync.idempotency_records` | 7 days |
 | Processed outbox rows | 7 days |
 | Expired refresh tokens | 30 days after expiry |
+| `identity.login_throttle` | 24 hours after the last failure |
 | Exports | Files deleted 72 hours after `ready_at` |
 | Feedback | 12 months |
 | Audit events | 12 months (ADR-0020) |
@@ -1376,22 +1391,115 @@ The PIN hash, database key and tokens live in `flutter_secure_storage`, never in
   device*, the server returns the *same* successor. The successor is kept Data-Protected for those
   60 s, then erased.
 - **Reuse after the window**, or from a different device, revokes the session
-  (`auth_refresh_reuse_detected`) and is audited.
+  (`auth_refresh_reuse_detected`) and is audited. The previous token returns the same successor only
+  while that successor is unused; otherwise it's a reuse (ADR-0012 clarifications).
+- **Lifetimes** (owner, 2A design review, 2026-12-06): access token 15 min (clock skew 30 s); refresh
+  token 90 days without use, its expiry being min(now + 90 days, the session's start + 365 days) on
+  sign-in and on every rotation (owner, 2A review item 7); **absolute session lifetime 365 days**, after which refresh fails and the
+  user signs in again (local data kept). The kept successor is erased within about 2 minutes; the grace
+  itself is exactly 60 s.
+- **Access token**: header `alg ES256`, `kid`, `typ at+jwt`; claims `iss`, `aud`, `sub`, `sid`, `iat`,
+  `nbf`, `exp`, `jti`, and nothing else (no email, name or device). Only ES256 is accepted. Every
+  authenticated request also checks its session row: revoked → `401 auth_session_revoked`, deactivated
+  account → `401 auth_account_deactivated`.
+- **Signing keys**: `Jwt:SigningKeys[]` (`Kid`, P-256 private key PEM) and `Jwt:ActiveKid`; tokens are
+  checked against every listed key. Rotation: add the new key and deploy; make it active and deploy;
+  remove the old one after 15 min plus the skew. Dev keys go straight into user secrets through
+  `admin generate-signing-key`, which prints only the key ID; tests generate keys in memory; CI's compose
+  job generates one in the job; staging and production use App Platform encrypted variables. Never
+  committed (gitleaks, plus a test for PEM private-key headers in tracked files).
+
+**Email-link tokens** (verify, email change, password reset). Generated when the email is sent and never
+stored: the outbox row holds only the user ID and the message type. Each token is Data-Protected (one
+purpose per kind) and holds the user ID, the kind, an expiry from the injected `TimeProvider`, and a
+binding: SHA-256 of the security stamp and the address it was sent to, compared in constant time. A
+successful use rotates the security stamp in the same transaction, so every token is single-use (and
+using one link ends that user's other outstanding links). Lifetimes: **verify 24 h, email change 24 h,
+reset 1 h**. Invalid, expired and used tokens get the same `400 validation_failed` with
+`token: ["token_invalid"]`.
+
+**Data Protection keys** live in `identity.data_protection_keys`, and their XML is encrypted with an
+X.509 certificate (`ProtectKeysWithCertificate`; previous certificates stay listed to read older keys).
+The PFX and its password come from the secret store; in development from user secrets through
+`admin generate-dp-certificate`, which prints only the thumbprint; tests and CI generate one per run.
+Outside Development and Testing, the API doesn't start without it. Losing them breaks only in-flight
+email links (24 h at most) and grace copies (60 s).
+
+**How Identity is used** (Phase 2, 2A): ASP.NET Core Identity's user model and tables
+(`IdentityUserContext<User, Guid>`, in the `identity` schema) and its password hasher. The handlers write
+through EF Core in one transaction per command, not through `UserManager`, which saves on its own: the
+outbox and audit rows must commit with the change that causes them. `SignInManager` isn't used (it's for
+cookies).
 
 **Passwords.**
-- Identity's PBKDF2 hasher with `IterationCount = 210,000`.
-- 10–128 characters, with no composition rules.
-- Rejected if on a bundled common-password list (top 100k), or if found in the Have I Been Pwned
-  k-anonymity range API. Only 5 hex characters of the SHA-1 hash leave the server. If HIBP is
-  unavailable, the check fails open and the outage is logged.
+- Identity's PBKDF2 hasher (V3: HMAC-SHA512, 128-bit salt, 256-bit subkey; checked in the .NET 10 source)
+  with `IterationCount = 210,000`; hashes with fewer iterations are rehashed at the next sign-in.
+- **NFKC first** (owner, 2A design review): the password is normalized with NFKC before the length
+  check, the common-list and HIBP checks and hashing. Length is counted in code points (runes) after
+  normalizing, never UTF-16 units; nothing is trimmed. So the same password typed as composed or
+  decomposed characters is the same password, and `ﷺ` (U+FDFA) counts as the 18 letters NFKC expands it
+  to. **The app's password field (2C) follows the same rule.**
+- 10–128 code points, with no composition rules.
+- Rejected if on a bundled common-password list (SecLists `100k-most-used-passwords-NCSC.txt`, MIT; source
+  and hash in PROGRESS), or if found in the Have I Been Pwned k-anonymity range API. Only 5 hex characters
+  of the SHA-1 hash leave the server, with `Add-Padding: true`; a 2 s timeout and one retry. If HIBP is
+  unavailable, the check fails open, and a warning (`hibp_unavailable`, nothing about the password) and a
+  metric are recorded. The HIBP client has no request logging and no trace spans, so the 5-character
+  prefix appears nowhere.
+- **CPU**: every hash and verification (including the dummy one for unknown emails) goes through one
+  concurrency limit, so a burst can't starve other requests. A request that can't get a slot within a
+  short wait gets `429 rate_limited` with `Retry-After`. One hash's time at 210,000 iterations is measured
+  in CI (PROGRESS) and again on staging (Phase 4).
 
 **No account enumeration.** Register, resend-verification, forgot-password and email-change always
-return `202`. If an account already exists, its owner gets an email instead.
+return `202`. If an account already exists, its owner gets an email instead. Register checks the password
+for everyone and hashes it in every case (discarding the hash when the address already has an account);
+login always runs exactly one PBKDF2 check (a fixed dummy hash when there's no account or no password).
+The remaining difference, one small outbox insert on resend and forgot (about 1 ms), was accepted by the
+owner (2A design review). When the address already has an **unverified** account, its owner gets a
+**finish_sign_up** email carrying a password-reset link (1 hour), not a verify link: whoever registered
+first can't keep the account by having the real owner verify it (owner, 2A review item 1). A brand-new
+account and `/email/resend` still get the normal verify link.
+
+**Unconfirmed passwords** (owner, 2A review item 10). `identity.users.password_unconfirmed` is true when a
+password is set while the address is unverified (registration). It becomes false when a password is set
+through an emailed link (reset, or finish_sign_up), and when a verify is made with a valid access token
+for the same account (the app, signed in, opening the link: proof that the inbox's owner also holds a
+session for that password). A verify without such a token (the website, the app signed out or signed in
+as someone else) verifies the address and leaves the flag true; an invalid or expired token on
+`/email/verify` counts as no token, never a 401. **The 2B rule**: Google linking to an existing account
+with `password_unconfirmed = true` is refused with the same `409 auth_link_requires_verification` plus the
+reset email, exactly as for an unverified account. **The app (2C) opens verify links while signed in**, so
+most users never meet this.
 
 **Failed logins.**
-- A per-IP rate limit, plus a per-account progressive delay: from the 5th failure,
-  `2^(n−4)` s up to 60 s.
+- A per-IP rate limit, plus a progressive delay per email: from the 5th failure, `2^(n−4)` s up to 60 s.
+- **Attempts are claimed atomically before the password check** (owner, 2A review item 2): one SQL
+  statement upserts the row, raising the count (or restarting at 1 when the row is older than 24 h), but
+  only if the wait has passed or the device is known, and returns the new state; no row back is a 429 with
+  `Retry-After`. A correct password deletes the row. So parallel guesses can't all slip past the wait,
+  and none is lost. The statement's delay expression is the Domain rule in SQL; a test checks they agree
+  for every count.
+- **Order** (item 3): short reads, then a hashing slot (a request turned away by the hashing limit never
+  counts as an attempt), then the claim (commits on its own), then PBKDF2 with no transaction or
+  connection held, then a short write transaction. Reset hashes before its transaction too, and checks
+  the link again with the account row locked (`FOR UPDATE`) inside it, so a link works once even when
+  used twice at once.
 - There's no hard lockout, which would let anyone lock a victim out.
+- **The delay is keyed by the email, not the account** (`identity.login_throttle`, §7): the HMAC-SHA256 of
+  the normalized email under the `Identity:EmailHashKey` secret, the failure count and the last failure's
+  time. Every failure counts, including an unknown email or an account without a password; the count
+  restarts after 24 h without a failure; a success deletes the row. During a delay the answer is `429
+  rate_limited` with `Retry-After`, the password isn't checked and the count doesn't rise.
+- **A device that has a session for this account skips the delay** (owner, 2A design review), so one wrong
+  attempt a minute from elsewhere can't keep the real user waiting. It still counts against the per-IP
+  limit. Only sessions that are active or ended normally count (signed out, expired, replaced by a new
+  sign-in on the same device); sessions revoked from the sessions list, by refresh-reuse detection, by a
+  password reset or by account deactivation don't, so a stolen phone whose session was revoked gets the
+  delay. For every other caller, known and unknown emails behave the same.
+- **One email normalization** is used for the account lookup, the throttle hash and the per-email rate
+  limit, and a test checks they agree: NFC, then upper-case invariant (what Identity's default
+  normalizer does). Addresses with surrounding spaces are rejected as invalid, not trimmed.
 
 **Google sign-in.**
 - The app gets an ID token from `google_sign_in` (Credential Manager). The server validates it against
@@ -1460,13 +1568,27 @@ email, adding a password, exporting data and linking Google (§2.4).
 
 ### 10.4 Rate limits
 
-All limits use ASP.NET Core's built-in limiter and return `429 rate_limited` with `Retry-After`.
+All limits use ASP.NET Core's built-in limiter and return `429 rate_limited` with `Retry-After`. A metric
+counts 429 responses per class (its only label is the class: never an IP address or email). Pakistani
+mobile networks often put many users behind one IP (carrier-grade NAT), so the per-IP limits are reviewed
+against real staging traffic in Phase 4. The limits are kept in memory, per API instance (one instance in
+v1).
+
+**Device headers** (owner, 2A design review): `X-Device-Id` and `X-App-Version` are required on app
+calls. `GET /v1/config` and the health endpoints accept them but never require them (old apps learn they
+must update from `/v1/config`), and neither do `email/verify` and `password/reset`, which the website's
+pages call from a browser. The 426 rule applies wherever `X-App-Version` is sent.
+
+**The client address** (owner, 2A review item 9): every per-IP limit keys IPv4 by the full address (an
+IPv4-mapped IPv6 address counts as IPv4) and IPv6 by its /64 prefix, because an IPv6 client usually
+controls a whole /64 and could use a new address for every request.
 
 | Class | Endpoints | Limit |
 |---|---|---|
-| Sign-in | `login`, `google`, `reauth` | 10/min per IP, plus the per-account progressive delay |
+| Sign-in | `login`, `google`, `reauth` | 10/min per IP, plus the per-email progressive delay (§10.2) |
 | Account emails | `register`, `email/resend`, `password/forgot`, `me/email` | 5/h per IP and 3/h per normalized-email hash |
-| Refresh | `auth/refresh` | 30/min per device |
+| Email-link tokens | `email/verify`, `password/reset`, `me/email/confirm` | 10/min per IP (owner, 2A design review) |
+| Refresh | `auth/refresh` | 30/min per device, and a ceiling of 120/min per client address over it (owner, 2A review item 4: a new `X-Device-Id` each time can't get round it) |
 | Sync | pull · push | 120/min · 30/min per user |
 | Attachments | presign, complete | 120/min per user |
 | Export | `POST /v1/me/exports` | 1/day per user |
@@ -1485,7 +1607,7 @@ message along with the correlation ID.
 | 403 | `auth_reauth_required`, `auth_email_not_verified`, `book_access_revoked` (ADR-0011), `book_read_only`, `forbidden` |
 | 404 | `book_not_found` (also returned to non-members, so books can't be discovered), `attachment_not_found`, `export_not_found`, `not_found` |
 | 405 / 415 | `method_not_allowed`, `unsupported_media_type` (generic HTTP errors, added in Phase 1) |
-| 409 | `auth_link_requires_verification`, `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
+| 409 | `auth_link_requires_verification`, `auth_sign_in_conflict` (two sign-ins on one device at once, and the retry lost too), `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
 | 410 | `sync_cursor_expired` |
 | 413 | `payload_too_large`, `sync_batch_too_large` |
 | 422 | `idempotency_key_reused`, `attachment_too_large`, `attachment_type_not_allowed`, `attachment_has_metadata` |
@@ -1888,7 +2010,7 @@ Phase 7 builds a PostHog dashboard with these, plus the Sentry and Play Console 
 | Financial records (books, accounts, transactions, notes, payees, receipts) | Device; server for signed-in users | The service itself (sync, backup) | Until deleted (tombstones 180 days; account purge 30 days; backups up to 60 days after deletion, ADR-0013) | DigitalOcean |
 | Device name, platform, app version | Server (sessions) | Session list, security alerts | Session lifetime + 30 days | DigitalOcean |
 | Security audit events (no PII in `details`) | Server | Security investigations | 12 months; pseudonymized when the account is purged (ADR-0020) | DigitalOcean |
-| Emails sent (address, template) | Postmark | Verification, reset, security alerts | Postmark's retention (check in Phase 2) | Postmark |
+| Emails sent (address, template) | Postmark | Verification, reset, security alerts | 45 days of content and activity (Postmark's default; checked in Phase 2). A shorter period (7–365 days) is a paid add-on on Pro plans and above, starting at $5/month: not planned. Link and open tracking are off (`X-PM-TrackLinks: None`, no open tracking) | Postmark |
 | Crash reports (stack traces, device model, OS, app version; scrubbed) | Sentry EU | Fixing crashes | Sentry plan retention (30–90 days) | Sentry |
 | Analytics events (§14, anonymous) | PostHog EU | Product improvement | ≤ 12 months | PostHog |
 | Feedback text and optional diagnostics | Server | Support | 12 months | DigitalOcean |
@@ -2201,7 +2323,9 @@ Feature IDs refer to the spec.
 1. **Email and password**: register, verify, resend, login, forgot/reset, change password, add
    password, change email (new address verified). The password policy includes HIBP with fail-open.
    Responses for existing and unknown emails are the same.
-2. **Google sign-in** on Android (dev and staging clients), with the linking rules from §10.2.
+2. **Google sign-in** on Android (the dev client), with the linking rules from §10.2. **The staging
+   client moved to Phase 4** (owner, Phase 2 plan, 2026-12-06): the staging flavor can't start until
+   staging exists, and its client needs the SHA-1 of the key that signs the staging build.
 3. **Tokens and sessions:**
    - ES256 access tokens and refresh rotation
    - the 60 s same-device grace returning the same token, and reuse after the window revoking the
@@ -2209,8 +2333,15 @@ Feature IDs refer to the spec.
    - listing sessions and revoking one or all; one account per device
    - new-sign-in and security emails in English and Urdu (checked in Mailpit)
 4. Rate limits and progressive delays (§10.4), covered by integration tests.
-5. Onboarding as in §11.2 (1): under 60 s on the reference phone, every step after currency skippable,
-   no permission prompts.
+5. Onboarding as in §11.2 (1), **steps 1–4 and 7** (language, currency, number format, account choice,
+   analytics consent): every step after currency skippable, no permission prompts. **Moved** (owner,
+   Phase 2 plan, 2026-12-06), because they create things that don't exist yet, and storing the choices
+   now only to create them later would be code that waits:
+   - step 5, starting accounts, to **Phase 3** (the first book and its accounts are created on the
+     device there)
+   - step 6, the monthly budget, to **Phase 5** (budgets)
+   The under-60 s target is timed on the full flow once step 6 exists (Phase 5); Phase 2 times its own
+   steps on the development phone.
 6. **Guest mode:**
    - the "Not backed up" indicator and reminders (after 7 days and 20 entries, then every 14 days)
    - guests make only `GET /v1/config` calls, which an interceptor test verifies
@@ -2223,8 +2354,10 @@ Feature IDs refer to the spec.
        - reset on, reset off, no screen lock
        - sign-in with the same account keeping unsynced changes; a different account rejected, with
          its session revoked and no old data shown
-       - guest restore
-       - erase: sync first when online, otherwise show the count of unsynced changes
+       - erase, behind two confirmations, showing the count of unsynced changes
+       - **moved** (owner, Phase 2 plan, 2026-12-06): **guest restore** to **Phase 6**, because it
+         restores the F31 backup file, which Phase 6 creates; **"sync first when online" before an
+         erase** to **Phase 3**, because it needs the sync engine
      - tested with a fake `LocalAuthentication` and checked on the reference phone, including that
        `isDeviceSupported()` is false without a screen lock
 8. **Entitlements**: the free plan is seeded; `GET /v1/entitlements` works; the client caches it.
@@ -2244,8 +2377,18 @@ Feature IDs refer to the spec.
     - verify-email and reset-password pages (token in the URL fragment), support page, and privacy and
       terms placeholders marked DRAFT
     - `assetlinks.json` for the dev and staging packages
-    - deployed on the free static tier once the domain exists; App Links verified on the reference phone
+    - built and checked in CI in Phase 2. **Deployment moved to Phase 4** (owner, Phase 2 plan,
+      2026-12-06), with the staging hosting, so **App Links verification on the phone moves with it**:
+      it needs `assetlinks.json` served from the domain
 13. Every new endpoint has authorization tests. No PII appears in logs.
+14. **The database error screen's recovery** (carried forward from Phase 1, ADR-0002), reachable for
+    every failure reason, including `unexpected`:
+    - a damaged key record rebuilt by trying the stored `db.key.*` entries before start fresh is offered
+    - set-aside data: restore one as current, or delete it together with its key entry
+    - "Sign in to restore from your account": sets the data aside, opens a new database and signs in
+    - **moved** (owner, Phase 2 plan, 2026-12-06): **the full resync** after that sign-in to **Phase 3**
+      (the account has nothing to pull before the sync engine), and **"Restore from a backup file"** to
+      **Phase 6** (the F31 file is created there)
 
 ### Phase 3: Books and sync engine (F5 partly, SPEC §9)
 
@@ -2271,6 +2414,14 @@ Feature IDs refer to the spec.
 8. Indicative CI benchmark: push of 100 changes p95 ≤ 1 s, pull page p95 ≤ 500 ms. Re-measured on
    staging in Phase 4.
 9. The authorization matrix covers every synced entity.
+10. **Moved here from Phase 2** (owner, Phase 2 plan, 2026-12-06):
+    - **onboarding step 5**, starting accounts from presets with opening balances, creating the first
+      book's accounts (skippable); signing in to an account that already has books skips it and goes
+      to the initial sync with a progress bar (§11.2 (1))
+    - **app lock's erase syncs first when online** (§15.4): pending changes are pushed before the erase;
+      if that fails or the phone is offline, the count of unsynced changes is shown
+    - **the database error screen's "Sign in to restore from your account" runs the full resync**
+      into the new database (ADR-0002 step 4)
 
 ### Phase 4: Ledger core (F9–F13, F15; staging) → **milestone: you use the app daily**
 
@@ -2298,6 +2449,17 @@ Feature IDs refer to the spec.
    on your phone, and on the 1 GB API 24 emulator over TLS (R20).
 8. `reports/counting` passes (Dart).
 9. You confirm you're using it daily.
+10. **Moved here from Phase 2** (owner, Phase 2 plan, 2026-12-06), with the staging hosting:
+    - the **website deployed** on the free static tier (built in Phase 2), and **App Links verified on
+      the phone** (`assetlinks.json` served from the domain)
+    - the **staging Google OAuth Android client** (`<app id>.staging`, the SHA-1 of the key that signs
+      the staging build, plus Play's app-signing key if it's installed from a Play track), and Google
+      sign-in checked on the staging build
+11. **From the 2A design review** (owner, 2026-12-06):
+    - one password hash at 210,000 iterations is re-measured on the staging container (CI's CPU isn't
+      staging's), and the hashing concurrency limit is checked against it
+    - the per-IP rate limits (§10.4) are reviewed against real staging traffic, using the 429-per-class
+      metric, because carrier-grade NAT puts many users behind one IP
 
 ### Phase 5: Planning (F16–F18, F20, F32 local)
 
@@ -2316,6 +2478,9 @@ Feature IDs refer to the spec.
    - rescheduling on open and after sync
    - quiet hours and per-type preferences (synced)
 6. Testers for Play's closed test are recruited (you, with a list template from me).
+7. **Moved here from Phase 2** (owner, Phase 2 plan, 2026-12-06): **onboarding step 6**, the optional
+   monthly budget (skippable). With it, the whole onboarding flow (§11.2 (1)) is timed: under 60 s on
+   the reference phone (the development phone until the reference phone is available, ADR-0026).
 
 ### Phase 6: Insight and data (F21–F23, F29 CSV, F30, F31, F33)
 
@@ -2332,6 +2497,11 @@ Feature IDs refer to the spec.
    - guests get reminders
 6. **Full data export**: a server JSON zip including receipts, as a time-limited link, once a day at most.
 7. The complete **Settings** screen (F33), with synced and device-local settings as in §8.
+8. **Moved here from Phase 2** (owner, Phase 2 plan, 2026-12-06), because both restore the backup file
+   from item 5:
+   - **"Restore from a backup file"** on the database error screen (ADR-0002 step 4), for every reason
+     it shows, including `unexpected`
+   - **app lock's Forgot PIN for guests**: restore a backup file, then set a new PIN (§15.4)
 
 ### Phase 7: Hardening and launch (Android) → v1
 
@@ -2389,8 +2559,9 @@ CLAUDE.md's default order, with team books first:
 | During Phase 1 | Sentry account in the EU region (free Developer plan). Optional until staging | $0 |
 | Phase 1, stop point 2 | Android Studio with SDK 36 and two emulators for the memory test (ADR-0026): Android 7.0 (API 24) x86_64 with 1 GB RAM, and Android 16 (API 36) x86_64 with 2 GB RAM. Claude gives the exact steps then. Plus the reference phone with USB debugging | $0 |
 | Before Phase 2 | Buy the domain and put DNS on Cloudflare · Google Cloud project with OAuth clients (web, plus Android dev/staging with debug SHA-1) · PostHog Cloud EU project (free) | Domain about $10–40/yr |
+| Phase 2, as planned (owner, 2026-12-06; replaces the row above) | GitHub CLI with a read-only fine-grained token, used only to read CI (before 2A's first CI run) · the domain and app name, PostgreSQL 18 and Mailpit installed natively (no Docker), the Google web client and the Android dev client with the debug key's SHA-1 (before 2C) · the PostHog EU project key (before 2D) · the Sentry DSN and the `SENTRY_AUTH_TOKEN` Actions secret (2F). The staging Google client moves to Phase 4 | Domain about $10–40/yr; the rest $0 |
 | Phase 3 | Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
-| Phase 4 | DigitalOcean account with a billing alert · approve the staging cost · Postmark account when real email is needed | §16.6 |
+| Phase 4 | DigitalOcean account with a billing alert · approve the staging cost · Postmark account when real email is needed · the website on the free static tier (moved from Phase 2) · the staging Google OAuth Android client (moved from Phase 2) | §16.6 |
 | Phase 5 | Start recruiting 12+ closed testers | $0 |
 | Phase 7 | Approve the production cost · lawyer review of the privacy policy and terms · native Urdu reviewer · a support inbox (e.g. Cloudflare Email Routing to your Gmail) | §16.6, plus legal fees |
 | Before Phase 2 (again) | Choose the domain, which fixes the real app ID | — |
@@ -2430,10 +2601,23 @@ New questions start in each phase's plan.
   - Sentry EU region at sign-up
   - SeaweedFS SigV4 presigned PUT and GET behave like Spaces (otherwise RustFS, ADR-0018)
 - **Phase 2:**
-  - posthog_flutter 6.x stability and stripping default properties; PostHog retention setting
-  - Postmark SMTP message streams and retention
-  - HIBP range API terms
-  - `google_sign_in` 7.x server client ID flow
+  - posthog_flutter 6.x stability and stripping default properties; PostHog retention setting (2D)
+  - **Postmark SMTP message streams and retention: checked 2026-12-06** (postmarkapp.com SMTP, tracking
+    and pricing pages). Over SMTP the stream is chosen with `X-PM-Message-Stream`; without it Postmark
+    uses the server's default transactional stream, `outbound`. Authentication: the Server API token as
+    user name and password, or a per-stream SMTP token; `smtp.postmarkapp.com`, ports 25, 2525 or 587,
+    STARTTLS. Link tracking `None` is the default for every server and message (`X-PM-TrackLinks`
+    overrides per message); open tracking is added only with `X-PM-TrackOpens: true` or a server
+    setting. We send `X-PM-Message-Stream: outbound`, `X-PM-TrackLinks: None` and no open tracking.
+    Retention: 45 days by default; 7–365 days is a paid add-on on Pro plans and above (§15.3). Free plan:
+    100 emails a month; Basic $15/month for 10,000
+  - **HIBP range API terms: checked 2026-12-06** (haveibeenpwned.com/API/v3 and /Passwords). Free, no API
+    key or subscription; "no licencing or attribution requirements on the Pwned Passwords API" (welcomed,
+    not required); no rate limit on that API; `Add-Padding: true` pads every answer to 800–1,000 lines,
+    padded lines having count 0; SHA-1 is the default mode; a User-Agent isn't required but identifying
+    the application is recommended (we send a generic one with no personal data). We'll name HIBP on the
+    About page anyway
+  - `google_sign_in` 7.x server client ID flow (2B)
 - **Phase 4:**
   - AWSSDK.S3 checksum settings against Spaces
   - Spaces versioning and non-current version expiry

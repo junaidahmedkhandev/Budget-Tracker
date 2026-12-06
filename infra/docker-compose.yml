@@ -89,6 +89,16 @@ services:
       ObjectStorage__Bucket: ${S3_BUCKET}
       ObjectStorage__AccessKeyId: ${S3_ACCESS_KEY_ID}
       ObjectStorage__SecretAccessKey: ${S3_SECRET_ACCESS_KEY}
+      # Secrets for local containers only (PLAN §10.2); .env.example says how to create them.
+      Jwt__ActiveKid: local
+      Jwt__SigningKeys__0__Kid: local
+      Jwt__SigningKeys__0__PrivateKeyPem: ${JWT_SIGNING_KEY_PEM:?create it as infra/.env.example says}
+      Identity__EmailHashKey: ${EMAIL_HASH_KEY:?create it as infra/.env.example says}
+      DataProtection__CertificatePfx: ${DP_CERTIFICATE_PFX:?create it as infra/.env.example says}
+      DataProtection__CertificatePassword: ${DP_CERTIFICATE_PASSWORD:?create it as infra/.env.example says}
+      Email__Host: mailpit
+      Email__Port: "1025"
+      Email__LinkBaseUrl: http://localhost:${API_PORT:-8080}
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     depends_on:

@@ -2,7 +2,269 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-06)**: **Phase 1 and its review fixes are merged.** PR #3 went into `main`
+- **Current state (2026-12-06)**: **Phase 2 has started.** The plan below was approved by the owner on
+  2026-12-06. PR 2A's branch `phase-2-backend-identity` exists (from `main` at `db4d58f`, with no
+  upstream, so a bare `git push` can't reach `main`; push with `git push -u origin
+  phase-2-backend-identity`). It holds only this docs commit so far.
+- **2A's design is approved** (owner and reviewer, 2026-12-06, with ten changes; recorded in PLAN §3.3,
+  §7, §10.2, §10.4, §15.3, §19 Phase 4, §21.2, and ADR-0012). The draft PR is opened by the owner.
+- **2A's code is written and passes everything this PC can run** (2026-12-06): 574 backend tests, 534
+  passed and 40 skipped (the Testcontainers tests: no Docker here); the Domain + Application coverage
+  gate; architecture tests; `dotnet format`; the license gate; no vulnerable packages; the invisible-char
+  check; both stacks' vector catalogs. Commits: domain rules (`52e9e22`), application handlers
+  (`2b69ba8`), infrastructure and endpoints (`4999d7d`), then the integration tests and CI changes.
+- **The owner's code review of 2A (`65e9373`) found 11 issues; all are fixed on the branch** (2026-12-06;
+  section "2A code review fixes" below). Locally: 641 backend tests, 588 passed and 53 skipped (Docker),
+  plus the coverage gate, architecture tests, format, licenses, vulnerabilities and the invisible-char check.
+- **CI on PR #8 (`2f49928`) failed 4 checks; fixed** (2026-12-06; section "CI round 1 on PR #8" below).
+  Locally after the fixes: backend 645 tests, 591 passed and 54 skipped (Docker); mobile format, analyze,
+  493 tests, domain coverage 99.7%, tool tests; the invisible-character check over tracked and new files.
+- The Data Protection test's assertion was fixed with the owner's approval (`84837e1`: `encryptedSecret`,
+  `EncryptedXmlDecryptor`, `X509Data` with the test certificate's thumbprint, no `masterKey`).
+- **CI round 3 (`84837e1`): 186 of 187 green**; the one failure was a flaky test, now fixed in the tests,
+  and the "Compose logs" step no longer fails when compose never ran (section "CI round 3" below). The
+  next run is the first to exercise those fixes in the Docker tests.
+- **CI round 4 (`9feb32f`): only the migration bundle's image build failed** (the first `docker compose
+  up` on this PR). Reproduced locally without Docker and fixed: Hangfire is now always registered, so the
+  bundle build's OpenAPI generation passes service validation; `--verbose` stays on the bundle command
+  (section "CI round 4" below). Locally after the fix: 645 backend tests, 591 passed and 54 skipped
+  (Docker), format and the script tests.
+- **Next step: CI on the draft PR.** It must show green, with these seen for the first time (the review's
+  Testcontainers tests are in `ReviewFixFlowTests`):
+  - the Testcontainers identity tests: `IdentityFlowTests`, `AuthorizationMatrixTests` (the
+    signed-in and other-user cases), `JobsAndScrubbingTests` (Hangfire on PostgreSQL sending to Mailpit
+    and the three recurring jobs; the migration over Phase 1's schema with data; no secret in logs,
+    traces or Sentry across a whole flow). Their counts are in the run summary ("Integration tests")
+  - the **"emails" artifact**: every email rendered in English and Urdu, for the owner to look at
+  - the **CI timing of one password hash** at 210,000 iterations, in the run summary ("Password
+    hashing"): to be copied here
+  - `docker compose --profile api up` with the API's two secrets made in the job
+  - the license gate with `license-overrides.json` (security workflow)
+  Claude can't read CI yet (GitHub CLI not installed): the owner sends the result.
+- Then 2A's stop point: the owner's review at CI green. No phone check in 2A.
+
+### CI round 4 on PR #8 (`9feb32f`, 2026-12-06)
+
+All 187 integration tests, the API image and Trivy passed, and the "Compose logs" guard worked. The
+first-ever `docker compose up` on this PR failed building the migration bundle (Dockerfile target
+`bundle`): "Build failed. Use --verbose to see errors."
+- **Reproduced locally without Docker** with the Dockerfile's commands plus `--verbose` (output in the
+  scratchpad, deleted afterwards). The first real errors:
+  `error MSB3073: The command "dotnet …dotnet-getdocument.dll --assembly …Kitaab.Api.dll … --file-name
+  openapi" exited with code 11.`, from
+  `Error while validating the service descriptor 'ServiceType: Kitaab.Infrastructure.Email.IOutboxDispatchTrigger
+  … ImplementationType: Kitaab.Infrastructure.Email.HangfireOutboxTrigger'` →
+  `Unable to resolve service for type 'Hangfire.IBackgroundJobClient' while attempting to activate
+  'Kitaab.Infrastructure.Email.HangfireOutboxTrigger'.`
+- **Cause**: not a package or a resource. Building the bundle builds the API project, which generates
+  `openapi.json` by starting the app in `dotnet-getdocument`. While the document is generated, 2A skipped
+  `AddHangfire`, but `HangfireOutboxTrigger` (which needs Hangfire's `IBackgroundJobClient`) was still
+  registered. `dotnet ef` runs that build with the Development environment, where ASP.NET Core validates
+  every service registration at start (`ValidateOnBuild`), so it failed. A plain `dotnet build` generates
+  the document as Production (no validation), which is why it passed everywhere else.
+- **Fix** (`DependencyInjection.AddEmailAndJobs`): Hangfire's services are always registered (registering
+  connects to nothing; the storage is built on first use); the job server and the recurring jobs still
+  never start while the document is generated. The same bundle command now succeeds locally ("Done.
+  Migrations Bundle: …").
+- **`--verbose` stays in the Dockerfile's bundle command**, so a future failure shows its cause instead of
+  "Use --verbose to see errors"; building a bundle needs no connection string or secret, so the log holds
+  none.
+- `docker compose up` itself (with the migrations and the API) runs for the first time on the next CI run.
+
+### CI round 3 on PR #8 (`84837e1`, run 47667725574, 2026-12-06)
+
+186 of 187 checks green. Two problems:
+1. **A flaky test**: `IdentityFlowTests.Refresh_rotates_returns_the_same_successor_within_60_s…` failed at
+   line 190 (`KeyNotFoundException`): the old token refreshed at exactly +60 s got 401 instead of the same
+   successor. **Cause, confirmed in Npgsql's source** (`src/Npgsql/Internal/Converters/Temporal/PgTimestamp.cs`
+   on `main`: `return (value.Ticks - PostgresTimestampOffsetTicks) / 10;`, under the comment "we just drop
+   the additional precision"; `DateTime` and `DateTimeOffset` both use it; the docs give only "1
+   microsecond" precision): Npgsql **truncates** the 100-ns digit when writing timestamptz. `IdentityHost`
+   started its `FakeTimeProvider` at the system time, with a sub-microsecond fraction, so `consumed_at`
+   read back slightly earlier than written; at exactly +60 s the gap was 60 s plus that fraction,
+   `RefreshRotation`'s "≤ 60 s" failed, and the server rightly saw reuse. It passed only when the start
+   landed on a whole microsecond. **Fix, in the tests** (production's error is under 1 µs; the rule isn't
+   loosened): `IdentityHost` starts its clock on a whole second, so every stored time round-trips exactly.
+   It's the only fixture that builds a fake clock from the system time. Also: the outbox-retry test moved
+   rows with the wall clock while the dispatcher compares with the host's clock; it now uses the host's.
+   **Time-edge assertions after a database round trip**, now deterministic: the +60 s grace and the +61 s
+   reuse (`Refresh_rotates…`, `Two_parallel_refreshes…`); the login delay's `Retry-After: 2`
+   (`The_delay_answers_429…`); the claims at the wait's edge, including the stranger's 5 claims then 429
+   (`Ten_parallel…from_a_stranger…`) and the per-count edges and the 24-hour stale row in
+   `The_claims_SQL_agrees…` (a fixed whole-second time already). The 90-day and 365-day limits and the
+   email-link expiry edges are tested only without a database (domain and application unit tests), and
+   stay exact there.
+2. **A noisy step**: "Compose logs" (`if: failure()`) failed with "required variable EMAIL_HASH_KEY is missing
+   a value": the tests failed before the compose step created `infra/.env`. Without that file the step now
+   prints "compose never started" and succeeds; otherwise it prints the logs as before. The file is never
+   printed.
+
+### CI round 1 on PR #8 (`2f49928`, 2026-12-06)
+
+Four checks failed. Causes, each confirmed before changing anything, and fixes:
+1. **security / Trojan Source**: a raw U+202E in `ReviewFixPipelineTests.cs`. It passed locally because the
+   check listed only tracked files, and the file was new. Now the escape `‮` (written with a byte
+   trick: the editing tools and a perl `\u` both turned the escape back into something else, which
+   `641504c` shows). `check_invisible_chars.pl` now lists tracked files and untracked ones that aren't
+   ignored; its tests have an untracked-file case and an ignored-file case (20 pass).
+2. **Mobile / generated code**: `contracts/openapi.json` gained 10 DTOs in 2A without regenerating
+   `mobile/lib/core/api/generated`. Regenerated with mobile.yml's exact commands (only swagger_parser's
+   output changed). CLAUDE.md's Definition of Done now says every `openapi.json` change regenerates the
+   DTOs in the same commit.
+3. **Backend integration tests (22 of 183)**:
+   - a) **Real bug**, reproduced locally without Docker: Microsoft.IdentityModel's default
+     `CryptoProviderFactory` caches signature providers process-wide by key, so a second host's key ring
+     (same test key) signed and validated with a provider wrapping the first ring's disposed ECDsa. The key
+     ring now owns a factory with caching off, used for signing and validation (`JwtKeyRingTests`, and a
+     two-host test on PostgreSQL).
+   - b) The image test's container (Production) had no Data Protection certificate, nor the other 2A
+     settings: it now gets this run's secrets. `infra/make-local-secrets.sh` makes the compose secrets,
+     the certificate included, and compose requires all of them. **The test hosts did have their
+     certificate**: shown without Docker (`DataProtectionTests`: the stored XML holds `encryptedSecret`,
+     `EncryptedXmlDecryptor` and `X509Data`, no `masterKey`). The failing Docker test asserts
+     `CertificateXmlEncryptor`, which never appears in that XML: the assertion is wrong. Not changed yet:
+     the owner asked to be told first.
+   - c) EF read the JSON literal's braces as placeholders: now a parameter.
+   - d) The new-sign-in text since item 5, and the revert-and-reapply test now expects every mapped table.
+   - e) The existing-vs-unknown test registered its "unknown" address first: now a fresh address per step,
+     and the never-registered ones get no email.
+   - f) Row order under the frozen clock: refresh rows by token hash; elsewhere the laptop session by its
+     token's `sid` (the old `Single` also matched two sessions), sessions compared unordered, audit events
+     by their identity column.
+   - g) The 401 in `Sign_up_verify_and_sign_in…` (validation with the disposed key) and the
+     `KeyNotFoundException` in `Refresh_rotates…` (a 500 body has no `refreshToken`) both came from (a).
+     Mailpit's header names are now looked up case-insensitively.
+
+### 2A code review fixes (owner's review of `65e9373`, 2026-12-06)
+
+| # | Issue | Fix | Tests |
+|---|---|---|---|
+| 1 | Pre-account takeover: registering an address with an unverified account sent a verify link | That case sends **finish_sign_up** (English and Urdu) with a reset link (1 h); the reset handler sets the password, verifies the address, clears `password_unconfirmed`, ends every session. Same 202 and timing; new accounts and `/email/resend` keep the verify link | `ReviewFixTests`, `ReviewFixFlowTests.An_attacker_who_registers_first…` |
+| 2 | Login-delay race: unlocked read, absolute write | One atomic claim (upsert with the wait in its `WHERE`, `RETURNING`) before the password check; no row → 429; a correct password deletes the row; the hashing slot is taken first | `Ten_parallel…` (both), `The_claims_SQL_agrees_with_the_Domain_delay…` |
+| 3 | A transaction held during PBKDF2 | Login and reset: reads, slot, claim, hash with nothing open, short write transaction; reset re-checks the link under `FOR UPDATE` | the unit fake fails on an open transaction; `Hashing_never_runs_with_a_transaction_or_connection_open…` on the real DbContext |
+| 4 | No per-IP refresh ceiling | `RateLimits:RefreshPerIpPerMinute` (120) as an endpoint filter after the per-device policy | `A_new_device_id_on_every_refresh…` |
+| 5 | Disguising device names | Cf, line/paragraph separators, controls and unassigned code points refused (`device_name_invalid`); new_sign_in says `Device name: “…”` in both languages | `ReviewFixPipelineTests` (each code point), template tests |
+| 6 | Concurrency edges | a) a unique violation on the one-session index retries once, then `409 auth_sign_in_conflict`; b) one on the email index means "already has an account" (202); c) the link check locks the user row (`FOR UPDATE`, then reloads the row) | unit tests for each; `A_double_tap…`, `Two_registrations…`, `The_same_reset_link_used_twice…` |
+| 7 | Refresh expiry past the session | `expires_at = min(now + 90 d, session start + 365 d)` on sign-in and rotation | `Sessions` theory at the edge; the 80-day refresh walk |
+| 8 | Missing parallel-refresh test | Two parallel refreshes return the same successor; the old token after 60 s revokes | `Two_parallel_refreshes…` |
+| 9 | IPv6 in per-IP limits | `ClientAddress.KeyOf`: IPv4 by address (mapped IPv6 as IPv4), IPv6 by /64, for every per-IP limit | `Per_address_limits_key…` |
+| 10 | Verifying with the attacker's password still live | `identity.users.password_unconfirmed`: true at registration; cleared by a password set through an emailed link, or by a verify carrying a valid access token for the same account; a bad token on verify is ignored, never a 401. PLAN §10.2 has the 2B Google rule | `ReviewFixTests` (four cases), the three verify flows in `ReviewFixFlowTests` |
+| 11 | The kept successor copy outlived its use | Rotating a token erases its predecessor's copy in the same transaction; the minutely job stays for successors never used | `Using_the_successor_erases…` (unit) and `The_predecessors_kept_copy…` |
+
+- **The migration was amended, not added to**: `IdentityAndOutbox` was regenerated with
+  `password_unconfirmed`, because it isn't on `main` or deployed anywhere and CI's databases are thrown
+  away after each run, so 2A keeps one migration.
+- **Item 2's test expectation, changed and explained**: with the claim, 10 truly parallel wrong guesses
+  from a stranger are claimed only until the wait starts (5 count; the other 5 get 429), so "failures =
+  10" and "429 during a wait" can't both hold for one burst. The tests check both properties
+  separately: 10 parallel guesses from the user's known device (which skips the wait) leave exactly
+  `failures = 10`, and the stranger's burst counts exactly 5 with 5 × 429.
+- **The commits aren't one per item**: items 1, 2, 3, 6, 7, 10 and 11 change the same ports and handlers
+  (`Ports.cs`, `Login.cs`, `Register.cs`, `PasswordReset.cs`, the EF stores), so splitting them would have
+  left commits that don't build. The source changes are one commit, then unit tests, integration tests and
+  docs.
+- **For 2C**: (a) the app strips format characters (Cf, including ZWJ U+200D and ZWNJ U+200C, which
+  family emoji and some Urdu names use) and separators from the device name before sending, so a
+  phone named with them still signs in; (b) the password field normalizes with NFKC and counts code
+  points (PLAN §10.2); (c) the app opens verify links while signed in, so the password is confirmed.
+- **Not built, offered to the owner**: an account that is verified but still `password_unconfirmed`
+  (verified from the website) gets "already registered" on a new registration, which points to Forgot
+  password and fixes it. Sending finish_sign_up there too would be a small improvement; not done without
+  the owner's OK.
+
+### 2A design review (owner and reviewer, 2026-12-06)
+
+**Approved as proposed**: the 365-day absolute session; email-link lifetimes (verify 24 h, email change
+24 h, reset 1 h); 10/min per IP for the email-link token endpoints; `ProtectKeysWithCertificate` for the
+Data Protection keys; the `Identity:EmailHashKey` secret; the grace copy erased within about 2 minutes
+while the grace stays exactly 60 s; the ~1 ms outbox timing difference on resend and forgot.
+
+**Changes asked for, and where each is**:
+1. `/v1/config` and the health endpoints never require `X-Device-Id` (accepted when present); the 426 rule
+   still applies (PLAN §10.4). The same exemption covers `email/verify` and `password/reset`, which the
+   website's pages call from a browser (found while designing; PLAN §10.4).
+2. Passwords are NFKC-normalized before the length, common-list and HIBP checks and hashing; length in
+   code points; no trimming; tests with Urdu, emoji, composed vs decomposed, and U+FDFA (PLAN §10.2;
+   **2C: the app's password field uses the same rule**).
+3. A device with an active or normally ended session for the account skips the login delay, still
+   counting against the per-IP limit; revoked sessions (sessions list, refresh reuse, password reset,
+   deactivation) don't count (PLAN §7 `revoke_reason`, §10.2). Each case tested.
+4. ADR-0012 clarifications: the same successor only while it's unused; the copy erased within ~2 minutes.
+5. One email normalization for the lookup, the throttle hash and the per-email limit, with a test.
+6. Emails in 2A: verification, "already registered", the password-reset link, and the security emails
+   "new sign-in" and "your password was reset", each in English and Urdu and checked in Mailpit in CI.
+   2B: "password changed", the email-change notices, and the Google-link reset email.
+7. `admin generate-signing-key` and `admin generate-dp-certificate` write straight into user secrets and
+   print only the key ID or the certificate thumbprint. Secrets never appear in the chat.
+8. One hash at 210,000 iterations is measured in CI and recorded here (CI's CPU isn't staging's; staging
+   re-measures in Phase 4). Every hash goes through a small concurrency limit; when full, a short wait,
+   then `429` with `Retry-After`; the dummy hash too. Tested.
+9. A 429 metric per rate-limit class (label: the class only); Phase 4 reviews the per-IP limits against
+   real staging traffic (carrier-grade NAT).
+10. The common-password list's source and license are under "Dependencies added".
+
+**Checks done before the code** (§21.2 and the APIs 2A depends on, 2026-12-06):
+- HIBP and Postmark: PLAN §21.2.
+- **Hangfire's recurring jobs are minute-based** (docs: "checks the recurring jobs on a minute-based
+  interval"; `Cron` builds 5-field expressions only). So the outbox can't be swept every 30 s: each
+  outbox row enqueues a dispatch job after its transaction commits, and a recurring sweep runs every
+  minute (PLAN §3.3). Hangfire.PostgreSql 1.21.1 (LGPL-3.0 on NuGet): `UsePostgreSqlStorage(c =>
+  c.UseNpgsqlConnection(...), options)`, `SchemaName` default `hangfire`, `PrepareSchemaIfNecessary`
+  default true, `QueuePollInterval` default 15 s.
+- **Identity's `PasswordHasher` in .NET 10** (source, release/10.0): V3 is PBKDF2-HMAC-SHA512, 16-byte
+  salt, 32-byte subkey, default 100,000 iterations; a stored hash with fewer iterations than configured
+  verifies as `SuccessRehashNeeded`; subkeys are compared with `CryptographicOperations.FixedTimeEquals`;
+  the `user` argument isn't used.
+- **Mailpit**: SMTP on 1025 and the API on 8025, no authentication by default; `GET /api/v1/messages`,
+  `GET /api/v1/message/{id}`, `GET /api/v1/message/{id}/headers`, `DELETE /api/v1/messages`. The JSON
+  field names are read from the running container in the first CI run, not assumed.
+- **SecLists** is MIT; `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` exists on
+  `master`.
+
+### Phase 2 plan (approved by the owner on 2026-12-06)
+
+Six pull requests, one at a time. Each branch is created from `main` after the previous PR merges,
+and each PR is mergeable on its own with CI green. The full plan, with tasks, files, tests, risks and
+stop points per PR, was presented in plan mode; the summary:
+
+| PR | Branch | Delivers | Owner input before it starts |
+|---|---|---|---|
+| 2A | `phase-2-backend-identity` | Hangfire and the outbox; email/password auth; ES256 tokens; refresh rotation and grace; sessions; rate limits and progressive delays; security emails (en/ur, checked in Mailpit in CI); the 426 check; `X-Device-Id`; `DomainRuleException` → 4xx; the 2 MB body test on Kestrel | none |
+| 2B | `phase-2-backend-account` | Google sign-in (server), re-auth, `/v1/me`, password and email changes, entitlements, account deletion and the 30-day purge, the full authorization matrix | none |
+| 2C | `phase-2-app-auth` | App sign-in and sign-up, tokens and refresh, sessions, account settings, Google sign-in, sign-out and deactivation, the database error screen's recovery (PLAN §19 Phase 2 item 14) | domain and app name; PostgreSQL and Mailpit installed natively; Google web and Android dev clients |
+| 2D | `phase-2-app-onboarding` | Onboarding steps 1–4 and 7, guest mode, local user settings and consent, the one `MoneyFormatOptions` provider, entitlements cache, maintenance and notice overlays, the consent-gated PostHog client with `forced_update_shown` | PostHog EU project key |
+| 2E | `phase-2-app-lock` | PIN, biometrics, timeout, switcher hiding, screenshot blocking, ADR-0024 and the Forgot-PIN branches | none |
+| 2F | `phase-2-release-and-website` | `--obfuscate` and `--split-debug-info` with Sentry symbol upload; the website built and checked in CI | Sentry DSN; `SENTRY_AUTH_TOKEN` Actions secret |
+
+**Owner's answers to the plan's questions** (2026-12-06):
+1. Onboarding steps 5–6 move to Phases 3 and 5 (PLAN §19 updated in each phase, with the reason).
+2. On the database error screen, the full resync moves to Phase 3 and "Restore from a backup file" to
+   Phase 6; 2C builds the key-record rebuild, the set-aside data manager and "Sign in to restore".
+3. Forgot PIN's guest restore moves to Phase 6, and "sync first when online" before an erase to Phase 3.
+4. The owner installs **PostgreSQL and Mailpit natively** (no Docker) before 2C. Claude gives the exact
+   versions and steps when 2C starts, including what the API needs for object storage locally. The
+   forced update against a real API is checked on the phone then.
+5. The owner installs **GitHub CLI**, signed in with a fine-grained token with an expiry date that can
+   only read this repository (contents, actions, pull requests, commit statuses). Git keeps its
+   credential manager for pushing. **Claude uses `gh` only to read CI results and logs**: never to
+   create, approve or merge PRs, re-run workflows or change settings unless the owner asks. Until
+   it's installed, Claude asks the owner for each CI result and never assumes a run passed.
+6. The website is built in 2F and **deployed in Phase 4** with the staging hosting; App Links
+   verification on the phone moves with it.
+7. The staging Google OAuth client moves to Phase 4.
+8. `identity.login_throttle`, keyed by the normalized email's HMAC, is added (PLAN §7).
+The domain and app name come before 2C; until then the placeholder app ID stays.
+
+**Pushing** (owner, 2026-12-06): Claude pushes each Phase 2 branch and says so; the owner opens it as a
+draft pull request, after which every push runs CI. Claude may push work in progress for CI. Never push
+to `main`, never force-push, never merge: the owner opens, marks ready and merges the PRs.
+
+### Phase 1 close-out (2026-12-06)
+
+- **Phase 1 is closed.** `main` is at `db4d58f` (PR #7, the close-out, squashed).
+- **The skip path is verified on GitHub**: PR #7 changed only docs, so its CI run skipped Backend and
+  Mobile, and "CI result" still passed (owner, 2026-12-06).
+- **Before (2026-12-06)**: **Phase 1 and its review fixes are merged.** PR #3 went into `main`
   as `cacd818` (then Dependabot #5 and #4); the review fixes went in through **PR #6** as the merge
   commit **`eb54c6e`** (2026-12-06; parents `450ed31` and `7a1f26a`, the bot's commit with the 40
   new golden images). CI #3 and security #21 passed on `eb54c6e`. `main` is protected by the ruleset
@@ -10,9 +272,9 @@
   security checks** required. The `phase-1-review-fixes` branch is deleted, locally and on GitHub.
   (CI #1, an old pull-request run on `82c5fe7` from before the images existed, was re-run by mistake
   and failed again; it means nothing.)
-- **Next step: the Phase 2 plan, in plan mode** (CLAUDE.md "How each phase runs": read this file,
-  Phase 2 in PLAN, the relevant SPEC sections, then list the tasks, files, tests and risks and wait
-  for the owner's OK). Phase 2 also picks up the items marked "Phase 2" under "Later" below.
+- The next step then, the Phase 2 plan in plan mode, is done (approved 2026-12-06, above). The items
+  marked "Phase 2" under "Later" below are placed in it (2A: `DomainRuleException`; 2C: the set-aside
+  key entries, the key-record rebuild, restore and resync on the error screen; 2F: `--obfuscate`).
 
 ### Phase 1 review fixes (branch `phase-1-review-fixes`, 2026-12-05)
 
@@ -622,6 +884,21 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | CI: actions/cache (`restore` and `save`) 6.1.0 | by SHA (`55cc834`) | MIT | Gradle cache in the `android` job, after Maven Central returned HTTP 429 on PR #3. Chosen over gradle/actions/setup-gradle 6.4.1, whose default cache provider (`gradle-actions-caching`) is proprietary | 1 |
 | CI tools: gitleaks 8.30.1, Trivy 0.77.0, oasdiff 1.41.0 | by SHA-256 | MIT, Apache-2.0, Apache-2.0 | Secret scan, image scan, OpenAPI breaking changes. Not updated by Dependabot | 1 |
 | nuget-license (local tool) | 4.0.19 | Apache-2.0 | License gate in CI (step 8) | 1 |
+| Hangfire.Core / Hangfire.AspNetCore / Hangfire.NetCore | 1.8.25 | LGPL-3.0-or-later (or a paid commercial licence; we use LGPL), under ADR-0021 (amended: NetCore comes with AspNetCore) | Background jobs in the API process (PLAN §3.3): the outbox, the grace-copy erasure, the throttle purge. The licence gate allows exactly these versions through `backend/license-overrides.json` | 2 |
+| Hangfire.PostgreSql | 1.21.1 | LGPL-3.0 (ADR-0021) | Hangfire storage in the `hangfire` schema | 2 |
+| Newtonsoft.Json | 13.0.4 | MIT | Hangfire.Core needs it (≥ 11.0.1); referenced directly because 11.0.1 has a high-severity advisory (GHSA-5crp-9r3c-p9vr) | 2 |
+| MailKit (with MimeKit.Core 5.0.0, BouncyCastle.Cryptography 2.7.0) | 5.0.0 | MIT | SMTP to Mailpit and, from Phase 4, Postmark (PLAN §4.2). MailKit 5 sends a `SendRequest` (checked in its XML docs) | 2 |
+| Microsoft.AspNetCore.Authentication.JwtBearer (with Microsoft.IdentityModel.* 8.19.2) | 10.0.15 | MIT | ES256 access tokens: issuing (JsonWebTokenHandler) and validating | 2 |
+| Microsoft.AspNetCore.Identity.EntityFrameworkCore (with Microsoft.Extensions.Identity.Core/Stores) | 10.0.15 | MIT | Identity's user model and tables (SPEC F2) and its PBKDF2 hasher | 2 |
+| Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.15 | MIT | Data Protection keys in `identity.data_protection_keys`, encrypted with an X.509 certificate | 2 |
+| Microsoft.Extensions.TimeProvider.Testing (tests) | 10.11.1 | MIT | `FakeTimeProvider` for the token, throttle and link-lifetime tests | 2 |
+| Common-password list: SecLists `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` | commit `6169e3d4ed5e894505f024c83a56d10fdc2ee025` (github.com/danielmiessler/SecLists, `master`, read 2026-12-06); 99,840 lines, 835,538 bytes, SHA-256 `c2e5696882c603b76bb67a47ee970897e5a76fc4c3f5547abe3d0ca340c576e0` | MIT (Copyright (c) 2018 Daniel Miessler; the licence file is next to it, `SecLists-LICENSE.txt`) | The password policy's common list (PLAN §10.2). Embedded unmodified in `Kitaab.Domain` (`Identity/Resources/`); a unit test checks the hash. The source NCSC list's own origin isn't stated in the SecLists folder README. Only the 9,307 entries with 10 or more characters matter (shorter ones fail the length rule). Checked with `check_invisible_chars.pl`: clean | 2 |
+
+**Not added in Phase 2 (2A), though PLAN §4.2 listed it:** Microsoft.Extensions.Http.Resilience. Its only
+2A use was the HIBP call, and catching its timeout and circuit-breaker exceptions would mean naming Polly
+types in our code (PLAN §4.1 allows Polly only indirectly). The HIBP client makes its own two attempts of
+1 s each instead. Google's keys (2B) are cached by JwtBearer's configuration manager. Respawn isn't used
+either: each integration test gets its own database.
 
 **Rejected in Phase 1:** JsonSchema.Net 9.7.1. Its nuspec license is the Open Source Maintenance Fee EULA
 (`OSMFEULA.txt`), which isn't permissive. The catalog test checks the schema rules itself instead.
@@ -635,6 +912,11 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 1.73.0, ISC) and loads fonts from Google Fonts (OFL).
 
 ## Machine-drafted Urdu awaiting native review
+
+- `backend/src/Kitaab.Infrastructure/Email/Templates/ur.json` (Phase 2, 2A): the six account emails
+  (verify, already registered, password-reset link, finish sign-up, new sign-in with its "آلے کا نام"
+  label, password was reset): subjects and bodies.
+  CI saves every rendered email (English and Urdu) as the run's "emails" artifact for review.
 
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
@@ -744,8 +1026,8 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
     unchanged; "Mobile / Goldens (Linux only)" passed against them on CI #3.
   - **Verified on GitHub** (2026-12-06): `ci.yml`'s area detection and "CI result". On PR #6 and on
     `eb54c6e` "Changed areas" selected both areas, Backend and Mobile ran, and "CI result" passed; it
-    is now a required check. **Not seen yet**: a run where an area is skipped (a docs-only change,
-    such as this close-out) leaving "CI result" green.
+    is now a required check. **Verified on GitHub** (owner, 2026-12-06): PR #7, a docs-only change,
+    skipped Backend and Mobile, and "CI result" passed.
   - `ci.yml`'s concurrency: a new push to a pull request cancels its older run; two quick pushes to
     `main` both run to the end. Not seen yet.
   - Start fresh on the development phone: new Keystore entries under the new names, the read-back,
@@ -800,6 +1082,14 @@ checked. Verified during the review (2026-12-02):
 
 ## Log
 
+- **2026-12-06** (Phase 2 start)
+  - Phase 1 closed: PR #7 squashed into `main` as `db4d58f`; its docs-only CI run skipped Backend and
+    Mobile with "CI result" green.
+  - The Phase 2 plan approved (six PRs, above), with the owner's answers. PLAN §19 updated: the items
+    that need later phases moved, each with its reason, and added to Phases 3, 4, 5 and 6; Phase 2
+    item 14 (the database error screen's recovery) added; `identity.login_throttle` in §7 with its
+    retention; §20 has the Phase 2 owner timeline.
+  - Branch `phase-2-backend-identity` created from `main`.
 - **2026-12-06**
   - PR #6 (`phase-1-review-fixes`) merged into `main` as `eb54c6e`, with the bot's 40 new golden
     images (`7a1f26a`); CI #3 and security #21 passed on it. "CI result" made a required check in

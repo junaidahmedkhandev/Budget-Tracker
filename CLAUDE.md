@@ -49,19 +49,22 @@ otherwise.
 Replace these placeholders with the real commands in Phase 1, and keep them
 current.
 - Local services (PostgreSQL, SeaweedFS as the local S3 store, Mailpit): copy `infra/.env.example`
-  to `infra/.env` once, then `docker compose -f infra/docker-compose.yml up -d`. Add `--profile api
-  --build` to also run the migrations and the API image (http://localhost:8080)
+  to `infra/.env` once and run `bash infra/make-local-secrets.sh` (the API's secrets, never printed),
+  then `docker compose -f infra/docker-compose.yml up -d`. Add `--profile api --build` to also run the
+  migrations and the API image (http://localhost:8080)
 - API image (from the repo root): `docker build -f backend/Dockerfile -t kitaab-api:local .`
 - Backend (run in `backend/`; `dotnet tool restore` once):
   - build: `dotnet build` (warnings are errors; also regenerates `contracts/openapi.json`)
   - test: `dotnet test`, or one project with `dotnet test --project tests/Kitaab.UnitTests`. Tests
     that need Docker skip without it (they always run in CI); the image test also needs the API image
     built and `KITAAB_API_IMAGE=kitaab-api:local`
-  - licenses: `dotnet nuget-license --input Kitaab.slnx --include-transitive --allowed-license-types allowed-licenses.json`
+  - licenses: `dotnet nuget-license --input Kitaab.slnx --include-transitive --allowed-license-types allowed-licenses.json --override-package-information license-overrides.json`
   - vulnerabilities: `dotnet list Kitaab.slnx package --vulnerable --include-transitive`
   - coverage gate: `dotnet test --project tests/Kitaab.UnitTests --coverlet --coverlet-include "[Kitaab.Domain]*" --coverlet-include "[Kitaab.Application]*" --coverlet-threshold 90`
   - run: `dotnet run --project src/Kitaab.Api` (needs `Database` and `ObjectStorage` user secrets; the
     commands are at the end of `infra/.env.example`)
+  - dev secrets (written into user secrets, only an ID printed): `dotnet run --project src/Kitaab.Api --
+    admin generate-signing-key` · `admin generate-email-hash-key` · `admin generate-dp-certificate`
   - add migration: `dotnet ef migrations add <Name> --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --output-dir Persistence/Migrations`
   - apply migrations: `dotnet ef database update --project src/Kitaab.Infrastructure --startup-project src/Kitaab.Api --connection "<conn>"`, or the bundle: `dotnet ef migrations bundle …` then `./efbundle --connection "<conn>"`
 - Mobile (run in `mobile/`; Flutter 3.50.1):
@@ -244,7 +247,8 @@ choice must leave room for [v1.1] and [later] features.
   - Server migrations and Drift migrations apply both to an empty database and
     to the previous phase's schema.
 - **Contracts**: `contracts/` is updated (OpenAPI regenerated, sync protocol,
-  test vectors).
+  test vectors). Any change to `contracts/openapi.json` regenerates mobile's
+  DTOs (`dart run swagger_parser` in `mobile/`) in the same commit.
 - **Security**: new endpoints and synced entities have authorization tests,
   and there's no PII in logs.
 - **Design**: new UI uses design-system tokens and components, and new

@@ -1,0 +1,6 @@
+[
+  { "Id": "Hangfire.Core", "Version": "1.8.25", "License": "LicenseRef-Hangfire-LGPL-3.0-or-later-ADR-0021" },
+  { "Id": "Hangfire.NetCore", "Version": "1.8.25", "License": "LicenseRef-Hangfire-LGPL-3.0-or-later-ADR-0021" },
+  { "Id": "Hangfire.AspNetCore", "Version": "1.8.25", "License": "LicenseRef-Hangfire-LGPL-3.0-or-later-ADR-0021" },
+  { "Id": "Hangfire.PostgreSql", "Version": "1.21.1", "License": "LicenseRef-Hangfire-LGPL-3.0-or-later-ADR-0021" }
+]

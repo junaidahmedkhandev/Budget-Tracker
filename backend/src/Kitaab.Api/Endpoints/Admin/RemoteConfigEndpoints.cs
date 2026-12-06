@@ -28,7 +28,8 @@ public static class RemoteConfigEndpoints
             .Produces<RemoteConfigDto>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status304NotModified)
             .ProducesValidationProblem()
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .RequireRateLimiting(Hosting.RateLimits.Config);
         return app;
     }
 

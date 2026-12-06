@@ -1,0 +1,31 @@
+{
+  "language": "en",
+  "direction": "ltr",
+  "product": "Budget Tracker",
+  "messages": {
+    "verify_email": {
+      "subject": "Confirm your email for {{product}}",
+      "text": "Hello,\n\nPlease confirm that this is your email address. Open this link within 24 hours:\n\n{{link}}\n\nIf you didn't create a {{product}} account, you can ignore this email."
+    },
+    "already_registered": {
+      "subject": "You already have a {{product}} account",
+      "text": "Hello,\n\nSomeone tried to create a {{product}} account with this email address, but it already has one.\n\nIf it was you, open the app and sign in. If you've forgotten your password, choose \"Forgot password\" in the app.\n\nIf it wasn't you, you can ignore this email. Your account hasn't changed."
+    },
+    "password_reset_link": {
+      "subject": "Reset your {{product}} password",
+      "text": "Hello,\n\nTo choose a new password, open this link within 1 hour:\n\n{{link}}\n\nIf you didn't ask for this, you can ignore this email. Your password hasn't changed."
+    },
+    "finish_sign_up": {
+      "subject": "Finish signing up for {{product}}",
+      "text": "Hello,\n\nSomeone, perhaps you, tried to sign up with this email address. It already has a {{product}} account that hasn't been confirmed yet.\n\nTo finish signing up, choose your password with this link within 1 hour:\n\n{{link}}\n\nChoosing it signs out every device that has used this account. If it wasn't you, you can ignore this email."
+    },
+    "new_sign_in": {
+      "subject": "New sign-in to your {{product}} account",
+      "text": "Hello,\n\nYour account was just signed in on a device it hasn't used before:\n\nDevice name: “{{device}}” ({{platform}}), {{time}}\n\nIf this was you, there's nothing to do.\n\nIf it wasn't you, reset your password now: choose \"Forgot password\" in the app. That signs out every device."
+    },
+    "password_was_reset": {
+      "subject": "Your {{product}} password was reset",
+      "text": "Hello,\n\nYour password was reset at {{time}}, and every device was signed out.\n\nIf you didn't do this, reset your password again right away: choose \"Forgot password\" in the app."
+    }
+  }
+}

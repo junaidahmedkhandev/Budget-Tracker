@@ -17,6 +17,17 @@ app then retries with the old token, and the user gets logged out for nothing.
   (`auth_refresh_reuse_detected`) and writes an audit event.
 - Access tokens last 15 minutes. Refresh tokens expire after 90 days without use.
 
+## Clarifications (owner, Phase 2 design review, 2026-12-06)
+- **The same successor only while it's unused.** The previous token returns the same successor only if
+  that successor hasn't been used yet. Once the successor has been used (the device moved on), the
+  previous token is a reuse, even within 60 s, and revokes the session.
+- **The window is exactly 60 s; the stored copy is gone within about 2 minutes.** The grace check refuses
+  anything consumed more than 60 s ago, whatever is stored. The Data-Protected copy is erased when the
+  successor is used, and otherwise by a Hangfire job that runs every minute (Hangfire's recurring jobs are
+  minute-based), so it stays in the database for about 2 minutes at most.
+- The session also has an absolute lifetime of 365 days (PLAN §10.2); after it, refresh fails and the
+  user signs in again, keeping local data.
+
 ## Consequences
 - Lost responses no longer log users out. The app also makes refreshes single-flight, so it doesn't
   race itself.

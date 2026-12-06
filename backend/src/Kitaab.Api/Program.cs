@@ -1,5 +1,8 @@
 using System.Text.Json.Serialization;
+using Hangfire;
+using Kitaab.Api.Admin.Cli;
 using Kitaab.Api.Endpoints.Admin;
+using Kitaab.Api.Endpoints.Identity;
 using Kitaab.Api.Hosting;
 using Kitaab.Api.Problems;
 using Kitaab.Domain.SharedKernel.Text;
@@ -9,6 +12,12 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Scalar.AspNetCore;
 using Serilog;
+
+// Development secrets (PLAN §10.2): `admin <verb>` writes them into user secrets and exits.
+if (args is ["admin", .. var adminArgs])
+{
+    return AdminCli.Run(adminArgs, Console.Out, TimeProvider.System);
+}
 
 // Fail fast if NFKC doesn't work in this runtime (PLAN §4.4): App Platform then keeps the previous
 // deployment, because this one never becomes healthy.
@@ -62,7 +71,9 @@ builder.Services.AddOpenApi(openApi => openApi.AddDocumentTransformer((document,
     return Task.CompletedTask;
 }));
 builder.Services.AddApplicationHandlers();
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
+builder.Services.AddKitaabAuthentication();
+builder.Services.AddKitaabRateLimits(builder.Configuration);
 
 if (http.TrustForwardedHeaders)
 {
@@ -95,8 +106,13 @@ app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseRequestDecompression(); // the Kestrel body limit above also applies to the decompressed body
 app.UseCors();
 
-// Phase 2 adds here, in this order: the rate limiter, the 426 app-version check, authentication and
-// authorization (PLAN §3.3, §10.1).
+// Device headers, then the 426 app-version check, then authentication, then the rate limiter (after
+// authentication, so the per-user limit knows the user), then authorization (PLAN §3.3, §10.1, §10.4).
+app.UseMiddleware<DeviceHeaders>();
+app.UseMiddleware<AppVersionCheck>();
+app.UseAuthentication();
+app.UseRateLimiter();
+app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
@@ -110,11 +126,19 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 });
 
 app.MapRemoteConfigEndpoints();
+app.MapAuthEndpoints();
+app.MapSessionEndpoints();
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
     app.MapScalarApiReference();
+    if (!StartupValidation.IsGeneratingOpenApiDocument && app.Configuration.GetValue("Jobs:RunServer", defaultValue: true))
+    {
+        // Local only: Hangfire's default dashboard filter allows requests from this machine alone. Only
+        // with the job server: mapping it opens Hangfire's storage at startup.
+        app.MapHangfireDashboard("/hangfire");
+    }
 }
 
 await app.RunAsync().ConfigureAwait(false);
