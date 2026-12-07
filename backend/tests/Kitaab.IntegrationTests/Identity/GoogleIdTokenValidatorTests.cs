@@ -71,6 +71,20 @@ public sealed class GoogleIdTokenValidatorTests : IDisposable
         (await ValidateAsync(_google.Mint(With("iss", issuer)))).Subject.ShouldNotBeEmpty();
 
     [Fact]
+    public async Task The_hosted_domain_is_passed_on_only_as_a_non_empty_string()
+    {
+        (await ValidateAsync(_google.Mint(TestGoogleIssuer.Claims(Now)))).HostedDomain.ShouldBeNull();
+        (await ValidateAsync(_google.Mint(With("hd", "company.com")))).HostedDomain.ShouldBe("company.com");
+        (await ValidateAsync(_google.Mint(With("hd", "")))).HostedDomain.ShouldBeNull();
+
+        // Not a string: whatever the library makes of it, it never matches a real domain, so no authority.
+        var odd = await ValidateAsync(_google.Mint(With("hd", 42)));
+        Kitaab.Domain.Identity.GoogleAuthority.IsAuthoritative("ALI@EXAMPLE.COM", odd.HostedDomain).ShouldBeFalse();
+        var array = await ValidateAsync(_google.Mint(With("hd", new JsonArray("example.com"))));
+        Kitaab.Domain.Identity.GoogleAuthority.IsAuthoritative("ALI@EXAMPLE.COM", array.HostedDomain).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Email_verified_may_be_the_boolean_or_the_string_true() =>
         (await ValidateAsync(_google.Mint(With("email_verified", "true")))).Email.ShouldBe("ali@example.com");
 
