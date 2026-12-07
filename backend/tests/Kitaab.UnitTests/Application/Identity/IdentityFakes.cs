@@ -74,6 +74,9 @@ public sealed class IdentityFakes : IUnitOfWork
     /// <summary>True while a transaction is open (the hashing fake refuses to run then: owner's 2A review item 3).</summary>
     public bool TransactionOpen { get; private set; }
 
+    /// <summary>True once the open transaction has locked an account row (address locks must come first: IAddressLocks).</summary>
+    public bool RowLockHeld { get; internal set; }
+
     /// <summary>Failures the next commits throw, in order (to simulate a lost race on a unique index).</summary>
     public Queue<Exception> CommitFailures { get; } = new();
 
@@ -119,6 +122,7 @@ public sealed class IdentityFakes : IUnitOfWork
             EmailChanges.Changes.AddRange(changes);
         };
         TransactionOpen = true;
+        RowLockHeld = false;
         return Task.FromResult<IUnitOfWorkTransaction>(new Transaction(this));
     }
 
@@ -216,6 +220,7 @@ public sealed class IdentityFakes : IUnitOfWork
             }
 
             owner.TransactionOpen = false;
+            owner.RowLockHeld = false;
             return ValueTask.CompletedTask;
         }
     }
@@ -238,6 +243,7 @@ public sealed class FakeAccounts(IdentityFakes db) : IAccountStore
     public Task<Account?> FindByIdForUpdateAsync(Guid id, CancellationToken cancellationToken)
     {
         db.TransactionOpen.ShouldBeTrue("a row lock needs a transaction");
+        db.RowLockHeld = true;
         Locks++;
         return Task.FromResult(Rows.GetValueOrDefault(id));
     }
@@ -813,15 +819,25 @@ public sealed class FakeEmailChanges : IEmailChangeStore
         Task.FromResult(Changes.Any(c => c.OldNormalizedEmail == normalizedEmail && c.ExpiresAt > now && c.UserId != exceptUserId));
 }
 
-/// <summary>Records the addresses locked; a lock only makes sense inside a transaction.</summary>
+/// <summary>
+/// Records the addresses locked. A lock only makes sense inside a transaction, and must come before the
+/// transaction's account row lock (the one lock order, IAddressLocks): a handler that takes it after fails its test.
+/// </summary>
 public sealed class FakeAddressLocks(IdentityFakes db) : IAddressLocks
 {
     public List<string> Locked { get; } = [];
 
+    /// <summary>Runs once while the next lock is waited for (to make a concurrent request's write appear, as the database would).</summary>
+    public Action? WhileWaiting { get; set; }
+
     public Task LockAsync(IEnumerable<string> normalizedEmails, CancellationToken cancellationToken)
     {
         db.TransactionOpen.ShouldBeTrue("an address lock lasts until the transaction ends");
+        db.RowLockHeld.ShouldBeFalse("address locks come before the account row lock (IAddressLocks), or two transactions can deadlock");
         Locked.AddRange(normalizedEmails);
+        var waiting = WhileWaiting;
+        WhileWaiting = null;
+        waiting?.Invoke();
         return Task.CompletedTask;
     }
 }

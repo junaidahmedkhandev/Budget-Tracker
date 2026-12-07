@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Kitaab.Domain.Identity;
 using Kitaab.IntegrationTests.TestServices;
 using Microsoft.EntityFrameworkCore;
 
@@ -210,7 +211,8 @@ public sealed class EmailChangeFlowTests(PostgresServer postgres, MailServer mai
         await host.CreateVerifiedAccountAsync(mail, takenEmail);
         var phone = Guid.CreateVersion7();
         var myEmail = NewEmail("me");
-        var client = host.Authorized(phone, AccessOf(await host.CreateSignedInConfirmedAccountAsync(mail, myEmail, phone)));
+        var pair = await host.CreateSignedInConfirmedAccountAsync(mail, myEmail, phone);
+        var client = host.Authorized(phone, AccessOf(pair));
 
         await RequestChangeAsync(client, await IdentityHost.ReauthAsync(client, "change_email"), takenEmail);
         await host.DispatchOutboxAsync();
@@ -218,8 +220,13 @@ public sealed class EmailChangeFlowTests(PostgresServer postgres, MailServer mai
         (await mail.WaitForAsync(takenEmail, 2, Cancel)).Select(m => m.Subject).ShouldContain("Someone tried to use your email for another Budget Tracker account");
         var notice = (await mail.WaitForAsync(myEmail, 3, Cancel)).Single(m => m.Subject == "A change of your Budget Tracker email was requested");
         (await mail.GetAsync(notice.ID, Cancel)).Text.ShouldContain(takenEmail, Case.Insensitive);
+
+        // The request is written as for a free address (owner's review of push 4, fix 2), but the taken address
+        // never gets its confirm link, so it can't be confirmed.
         await using var db = host.Database();
-        (await db.EmailChangeRequests.AnyAsync(Cancel)).ShouldBeFalse();
+        var userId = UserIdOf(pair);
+        (await db.EmailChangeRequests.SingleAsync(r => r.UserId == userId, Cancel)).NewEmail.ShouldBe(takenEmail);
+        (await mail.ToAsync(takenEmail, Cancel)).Select(m => m.Subject).ShouldNotContain("Confirm your new email for Budget Tracker");
     }
 
     [Fact]
@@ -289,7 +296,14 @@ public sealed class EmailChangeFlowTests(PostgresServer postgres, MailServer mai
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         (await InboxProvenAsync(host, userId)).ShouldBeNull("the link is gone");
-        UserIdOf(await JsonAsync(await host.GoogleSignInAsync(Guid.CreateVersion7(), sub, gmail))).ShouldNotBe(userId);
+
+        // Without the link, this Google account would be a sign-up with the old Gmail address. That address is
+        // reserved for this account's 7-day revert (ADR-0029, owner's review of push 4, fix 1), so nobody gets it.
+        await IdentityFlowTests.ShouldBeProblemAsync(
+            await host.GoogleSignInAsync(Guid.CreateVersion7(), sub, gmail), HttpStatusCode.Conflict, "auth_link_requires_sign_in");
+        await using var db = host.Database();
+        var normalized = EmailAddresses.Normalize(gmail);
+        (await db.Users.CountAsync(u => u.NormalizedEmail == normalized, Cancel)).ShouldBe(0, "no account was created with the reserved address");
     }
 
     [Fact]

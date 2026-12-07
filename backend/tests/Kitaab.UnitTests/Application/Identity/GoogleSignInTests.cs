@@ -273,6 +273,39 @@ public sealed class GoogleSignInTests
     }
 
     [Fact]
+    public async Task A_first_sign_in_that_waited_on_the_address_lock_sees_the_other_ones_link_and_signs_in_to_it()
+    {
+        // Two first sign-ins with one Google account (4b's CI): this one waits on the address lock while the
+        // other creates the account and its link and commits. The sub lookup comes after the lock, so this one
+        // finds the link instead of an account "linked to another Google account" (auth_provider_conflict).
+        var winner = new Account(
+            Guid.CreateVersion7(), Gmail, EmailAddresses.Normalize(Gmail), true, null, SecurityStamps.Create(), "en", null, false);
+        _db.AddressLocks.WhileWaiting = () =>
+        {
+            _db.Accounts.Rows[winner.Id] = winner;
+            _db.Logins.Add(winner.Id, GoogleLinking.Provider, Sub, inboxProven: true, Gmail);
+        };
+
+        var pair = await SignInAsync();
+
+        pair.User.Id.ShouldBe(winner.Id);
+        pair.IsNewAccount.ShouldBeFalse();
+        _db.Accounts.Rows.Count.ShouldBe(1);
+        _db.Logins.Rows.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Googles_address_is_locked_on_every_path_including_a_linked_sub()
+    {
+        await SignInAsync();
+        _db.AddressLocks.Locked.Clear();
+
+        await SignInAsync(device: IdentityFakes.Device(Guid.CreateVersion7()));
+
+        _db.AddressLocks.Locked.ShouldBe([EmailAddresses.Normalize(Gmail)]);
+    }
+
+    [Fact]
     public async Task Losing_the_race_twice_is_a_409()
     {
         _db.CommitFailures.Enqueue(new UniqueViolationException(IdentityConstraints.SessionsActiveDevice, new InvalidOperationException()));

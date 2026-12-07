@@ -357,6 +357,74 @@ public sealed class EmailChangeTests
         (await Should.ThrowAsync<DomainRuleException>(() => ConfirmAsync(account.Id, token))).Code.ShouldBe(IdentityErrorCodes.TokenInvalid, "expired");
     }
 
+    // The lock order (IAddressLocks): the addresses are read without a lock, locked, then the row; a change
+    // made while the confirm or revert waited makes the link invalid. (The fakes fail any handler that takes
+    // an address lock after the row lock. The simulated concurrent write is undone with the refused transaction, so
+    // these tests check that nothing was committed.)
+
+    [Fact]
+    public async Task A_confirm_whose_account_moved_while_it_waited_for_the_address_locks_is_token_invalid()
+    {
+        var (account, caller) = await SignedInAsync();
+        await RequestAsync(caller);
+        var token = await ConfirmTokenAsync(account.Id);
+        var commits = _db.Commits;
+        var moved = EmailAddresses.Normalize("ali.elsewhere@example.com");
+        _db.AddressLocks.WhileWaiting = () =>
+            _db.Accounts.Rows[account.Id] = _db.Accounts.Rows[account.Id] with { Email = "ali.elsewhere@example.com", NormalizedEmail = moved };
+
+        (await Should.ThrowAsync<DomainRuleException>(() => ConfirmAsync(account.Id, token))).Code.ShouldBe(IdentityErrorCodes.TokenInvalid);
+
+        _db.Commits.ShouldBe(commits, "the locks held were for the old address, so nothing is written");
+    }
+
+    [Fact]
+    public async Task A_confirm_whose_request_was_replaced_while_it_waited_is_token_invalid()
+    {
+        var (account, caller) = await SignedInAsync();
+        await RequestAsync(caller);
+        var token = await ConfirmTokenAsync(account.Id);
+        var commits = _db.Commits;
+        _db.AddressLocks.WhileWaiting = () =>
+            _db.EmailChanges.Requests[account.Id] = _db.EmailChanges.Requests[account.Id] with { Id = Guid.CreateVersion7() };
+
+        (await Should.ThrowAsync<DomainRuleException>(() => ConfirmAsync(account.Id, token))).Code.ShouldBe(IdentityErrorCodes.TokenInvalid);
+
+        _db.Commits.ShouldBe(commits, "the newer request has its own link");
+    }
+
+    [Fact]
+    public async Task A_revert_whose_record_went_while_it_waited_for_the_address_locks_is_token_invalid()
+    {
+        var (account, caller) = await SignedInAsync();
+        await ChangeAsync(caller);
+        var revert = await RevertTokenAsync(account.Id);
+        var commits = _db.Commits;
+        _db.AddressLocks.WhileWaiting = () => _db.EmailChanges.Changes.Clear();
+
+        (await Should.ThrowAsync<DomainRuleException>(() =>
+            _db.RevertEmailChange().HandleAsync(new RevertEmailChangeCommand(account.Id, revert), CancellationToken.None))).Code.ShouldBe(IdentityErrorCodes.TokenInvalid);
+
+        _db.Commits.ShouldBe(commits, "a concurrent revert already used the record");
+    }
+
+    [Fact]
+    public async Task A_revert_whose_account_moved_while_it_waited_for_the_address_locks_is_token_invalid()
+    {
+        var (account, caller) = await SignedInAsync();
+        await ChangeAsync(caller);
+        var revert = await RevertTokenAsync(account.Id);
+        var commits = _db.Commits;
+        var moved = EmailAddresses.Normalize("ali.elsewhere@example.com");
+        _db.AddressLocks.WhileWaiting = () =>
+            _db.Accounts.Rows[account.Id] = _db.Accounts.Rows[account.Id] with { Email = "ali.elsewhere@example.com", NormalizedEmail = moved };
+
+        (await Should.ThrowAsync<DomainRuleException>(() =>
+            _db.RevertEmailChange().HandleAsync(new RevertEmailChangeCommand(account.Id, revert), CancellationToken.None))).Code.ShouldBe(IdentityErrorCodes.TokenInvalid);
+
+        _db.Commits.ShouldBe(commits, "the locks held were for the old current address, so nothing is written");
+    }
+
     // Reverting (ADR-0029).
 
     [Fact]
