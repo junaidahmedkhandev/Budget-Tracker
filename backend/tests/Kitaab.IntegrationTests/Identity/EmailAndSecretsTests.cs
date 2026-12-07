@@ -76,6 +76,27 @@ public sealed class EmailAndSecretsTests
         email.Html.ShouldContain("&lt;script&gt;");
     }
 
+    /// <summary>The new sign-in email names the platform as users know it; the stored value is unchanged.</summary>
+    [Theory]
+    [InlineData("en", "android", "Android")]
+    [InlineData("en", "ios", "iOS")]
+    [InlineData("ur", "android", "Android")]
+    [InlineData("ur", "ios", "iOS")]
+    [InlineData("en", "web", "web")]
+    [InlineData("ur", "web", "web")]
+    public void The_new_sign_in_email_shows_the_platform_name(string language, string platform, string shown)
+    {
+        var email = EmailTemplates.Render(EmailMessageType.NewSignIn, language, "ali@example.com", new EmailValues(Device: "Redmi Note 11", Platform: platform, Time: At));
+
+        email.Text.ShouldContain("(" + shown + ")");
+        email.Html.ShouldContain("(<bdi>" + shown + "</bdi>)");
+        if (shown != platform)
+        {
+            email.Text.ShouldNotContain(platform, Case.Sensitive);
+            email.Html.ShouldNotContain(platform, Case.Sensitive);
+        }
+    }
+
     [Fact]
     public void An_unknown_language_falls_back_to_English() =>
         EmailTemplates.Render(EmailMessageType.AlreadyRegistered, "fr", "ali@example.com", new EmailValues()).Html.ShouldContain("lang=\"en\"");
