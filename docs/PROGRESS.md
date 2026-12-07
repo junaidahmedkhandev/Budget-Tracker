@@ -6,9 +6,10 @@
   `0bc635a` ("Merge pull request #8 from junaidahmedkhandev/phase-2-backend-identity", 2026-12-06).
 - **2A close-out** on branch `phase-2a-close-out` (from `main` at `0bc635a`), a small PR like Phase 1's
   #7. Claude pushes it; the owner opens it. Its contents are in "2A close-out" below.
-- **PBKDF2 timing: to be filled in.** PLAN §10.2 asks for the CI's time for one hash at 210,000
-  iterations ("Password hashing" in the run summary). The owner sends the number; until then this line
-  stays as it is, with no number made up.
+- **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
+  recorded 2026-12-07 from PR #9's CI run summary ("Password hashing"), copied exactly by the owner:
+  `One PBKDF2-HMAC-SHA512 hash at 210,000 iterations: median 109 ms of 5 (4 processors, Unix)`.
+  This is CI's CPU, not staging's: staging measures again in Phase 4 (PLAN §19 Phase 4).
 - **Next step: 2B** (`phase-2-backend-account`, table under "Phase 2 plan" below), created from `main`
   after the close-out PR merges. It starts in plan mode with its tasks, files, tests and risks, and waits
   for the owner's OK.
@@ -945,12 +946,6 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 
 ## Machine-drafted Urdu awaiting native review
 
-- `backend/src/Kitaab.Infrastructure/Email/Templates/ur.json` (Phase 2, 2A): the six account emails
-  (verify, already registered, password-reset link, finish sign-up, new sign-in with its "آلے کا نام"
-  label, password was reset): subjects and bodies.
-  CI saves every rendered email (English and Urdu) as the run's "emails" artifact for review.
-  The owner reworded five phrases on 2026-12-07 ("2A close-out" above); the rest still awaits review.
-
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
 - `mobile/l10n/app_ur.arb` (Phase 1, step 13.2): hidden amount, keypad key labels, pending and
@@ -972,6 +967,14 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 - `docs/design/visual-directions.html`: preview-only strings for the Home and Add transaction screens
   (navigation, net worth, budget, bills and entry labels; the `T.ur` table in the file). They become the
   first draft for the Phase 1–5 ARB files, where they'll be listed again.
+
+## Urdu reviewed by the owner
+
+- `backend/src/Kitaab.Infrastructure/Email/Templates/ur.json` (Phase 2, 2A), **reviewed by the owner on
+  2026-12-07**: all six account emails (verify, already registered, password-reset link, finish sign-up,
+  new sign-in with its "آلے کا نام" label, password was reset), subjects and bodies, including the five
+  rewordings made in the 2A close-out ("2A close-out" under the resume point). CI still saves every
+  rendered email (English and Urdu) as the run's "emails" artifact.
 
 ## Development phone and reference device
 
@@ -1118,8 +1121,10 @@ checked. Verified during the review (2026-12-02):
 - **2026-12-07** (2A close-out)
   - `main` pulled at `0bc635a` (PR #8, 2A, merged); branch `phase-2a-close-out` created from it.
   - Email previews use each email's real link page; new_sign_in shows "Android"/"iOS"; the owner's Urdu
-    wording in `ur.json`. One commit each (test, fix, fix), then this docs commit. PBKDF2 timing awaits
+    wording in `ur.json`. One commit each (test, fix, fix), then a docs commit. PBKDF2 timing awaited
     the owner.
+  - PR #9 green. The CI's PBKDF2 timing recorded under the resume point (median 109 ms on CI's CPU);
+    the six account emails in `ur.json` marked as reviewed by the owner.
 - **2026-12-06** (Phase 2 start)
   - Phase 1 closed: PR #7 squashed into `main` as `db4d58f`; its docs-only CI run skipped Backend and
     Mobile with "CI result" green.
