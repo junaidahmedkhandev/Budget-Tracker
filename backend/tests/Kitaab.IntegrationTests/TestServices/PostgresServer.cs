@@ -15,12 +15,25 @@ public sealed class PostgresServer : IAsyncLifetime
     private PostgreSqlContainer? _container;
     private int _databaseCount;
 
-    /// <summary>A connection string for a database that doesn't exist yet; migrating creates it.</summary>
+    /// <summary>
+    /// A connection string for a database that doesn't exist yet; migrating creates it.
+    /// <para>
+    /// Idle pooled connections are closed after 5 s (Npgsql's default is 300 s). Every test has its own
+    /// database and so its own pool (the API's, Hangfire's, the test's own contexts), and the idle connections
+    /// that finished tests left behind exhausted the server's 100 connections on PR #10 (CI #18, "53300:
+    /// sorry, too many clients already", 2B1 push 4).
+    /// </para>
+    /// </summary>
     public async Task<string> NewDatabaseAsync(CancellationToken cancellationToken)
     {
         var container = await StartAsync(cancellationToken);
         var name = $"kitaab_test_{Interlocked.Increment(ref _databaseCount)}";
-        return new NpgsqlConnectionStringBuilder(container.GetConnectionString()) { Database = name }.ConnectionString;
+        return new NpgsqlConnectionStringBuilder(container.GetConnectionString())
+        {
+            Database = name,
+            ConnectionIdleLifetime = 5,
+            ConnectionPruningInterval = 2,
+        }.ConnectionString;
     }
 
     /// <summary>A new database with every migration applied.</summary>

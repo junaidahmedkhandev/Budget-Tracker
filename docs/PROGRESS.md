@@ -29,6 +29,18 @@
 | 3 | The owner's review of 2b (item 1: without authority, `auth_link_requires_sign_in` whatever the account's state); re-auth (`POST /v1/auth/reauth`, ADR-0028); `GET`/`PATCH /v1/me`; `POST /v1/me/password` (removes unproven links and names them); `POST`/`DELETE /v1/me/google`; the emails `password_changed`, `password_added`, `google_unlinked` (en/ur); the matrix rows for the new endpoints (behaviour tests in push 5); both back-door tests end to end; mobile DTOs regenerated | backend: build, format, 831 tests (752 passed, 79 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | **green** on PR #10 (`ce02143`): CI #17 and security #36; unit 549, architecture 10, integration 272, none skipped. **Approved by the owner** |
 | 4 | Email change and revert (ADR-0029): `POST /v1/me/email`, `/v1/me/email/confirm`, `/v1/me/email/revert`; the emails `email_change_verify`, `email_change_requested`, `email_change_address_taken`, `email_changed` (en/ur); the owner's review of push 3 (a confirmed change makes every remaining Google link unproven; the confirm never proves one); the signed-in verify proving links only for an account without a password; mobile DTOs regenerated | backend: build, format, 868 tests (782 passed, 86 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | awaited |
 
+**CI round on push 4** (`1c0f895`, CI #18; security #37 green): Backend failed with 7 of 295 integration
+tests, all in `AccountFlowTests`, all at the same line: `Npgsql.PostgresException : 53300: sorry, too
+many clients already`, thrown while creating the test's database (`PostgresServer.NewMigratedDatabaseAsync`,
+`PostgresServer.cs:31`), before any assertion. Unit (563) and architecture (10) passed, as did every
+mobile job. **Cause**: test infrastructure, not the code under test. Every test gets its own database
+and so its own Npgsql pools, whose idle connections stay open for Npgsql's default 300 s. Push 4's
+new Docker tests pushed the idle connections of finished tests past PostgreSQL's 100. **Fix**: the test
+databases' connection strings close idle connections after 5 s (`ConnectionIdleLifetime = 5`,
+`ConnectionPruningInterval = 2`). The leak itself is fixed rather than hidden by raising the server's
+limit; no test or production code changed. Docker isn't available here, so the next CI run is the
+check.
+
 **The owner's review of push 3** (2026-12-07): the code is approved, including ending every other
 session on unlink. Addition, built in push 4: `inbox_proven` means proof for the account's **current**
 address, so a confirmed email change removes the unproven links and sets every remaining one to false.
