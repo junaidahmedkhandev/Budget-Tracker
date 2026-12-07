@@ -16,7 +16,15 @@ namespace Kitaab.IntegrationTests.Identity;
 public sealed class EmailAndSecretsTests
 {
     private static readonly DateTimeOffset At = new(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
-    private const string Link = "https://site.example.test/verify-email#u=0193b2d0-0000-7000-8000-000000000001&t=TOKEN";
+    private const string LinkQuery = "#u=0193b2d0-0000-7000-8000-000000000001&t=TOKEN";
+
+    /// <summary>The page each email really links to (Outbox), so the previews show what users get.</summary>
+    private static string? LinkFor(EmailMessageType type) => type switch
+    {
+        EmailMessageType.VerifyEmail => "https://site.example.test/verify-email" + LinkQuery,
+        EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp => "https://site.example.test/reset-password" + LinkQuery,
+        _ => null,
+    };
 
     public static TheoryData<EmailMessageType, string> Every()
     {
@@ -38,7 +46,8 @@ public sealed class EmailAndSecretsTests
     [MemberData(nameof(Every))]
     public void Every_email_renders_in_both_languages(EmailMessageType type, string language)
     {
-        var email = EmailTemplates.Render(type, language, "ali@example.com", new EmailValues(Link, "Redmi Note 11", "android", At));
+        var link = LinkFor(type);
+        var email = EmailTemplates.Render(type, language, "ali@example.com", new EmailValues(link, "Redmi Note 11", "android", At));
 
         email.Subject.ShouldNotBeNullOrWhiteSpace();
         foreach (var part in new[] { email.Subject, email.Text, email.Html })
@@ -47,9 +56,9 @@ public sealed class EmailAndSecretsTests
         }
 
         email.Html.ShouldContain(language == "ur" ? "<html lang=\"ur\" dir=\"rtl\">" : "<html lang=\"en\" dir=\"ltr\">");
-        if (type is EmailMessageType.VerifyEmail or EmailMessageType.PasswordResetLink)
+        if (link is not null)
         {
-            email.Text.ShouldContain(Link);
+            email.Text.ShouldContain(link);
             email.Html.ShouldContain("data-pm-no-track");
         }
 
