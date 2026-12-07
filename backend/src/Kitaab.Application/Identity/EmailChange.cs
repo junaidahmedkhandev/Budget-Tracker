@@ -10,15 +10,15 @@ namespace Kitaab.Application.Identity;
 public sealed record RequestEmailChangeCommand(Caller Caller, string NewEmail, ReauthGrant? Reauth);
 
 /// <summary>
-/// Asking to change the address (PLAN §10.2). Always 202, so the caller can't tell whether the new address
-/// has an account:
+/// Asking to change the address (PLAN §10.2). Always 202, and the same effects the caller can see, so they
+/// can't tell whether the new address has an account (owner's review of push 4):
 /// <list type="bullet">
-/// <item>Free: a pending request (one per account, 24 h, a newer one replaces it) and the confirm link to
-/// the new address.</item>
-/// <item>Taken (any state): no request; that account's owner is told someone asked to use their address.</item>
+/// <item>The pending request is written in every case (one per account, 24 h; a newer one replaces it).</item>
+/// <item>Free: the confirm link goes to the new address. Taken by an account (any state): no link, so it can never
+/// be confirmed, and that account's owner is told.</item>
+/// <item>The current address gets a notice naming the typed address: if it wasn't you, reset your password now,
+/// which rotates the stamp and so kills the pending link.</item>
 /// </list>
-/// Either way the current address gets a notice naming the new one: if it wasn't you, reset your password now,
-/// which rotates the stamp and so kills the pending link.
 /// </summary>
 public sealed class RequestEmailChangeHandler(
     IUnitOfWork unitOfWork,
@@ -50,25 +50,29 @@ public sealed class RequestEmailChangeHandler(
         emailLimiter.Acquire(emailHasher.Hash(newNormalized));
         await ReauthUse.ConsumeAsync(usedReauth, command.Reauth, caller, ReauthPurpose.ChangeEmail, now, cancellationToken).ConfigureAwait(false);
 
+        // The request is written in every case (same row, same effect on an older request's link), and the notice
+        // always names what the caller typed, so nothing in the caller's own inbox says whether the address is
+        // taken (owner's review of push 4). Only a free address gets the confirm link; a taken one can never be
+        // confirmed.
         var holder = await accounts.FindByEmailAsync(newNormalized, cancellationToken).ConfigureAwait(false);
-        if (holder is null)
+        var taken = holder is not null;
+        var request = new EmailChangeRequest(
+            Guid.CreateVersion7(now), account.Id, command.NewEmail, newNormalized, now, now + EmailLinks.LifetimeOf(EmailLinkKind.ChangeEmail));
+        await emailChanges.ReplaceRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!taken)
         {
-            var request = new EmailChangeRequest(
-                Guid.CreateVersion7(now), account.Id, command.NewEmail, newNormalized, now, now + EmailLinks.LifetimeOf(EmailLinkKind.ChangeEmail));
-            await emailChanges.ReplaceRequestAsync(request, cancellationToken).ConfigureAwait(false);
             outbox.Add(new EmailMessage(EmailMessageType.EmailChangeVerify, account.Id, EmailChangeId: request.Id));
-            outbox.Add(new EmailMessage(EmailMessageType.EmailChangeRequested, account.Id, EmailChangeId: request.Id));
         }
         else
         {
-            outbox.Add(new EmailMessage(EmailMessageType.EmailChangeAddressTaken, holder.Id));
-            outbox.Add(new EmailMessage(EmailMessageType.EmailChangeRequested, account.Id, OtherUserId: holder.Id));
+            outbox.Add(new EmailMessage(EmailMessageType.EmailChangeAddressTaken, holder!.Id));
         }
 
+        outbox.Add(new EmailMessage(EmailMessageType.EmailChangeRequested, account.Id, EmailChangeId: request.Id));
         audit.Add(
             new AuditEvent(
                 AuditEvents.EmailChangeRequested, AuditEvents.ActorUser, account.Id, AuditEvents.TargetUser, account.Id,
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["address_taken"] = holder is null ? "false" : "true" }),
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["address_taken"] = taken ? "true" : "false" }),
             now);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return default;

@@ -32,9 +32,6 @@ public interface IIdentityEmailContent
     /// <summary>The new address of a still-pending request, or null.</summary>
     Task<string?> GetPendingAddressAsync(Guid userId, Guid requestId, CancellationToken cancellationToken);
 
-    /// <summary>An account's current address, whatever its state (the address someone typed, named back to them).</summary>
-    Task<string?> GetAddressAsync(Guid userId, CancellationToken cancellationToken);
-
     /// <summary>A confirmed change's old and new addresses and a 7-day revert token, or null when the change is gone.</summary>
     Task<EmailChangedNotice?> GetEmailChangedNoticeAsync(Guid userId, Guid changeId, CancellationToken cancellationToken);
 }

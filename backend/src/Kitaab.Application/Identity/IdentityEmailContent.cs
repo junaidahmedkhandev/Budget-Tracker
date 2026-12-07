@@ -33,9 +33,6 @@ public sealed class IdentityEmailContent(
         return request is not null && request.Id == requestId ? request.NewEmail : null;
     }
 
-    public async Task<string?> GetAddressAsync(Guid userId, CancellationToken cancellationToken) =>
-        (await accounts.FindByIdAsync(userId, cancellationToken).ConfigureAwait(false))?.Email;
-
     public async Task<EmailChangedNotice?> GetEmailChangedNoticeAsync(Guid userId, Guid changeId, CancellationToken cancellationToken)
     {
         var account = await accounts.FindByIdAsync(userId, cancellationToken).ConfigureAwait(false);

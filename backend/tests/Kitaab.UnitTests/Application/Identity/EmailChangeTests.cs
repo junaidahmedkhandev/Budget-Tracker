@@ -67,20 +67,58 @@ public sealed class EmailChangeTests
     }
 
     [Fact]
-    public async Task A_taken_address_gets_the_same_answer_no_request_and_its_owner_is_told()
+    public async Task A_taken_address_gets_a_request_like_any_other_no_confirm_link_and_its_owner_is_told()
     {
         var holder = _db.AddAccount(NewAddress, deactivatedAt: IdentityFakes.Start);
         var (account, caller) = await SignedInAsync();
 
         await RequestAsync(caller);
 
-        _db.EmailChanges.Requests.ShouldBeEmpty();
+        var request = _db.EmailChanges.Requests[account.Id];
+        request.NewEmail.ShouldBe(NewAddress);
         _db.Outbox.Messages.ShouldBe(
         [
             new EmailMessage(EmailMessageType.EmailChangeAddressTaken, holder.Id),
-            new EmailMessage(EmailMessageType.EmailChangeRequested, account.Id, OtherUserId: holder.Id),
+            new EmailMessage(EmailMessageType.EmailChangeRequested, account.Id, EmailChangeId: request.Id),
         ]);
         _db.UsedReauth.Used.ShouldHaveSingleItem("spent either way, so the answer looks the same");
+    }
+
+    [Fact]
+    public async Task Free_and_taken_addresses_look_the_same_to_the_caller_and_both_replace_the_older_request()
+    {
+        // Owner's review of push 4, finding 2: the caller controls F, asks for F, then for T. F's link must die
+        // whether T is free or taken, and the notice must name what was typed in both cases.
+        foreach (var takenSecond in new[] { false, true })
+        {
+            var db = new IdentityFakes();
+            var account = db.AddAccount($"ali{takenSecond}@example.com");
+            var pair = await SignIn.StartSessionAsync(
+                account, IdentityFakes.Device(), db.Sessions, db.RefreshTokens, db.AccessTokens, db.Outbox, db.Audit, db.Time.GetUtcNow(), CancellationToken.None);
+            var caller = new Caller(account.Id, db.RefreshTokens.RowFor(pair.RefreshToken).SessionId);
+            if (takenSecond)
+            {
+                db.AddAccount("t@example.com");
+            }
+
+            ReauthGrant NewGrant() =>
+                db.ReauthTokens.Issued[db.ReauthTokens.Issue(caller.UserId, caller.SessionId, ReauthPurpose.ChangeEmail, db.Time.GetUtcNow()).Token];
+
+            await db.RequestEmailChange().HandleAsync(new RequestEmailChangeCommand(caller, "f@example.com", NewGrant()), CancellationToken.None);
+            var firstLink = (await db.EmailContent().GetEmailChangeLinkAsync(account.Id, db.EmailChanges.Requests[account.Id].Id, CancellationToken.None))!.Token;
+            db.Outbox.Messages.Clear();
+
+            await db.RequestEmailChange().HandleAsync(new RequestEmailChangeCommand(caller, "T@Example.com", NewGrant()), CancellationToken.None);
+
+            var second = db.EmailChanges.Requests[account.Id];
+            second.NewEmail.ShouldBe("T@Example.com");
+            (await db.EmailContent().GetPendingAddressAsync(account.Id, second.Id, CancellationToken.None)).ShouldBe("T@Example.com", "the notice names what was typed");
+            db.Outbox.Messages.Last().ShouldBe(new EmailMessage(EmailMessageType.EmailChangeRequested, account.Id, EmailChangeId: second.Id));
+            (await Should.ThrowAsync<DomainRuleException>(() =>
+                    db.ConfirmEmailChange().HandleAsync(new ConfirmEmailChangeCommand(account.Id, firstLink), CancellationToken.None)))
+                .Code.ShouldBe(IdentityErrorCodes.TokenInvalid, $"taken second: {takenSecond}");
+            db.Outbox.Messages.Any(m => m.Type == EmailMessageType.EmailChangeVerify).ShouldBe(!takenSecond, "a taken address never gets a confirm link");
+        }
     }
 
     [Fact]

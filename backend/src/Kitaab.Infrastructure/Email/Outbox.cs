@@ -113,7 +113,7 @@ internal sealed class EfOutbox(KitaabDbContext db, TimeProvider time, IOutboxDis
         {
             Id = Guid.CreateVersion7(now),
             Type = EmailTemplates.StoredType(message.Type),
-            Payload = JsonSerializer.Serialize(new OutboxPayload(message.UserId, message.SessionId, message.EmailChangeId, message.OtherUserId), OutboxPayload.Json),
+            Payload = JsonSerializer.Serialize(new OutboxPayload(message.UserId, message.SessionId, message.EmailChangeId), OutboxPayload.Json),
             CreatedAt = now,
             AvailableAt = now,
         });
@@ -130,8 +130,8 @@ internal sealed class EfOutbox(KitaabDbContext db, TimeProvider time, IOutboxDis
     }
 }
 
-/// <summary>IDs only, never an address or a token. Rows written before 2B1 push 4 lack the last two (null).</summary>
-internal sealed record OutboxPayload(Guid UserId, Guid? SessionId, Guid? EmailChangeId = null, Guid? OtherUserId = null)
+/// <summary>IDs only, never an address or a token. Rows written before 2B1 push 4 lack the last one (null).</summary>
+internal sealed record OutboxPayload(Guid UserId, Guid? SessionId, Guid? EmailChangeId = null)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 }
@@ -308,15 +308,12 @@ public sealed partial class OutboxDispatchJob(
             : (notice.OldAddress, new EmailValues(Link: LinkTo("revert-email", payload.UserId, notice.RevertToken), Address: notice.NewAddress));
     }
 
-    /// <summary>The notice to the current address names the address asked for: the request's, or the account that has it.</summary>
+    /// <summary>The notice to the current address names the address typed (the request's), whether or not it's taken.</summary>
     private async Task<EmailValues?> RequestedAsync(OutboxPayload payload, DateTimeOffset at, CancellationToken cancellationToken)
     {
-        var address = payload switch
-        {
-            { EmailChangeId: { } requestId } => await identity.GetPendingAddressAsync(payload.UserId, requestId, cancellationToken).ConfigureAwait(false),
-            { OtherUserId: { } other } => await identity.GetAddressAsync(other, cancellationToken).ConfigureAwait(false),
-            _ => null,
-        };
+        var address = payload.EmailChangeId is { } requestId
+            ? await identity.GetPendingAddressAsync(payload.UserId, requestId, cancellationToken).ConfigureAwait(false)
+            : null;
         return address is null ? null : new EmailValues(Time: at, Address: address);
     }
 
