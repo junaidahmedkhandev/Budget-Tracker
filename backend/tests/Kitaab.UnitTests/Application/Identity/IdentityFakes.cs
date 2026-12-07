@@ -24,6 +24,7 @@ public sealed class IdentityFakes : IUnitOfWork
         Hashing = new FakeHashing(this);
         Throttle = new FakeThrottle(this);
         UsedReauth = new FakeUsedReauthTokens(this);
+        AddressLocks = new FakeAddressLocks(this);
     }
 
     public FakeTimeProvider Time { get; } = new(Start);
@@ -63,6 +64,8 @@ public sealed class IdentityFakes : IUnitOfWork
     public FakeReauthTokens ReauthTokens { get; } = new();
 
     public FakeEmailChanges EmailChanges { get; } = new();
+
+    public FakeAddressLocks AddressLocks { get; }
 
     public FakeUsedReauthTokens UsedReauth { get; }
 
@@ -120,10 +123,10 @@ public sealed class IdentityFakes : IUnitOfWork
     }
 
     public RegisterHandler Register() =>
-        new(this, Accounts, Hashing, Breached, EmailHasher, EmailLimiter, Outbox, Audit, Entitlements, Time);
+        new(this, Accounts, EmailChanges, AddressLocks, Hashing, Breached, EmailHasher, EmailLimiter, Outbox, Audit, Entitlements, Time);
 
     public GoogleSignInHandler GoogleSignIn() =>
-        new(this, Accounts, Logins, Sessions, RefreshTokens, Google, EmailHasher, EmailLimiter, AccessTokens, Entitlements, Outbox, Audit, Time);
+        new(this, Accounts, EmailChanges, AddressLocks, Logins, Sessions, RefreshTokens, Google, EmailHasher, EmailLimiter, AccessTokens, Entitlements, Outbox, Audit, Time);
 
     public VerifyEmailHandler VerifyEmail() => new(this, Accounts, Logins, LinkTokens, Audit, Time);
 
@@ -152,9 +155,10 @@ public sealed class IdentityFakes : IUnitOfWork
     public RequestEmailChangeHandler RequestEmailChange() =>
         new(this, Accounts, EmailChanges, UsedReauth, EmailHasher, EmailLimiter, Outbox, Audit, Time);
 
-    public ConfirmEmailChangeHandler ConfirmEmailChange() => new(this, Accounts, EmailChanges, Logins, LinkTokens, Outbox, Audit, Time);
+    public ConfirmEmailChangeHandler ConfirmEmailChange() => new(this, Accounts, EmailChanges, AddressLocks, Logins, LinkTokens, Outbox, Audit, Time);
 
-    public RevertEmailChangeHandler RevertEmailChange() => new(this, Accounts, Sessions, EmailChanges, Logins, LinkTokens, Outbox, Audit, Time);
+    public RevertEmailChangeHandler RevertEmailChange() =>
+        new(this, Accounts, Sessions, EmailChanges, AddressLocks, Logins, LinkTokens, Outbox, Audit, Time);
 
     public LoginHandler Login() =>
         new(this, Accounts, Sessions, RefreshTokens, Hashing, EmailHasher, Throttle, AccessTokens, Outbox, Audit, Time);
@@ -802,6 +806,22 @@ public sealed class FakeEmailChanges : IEmailChangeStore
     public Task DeleteChangesAsync(Guid userId, CancellationToken cancellationToken)
     {
         Changes.RemoveAll(c => c.UserId == userId);
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> IsReservedForAnotherAsync(string normalizedEmail, Guid? exceptUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult(Changes.Any(c => c.OldNormalizedEmail == normalizedEmail && c.ExpiresAt > now && c.UserId != exceptUserId));
+}
+
+/// <summary>Records the addresses locked; a lock only makes sense inside a transaction.</summary>
+public sealed class FakeAddressLocks(IdentityFakes db) : IAddressLocks
+{
+    public List<string> Locked { get; } = [];
+
+    public Task LockAsync(IEnumerable<string> normalizedEmails, CancellationToken cancellationToken)
+    {
+        db.TransactionOpen.ShouldBeTrue("an address lock lasts until the transaction ends");
+        Locked.AddRange(normalizedEmails);
         return Task.CompletedTask;
     }
 }

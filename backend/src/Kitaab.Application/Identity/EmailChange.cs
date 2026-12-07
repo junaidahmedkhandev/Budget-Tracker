@@ -15,7 +15,8 @@ public sealed record RequestEmailChangeCommand(Caller Caller, string NewEmail, R
 /// <list type="bullet">
 /// <item>The pending request is written in every case (one per account, 24 h; a newer one replaces it).</item>
 /// <item>Free: the confirm link goes to the new address. Taken by an account (any state): no link, so it can never
-/// be confirmed, and that account's owner is told.</item>
+/// be confirmed, and that account's owner is told. Reserved for another account's revert (ADR-0029): no link,
+/// and nobody is told.</item>
 /// <item>The current address gets a notice naming the typed address: if it wasn't you, reset your password now,
 /// which rotates the stamp and so kills the pending link.</item>
 /// </list>
@@ -53,9 +54,10 @@ public sealed class RequestEmailChangeHandler(
         // The request is written in every case (same row, same effect on an older request's link), and the notice
         // always names what the caller typed, so nothing in the caller's own inbox says whether the address is
         // taken (owner's review of push 4). Only a free address gets the confirm link; a taken one can never be
-        // confirmed.
+        // confirmed. An address reserved for another account's revert counts as taken, and its account isn't told.
         var holder = await accounts.FindByEmailAsync(newNormalized, cancellationToken).ConfigureAwait(false);
-        var taken = holder is not null;
+        var taken = holder is not null
+                    || await emailChanges.IsReservedForAnotherAsync(newNormalized, account.Id, now, cancellationToken).ConfigureAwait(false);
         var request = new EmailChangeRequest(
             Guid.CreateVersion7(now), account.Id, command.NewEmail, newNormalized, now, now + EmailLinks.LifetimeOf(EmailLinkKind.ChangeEmail));
         await emailChanges.ReplaceRequestAsync(request, cancellationToken).ConfigureAwait(false);
@@ -63,9 +65,9 @@ public sealed class RequestEmailChangeHandler(
         {
             outbox.Add(new EmailMessage(EmailMessageType.EmailChangeVerify, account.Id, EmailChangeId: request.Id));
         }
-        else
+        else if (holder is not null)
         {
-            outbox.Add(new EmailMessage(EmailMessageType.EmailChangeAddressTaken, holder!.Id));
+            outbox.Add(new EmailMessage(EmailMessageType.EmailChangeAddressTaken, holder.Id));
         }
 
         outbox.Add(new EmailMessage(EmailMessageType.EmailChangeRequested, account.Id, EmailChangeId: request.Id));
@@ -98,6 +100,7 @@ public sealed class ConfirmEmailChangeHandler(
     IUnitOfWork unitOfWork,
     IAccountStore accounts,
     IEmailChangeStore emailChanges,
+    IAddressLocks addressLocks,
     IExternalLoginStore logins,
     IEmailLinkTokens linkTokens,
     IOutbox outbox,
@@ -126,7 +129,9 @@ public sealed class ConfirmEmailChangeHandler(
             }
 
             var request = pending;
-            if (await accounts.FindByEmailAsync(request.NewNormalizedEmail, cancellationToken).ConfigureAwait(false) is not null)
+            await addressLocks.LockAsync([request.NewNormalizedEmail, account.NormalizedEmail], cancellationToken).ConfigureAwait(false);
+            if (await accounts.FindByEmailAsync(request.NewNormalizedEmail, cancellationToken).ConfigureAwait(false) is not null
+                || await emailChanges.IsReservedForAnotherAsync(request.NewNormalizedEmail, account.Id, now, cancellationToken).ConfigureAwait(false))
             {
                 throw new UniqueViolationException(IdentityConstraints.UsersNormalizedEmail, new InvalidOperationException("The address was taken."));
             }
@@ -183,6 +188,7 @@ public sealed class RevertEmailChangeHandler(
     IAccountStore accounts,
     ISessionStore sessions,
     IEmailChangeStore emailChanges,
+    IAddressLocks addressLocks,
     IExternalLoginStore logins,
     IEmailLinkTokens linkTokens,
     IOutbox outbox,
@@ -223,6 +229,7 @@ public sealed class RevertEmailChangeHandler(
                 throw EmailLinkCheck.Invalid();
             }
 
+            await addressLocks.LockAsync([match.OldNormalizedEmail, account.NormalizedEmail], cancellationToken).ConfigureAwait(false);
             var holder = await accounts.FindByEmailAsync(match.OldNormalizedEmail, cancellationToken).ConfigureAwait(false);
             if (holder is not null && holder.Id != account.Id)
             {

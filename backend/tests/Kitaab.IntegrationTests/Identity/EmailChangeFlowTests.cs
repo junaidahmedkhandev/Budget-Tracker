@@ -51,6 +51,109 @@ public sealed class EmailChangeFlowTests(PostgresServer postgres, MailServer mai
         return (UserIdOf(pair), host.Authorized(phone, AccessOf(pair)), sub, gmail);
     }
 
+    /// <summary>
+    /// A signed-in, confirmed account at <paramref name="oldEmail"/> that moves to a new address and confirms it,
+    /// so <paramref name="oldEmail"/> is reserved for its revert. Returns the account, its client and new address.
+    /// </summary>
+    internal static async Task<(Guid UserId, HttpClient Client, string NewEmail)> ChangeAwayAsync(IdentityHost host, MailServer mail, string oldEmail)
+    {
+        var phone = Guid.CreateVersion7();
+        var pair = await host.CreateSignedInConfirmedAccountAsync(mail, oldEmail, phone);
+        var client = host.Authorized(phone, AccessOf(pair));
+        var newEmail = NewEmail("moved");
+        await RequestChangeAsync(client, await IdentityHost.ReauthAsync(client, "change_email"), newEmail);
+        await host.DispatchOutboxAsync();
+        var (userId, token, _) = await IdentityHost.LinkAsync(mail, newEmail, "confirm-email");
+        (await host.Browser().PostAsJsonAsync("/v1/me/email/confirm", new { userId, token }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await host.DispatchOutboxAsync();
+        return (userId, client, newEmail);
+    }
+
+    // The old address is reserved for the revert (owner's review of push 4, finding 1).
+
+    [Fact]
+    public async Task Registering_the_old_address_in_the_window_creates_nothing_and_the_revert_still_works()
+    {
+        await using var host = await IdentityHost.StartAsync(postgres, mail);
+        var oldEmail = NewEmail("old");
+        var (userId, _, _) = await ChangeAwayAsync(host, mail, oldEmail);
+
+        (await host.App(Guid.CreateVersion7()).PostAsJsonAsync("/v1/auth/register", new { email = oldEmail, password = "the attacker's password 2", locale = "en" }, Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+
+        var (_, revertToken, _) = await IdentityHost.LinkAsync(mail, oldEmail, "revert-email");
+        (await host.Browser().PostAsJsonAsync("/v1/me/email/revert", new { userId, token = revertToken }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await using var db = host.Database();
+        (await db.Users.AsNoTracking().SingleAsync(u => u.Id == userId, Cancel)).Email.ShouldBe(oldEmail);
+    }
+
+    [Fact]
+    public async Task A_Google_sign_up_with_the_reserved_Gmail_address_is_refused()
+    {
+        await using var host = await IdentityHost.StartAsync(postgres, mail);
+        var oldGmail = NewGmail("old");
+        await ChangeAwayAsync(host, mail, oldGmail);
+
+        await IdentityFlowTests.ShouldBeProblemAsync(
+            await host.GoogleSignInAsync(Guid.CreateVersion7(), Guid.CreateVersion7().ToString("N"), oldGmail), HttpStatusCode.Conflict, "auth_link_requires_sign_in");
+    }
+
+    [Fact]
+    public async Task Another_accounts_change_to_the_reserved_address_gets_no_link_and_its_account_isnt_told()
+    {
+        await using var host = await IdentityHost.StartAsync(postgres, mail);
+        var oldEmail = NewEmail("old");
+        await ChangeAwayAsync(host, mail, oldEmail);
+        var oldMails = (await mail.WaitForAsync(oldEmail, 4, Cancel)).Count;
+        var phone = Guid.CreateVersion7();
+        var otherEmail = NewEmail("other");
+        var other = host.Authorized(phone, AccessOf(await host.CreateSignedInConfirmedAccountAsync(mail, otherEmail, phone)));
+
+        await RequestChangeAsync(other, await IdentityHost.ReauthAsync(other, "change_email"), oldEmail);
+        await host.DispatchOutboxAsync();
+
+        (await mail.WaitForAsync(otherEmail, 3, Cancel)).Select(m => m.Subject).ShouldContain("A change of your Budget Tracker email was requested");
+        (await mail.ToAsync(oldEmail, Cancel)).Count.ShouldBe(oldMails, "no confirm link and no notice to the reserving account");
+    }
+
+    // Free and taken addresses look the same to the caller (owner's review of push 4, finding 2).
+
+    [Fact]
+    public async Task For_a_free_and_a_taken_address_the_caller_sees_the_same_answer_the_same_notice_and_the_same_effect_on_an_older_link()
+    {
+        await using var host = await IdentityHost.StartAsync(postgres, mail);
+        var takenEmail = NewEmail("taken");
+        await host.CreateVerifiedAccountAsync(mail, takenEmail);
+        var notices = new List<string>();
+
+        foreach (var second in new[] { NewEmail("free"), takenEmail })
+        {
+            var phone = Guid.CreateVersion7();
+            var myEmail = NewEmail("me");
+            var client = host.Authorized(phone, AccessOf(await host.CreateSignedInConfirmedAccountAsync(mail, myEmail, phone)));
+            var first = NewEmail("first");
+            await RequestChangeAsync(client, await IdentityHost.ReauthAsync(client, "change_email"), first);
+            await host.DispatchOutboxAsync();
+            var (userId, firstToken, _) = await IdentityHost.LinkAsync(mail, first, "confirm-email");
+
+            var response = await client.SendAsync(
+                IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/email", await IdentityHost.ReauthAsync(client, "change_email"), new { newEmail = second }), Cancel);
+            response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+            (await response.Content.ReadAsStringAsync(Cancel)).ShouldBeEmpty();
+            await host.DispatchOutboxAsync();
+
+            await IdentityFlowTests.ShouldBeValidationAsync(
+                await host.Browser().PostAsJsonAsync("/v1/me/email/confirm", new { userId, token = firstToken }, Cancel), "token", "token_invalid");
+            var summaries = await mail.WaitForAsync(myEmail, 4, Cancel);
+            var notice = summaries.Where(m => m.Subject == "A change of your Budget Tracker email was requested").ToList();
+            notice.Count.ShouldBe(2);
+            var latest = (await Task.WhenAll(notice.Select(n => mail.GetAsync(n.ID, Cancel)))).Single(m => m.Text.Contains(second, StringComparison.Ordinal));
+            notices.Add(latest.Text.Replace(second, "<ADDRESS>", StringComparison.Ordinal).Split('\n').Where(l => !l.Contains("PKT", StringComparison.Ordinal)).Aggregate((a, b) => a + "\n" + b));
+        }
+
+        notices[1].ShouldBe(notices[0], "the same notice apart from the time");
+    }
+
     private static async Task<bool?> InboxProvenAsync(IdentityHost host, Guid userId)
     {
         await using var db = host.Database();

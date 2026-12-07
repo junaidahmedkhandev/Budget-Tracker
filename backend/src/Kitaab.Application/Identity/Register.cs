@@ -27,6 +27,8 @@ public static class IdentityConstraints
 public sealed class RegisterHandler(
     IUnitOfWork unitOfWork,
     IAccountStore accounts,
+    IEmailChangeStore emailChanges,
+    IAddressLocks addressLocks,
     IPasswordHashing hashing,
     IBreachedPasswords breached,
     IEmailHasher emailHasher,
@@ -75,8 +77,14 @@ public sealed class RegisterHandler(
     {
         var now = time.GetUtcNow();
         await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
+        await addressLocks.LockAsync([normalizedEmail], cancellationToken).ConfigureAwait(false);
         var existing = await accounts.FindByEmailAsync(normalizedEmail, cancellationToken).ConfigureAwait(false);
-        if (existing is null)
+        if (existing is null && await emailChanges.IsReservedForAnotherAsync(normalizedEmail, exceptUserId: null, now, cancellationToken).ConfigureAwait(false))
+        {
+            // Reserved for an account's 7-day revert (ADR-0029): nothing is created and nothing is sent, with the
+            // same 202 and timing as any other address (the password was already checked and hashed).
+        }
+        else if (existing is null)
         {
             var id = Guid.CreateVersion7(now);
             accounts.Add(

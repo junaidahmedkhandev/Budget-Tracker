@@ -111,6 +111,10 @@ internal sealed class EmailChangeConfiguration : IEntityTypeConfiguration<EmailC
         builder.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(c => c.UserId);
         builder.HasIndex(c => c.ExpiresAt);
+
+        // An unexpired change reserves its old address for the account's revert (ADR-0029): looked up on every
+        // register, Google sign-up and email change.
+        builder.HasIndex(c => c.OldNormalizedEmail);
     }
 }
 

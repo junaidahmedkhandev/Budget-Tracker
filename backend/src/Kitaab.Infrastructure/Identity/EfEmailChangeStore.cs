@@ -62,6 +62,29 @@ internal sealed class EfEmailChangeStore(KitaabDbContext db) : IEmailChangeStore
     public Task DeleteChangesAsync(Guid userId, CancellationToken cancellationToken) =>
         db.EmailChanges.Where(c => c.UserId == userId).ExecuteDeleteAsync(cancellationToken);
 
+    public Task<bool> IsReservedForAnotherAsync(string normalizedEmail, Guid? exceptUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        db.EmailChanges.AnyAsync(
+            c => c.OldNormalizedEmail == normalizedEmail && c.ExpiresAt > now && (exceptUserId == null || c.UserId != exceptUserId),
+            cancellationToken);
+
     private static EmailChangeRecord ToRecord(EmailChangeEntity c) =>
         new(c.Id, c.UserId, c.OldEmail, c.OldNormalizedEmail, c.RevertStamp, c.ChangedAt, c.ExpiresAt);
+}
+
+/// <summary>
+/// Per-address transaction locks (<c>pg_advisory_xact_lock</c> on a 64-bit hash of the normalized address),
+/// released when the caller's transaction ends. Taken in sorted order. A hash collision only makes two
+/// unrelated addresses wait for each other briefly.
+/// </summary>
+internal sealed class PostgresAddressLocks(KitaabDbContext db) : IAddressLocks
+{
+    public async Task LockAsync(IEnumerable<string> normalizedEmails, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(normalizedEmails);
+        foreach (var address in normalizedEmails.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            await db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock(hashtextextended({address}, 0))", cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
 }

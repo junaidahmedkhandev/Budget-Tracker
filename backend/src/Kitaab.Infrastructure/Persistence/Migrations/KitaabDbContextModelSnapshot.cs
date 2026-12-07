@@ -1398,6 +1398,9 @@ namespace Kitaab.Infrastructure.Persistence.Migrations
                     b.HasIndex("ExpiresAt")
                         .HasDatabaseName("ix_email_changes_expires_at");
 
+                    b.HasIndex("OldNormalizedEmail")
+                        .HasDatabaseName("ix_email_changes_old_normalized_email");
+
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_email_changes_user_id");
 

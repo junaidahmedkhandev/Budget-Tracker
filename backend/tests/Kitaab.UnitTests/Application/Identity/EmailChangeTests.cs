@@ -121,6 +121,103 @@ public sealed class EmailChangeTests
         }
     }
 
+    // The old address is reserved for the account's revert while its change record lasts (owner's review of push 4, finding 1).
+
+    private async Task<Account> ChangedAwayFromAsync(string oldAddress)
+    {
+        var (account, caller) = await SignedInAsync(oldAddress);
+        await ChangeAsync(caller);
+        _db.Outbox.Messages.Clear();
+        return account;
+    }
+
+    [Fact]
+    public async Task Registering_a_reserved_address_creates_nothing_and_sends_nothing_with_the_usual_202()
+    {
+        var account = await ChangedAwayFromAsync("ali@example.com");
+        var hashes = _db.Hashing.Hashes;
+
+        await _db.Register().HandleAsync(new RegisterCommand("ali@example.com", "an attacker's password 1", "en"), CancellationToken.None);
+
+        _db.Accounts.Rows.Values.ShouldNotContain(a => a.NormalizedEmail == EmailAddresses.Normalize("ali@example.com"));
+        _db.Outbox.Messages.ShouldBeEmpty();
+        _db.Hashing.Hashes.ShouldBe(hashes + 1, "the password is hashed as for any address");
+        _db.AddressLocks.Locked.ShouldContain(EmailAddresses.Normalize("ali@example.com"));
+
+        // The revert still works.
+        await _db.RevertEmailChange().HandleAsync(new RevertEmailChangeCommand(account.Id, await RevertTokenAsync(account.Id)), CancellationToken.None);
+        _db.Accounts.Rows[account.Id].Email.ShouldBe("ali@example.com");
+    }
+
+    [Fact]
+    public async Task The_reservation_ends_when_the_change_record_expires()
+    {
+        await ChangedAwayFromAsync("ali@example.com");
+        _db.Time.Advance(TimeSpan.FromDays(7));
+
+        await _db.Register().HandleAsync(new RegisterCommand("ali@example.com", "a later owner's password", "en"), CancellationToken.None);
+
+        _db.Accounts.Rows.Values.ShouldContain(a => a.NormalizedEmail == EmailAddresses.Normalize("ali@example.com"));
+    }
+
+    [Fact]
+    public async Task A_Google_sign_up_with_a_reserved_address_is_refused_whatever_Googles_authority()
+    {
+        await ChangedAwayFromAsync("ali@gmail.com");
+
+        (await Should.ThrowAsync<ConflictException>(() =>
+                _db.GoogleSignIn().HandleAsync(new GoogleSignInCommand(FakeGoogle.Token("someone", "ali@gmail.com"), IdentityFakes.Device(), null), CancellationToken.None)))
+            .Code.ShouldBe(AuthCodes.LinkRequiresSignIn);
+        _db.Accounts.Rows.Values.ShouldNotContain(a => a.NormalizedEmail == EmailAddresses.Normalize("ali@gmail.com"));
+    }
+
+    [Fact]
+    public async Task A_linked_sub_still_signs_in_even_with_a_reserved_address()
+    {
+        var account = await ChangedAwayFromAsync("ali@gmail.com");
+        _db.Logins.Add(account.Id, GoogleLinking.Provider, "own-sub", inboxProven: false, "ali@gmail.com");
+
+        (await _db.GoogleSignIn().HandleAsync(new GoogleSignInCommand(FakeGoogle.Token("own-sub", "ali@gmail.com"), IdentityFakes.Device(), null), CancellationToken.None))
+            .User.Id.ShouldBe(account.Id);
+    }
+
+    [Fact]
+    public async Task Another_accounts_change_to_a_reserved_address_is_taken_and_nobody_is_told()
+    {
+        await ChangedAwayFromAsync("ali@example.com");
+        var (other, otherCaller) = await SignedInAsync("bilal@example.com");
+
+        await RequestAsync(otherCaller, "ali@example.com");
+
+        _db.EmailChanges.Requests.ShouldContainKey(other.Id);
+        _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.EmailChangeRequested, other.Id, EmailChangeId: _db.EmailChanges.Requests[other.Id].Id)]);
+    }
+
+    [Fact]
+    public async Task A_confirm_to_an_address_reserved_after_the_request_is_409()
+    {
+        var (other, otherCaller) = await SignedInAsync("bilal@example.com");
+        await RequestAsync(otherCaller, "ali@example.com");
+        var token = await ConfirmTokenAsync(other.Id);
+
+        // Meanwhile ali@example.com is registered, then changed away from: it's reserved now.
+        await ChangedAwayFromAsync("ali@example.com");
+
+        (await Should.ThrowAsync<ConflictException>(() => ConfirmAsync(other.Id, token))).Code.ShouldBe(AuthCodes.EmailAddressTaken);
+    }
+
+    [Fact]
+    public async Task The_account_may_change_back_to_its_own_reserved_address()
+    {
+        var account = await ChangedAwayFromAsync("ali@example.com");
+        var caller = new Caller(account.Id, _db.Sessions.Rows.Values.Single(s => s.UserId == account.Id && s.IsActive).Id);
+
+        await RequestAsync(caller, "ali@example.com");
+        await ConfirmAsync(account.Id, await ConfirmTokenAsync(account.Id));
+
+        _db.Accounts.Rows[account.Id].Email.ShouldBe("ali@example.com");
+    }
+
     [Fact]
     public async Task The_current_address_is_refused_before_anything_is_spent_or_counted()
     {

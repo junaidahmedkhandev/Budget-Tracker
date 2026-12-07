@@ -21,6 +21,8 @@ public sealed record GoogleSignInCommand(string IdToken, DeviceInfo Device, stri
 public sealed class GoogleSignInHandler(
     IUnitOfWork unitOfWork,
     IAccountStore accounts,
+    IEmailChangeStore emailChanges,
+    IAddressLocks addressLocks,
     IExternalLoginStore logins,
     ISessionStore sessions,
     IRefreshTokenStore refreshTokens,
@@ -80,9 +82,13 @@ public sealed class GoogleSignInHandler(
         var linked = linkedId is { } id ? await accounts.FindByIdForUpdateAsync(id, cancellationToken).ConfigureAwait(false) : null;
         Account? byEmail = null;
         var byEmailHasGoogle = false;
+        var reserved = false;
         if (linked is null)
         {
+            await addressLocks.LockAsync([normalizedEmail], cancellationToken).ConfigureAwait(false);
             var found = await accounts.FindByEmailAsync(normalizedEmail, cancellationToken).ConfigureAwait(false);
+            reserved = found is null
+                       && await emailChanges.IsReservedForAnotherAsync(normalizedEmail, exceptUserId: null, now, cancellationToken).ConfigureAwait(false);
             if (found is not null)
             {
                 byEmail = await accounts.FindByIdForUpdateAsync(found.Id, cancellationToken).ConfigureAwait(false);
@@ -91,7 +97,11 @@ public sealed class GoogleSignInHandler(
         }
 
         var authoritative = GoogleAuthority.IsAuthoritative(normalizedEmail, identity.HostedDomain);
-        var outcome = GoogleLinking.Decide(Candidate(linked, hasGoogle: true), Candidate(byEmail, byEmailHasGoogle), authoritative);
+        // An address reserved for another account's 7-day revert (ADR-0029) answers as if an account had it,
+        // whatever Google's authority: nobody may take it before its owner can revert.
+        var outcome = reserved
+            ? GoogleLinkOutcome.RequiresSignIn
+            : GoogleLinking.Decide(Candidate(linked, hasGoogle: true), Candidate(byEmail, byEmailHasGoogle), authoritative);
         switch (outcome)
         {
             case GoogleLinkOutcome.Deactivated:

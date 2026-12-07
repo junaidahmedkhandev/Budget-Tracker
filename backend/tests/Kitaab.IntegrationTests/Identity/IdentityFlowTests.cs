@@ -104,6 +104,25 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
             HeaderNames(notKnown).ShouldBe(HeaderNames(known), path);
         }
 
+        // An address reserved for another account's revert (ADR-0029; owner's review of push 4) answers the same,
+        // and nothing is created or sent.
+        var reserved = NewEmail("reserved");
+        await EmailChangeFlowTests.ChangeAwayAsync(host, mail, reserved);
+        var reservedBefore = (await mail.WaitForAsync(reserved, 4, Cancel)).Count;
+        var registerReserved = await client.PostAsJsonAsync("/v1/auth/register", new { email = reserved, password = IdentityHost.Password, locale = "en" }, Cancel);
+        var registerFree = await client.PostAsJsonAsync("/v1/auth/register", new { email = NewEmail("free"), password = IdentityHost.Password, locale = "en" }, Cancel);
+        registerReserved.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        registerFree.StatusCode.ShouldBe(registerReserved.StatusCode);
+        (await registerReserved.Content.ReadAsStringAsync(Cancel)).ShouldBe(await registerFree.Content.ReadAsStringAsync(Cancel));
+        HeaderNames(registerReserved).ShouldBe(HeaderNames(registerFree));
+        await host.DispatchOutboxAsync();
+        (await mail.ToAsync(reserved, Cancel)).Count.ShouldBe(reservedBefore, "no email to a reserved address");
+        await using (var db = host.Database())
+        {
+            var normalized = EmailAddresses.Normalize(reserved);
+            (await db.Users.CountAsync(u => u.NormalizedEmail == normalized, Cancel)).ShouldBe(0);
+        }
+
         var neverSignedUp = NewEmail("nobody");
         neverRegistered.Add(neverSignedUp);
         var wrongPassword = await host.LoginResponseAsync(Guid.CreateVersion7(), existing, "not the password 42");

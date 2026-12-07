@@ -301,6 +301,25 @@ public interface IEmailChangeStore
     Task<IReadOnlyList<EmailChangeRecord>> ListChangesAsync(Guid userId, CancellationToken cancellationToken);
 
     Task DeleteChangesAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// True when an unexpired change record of an account OTHER than <paramref name="exceptUserId"/> has this as
+    /// its old address: the address is reserved for that account's revert (ADR-0029), whatever its state.
+    /// </summary>
+    Task<bool> IsReservedForAnotherAsync(string normalizedEmail, Guid? exceptUserId, DateTimeOffset now, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Serializes the transactions that claim or release an address (register, Google sign-up, the email-change
+/// confirm and revert), so a register can't slip in between a confirm's reservation check and its commit.
+/// </summary>
+public interface IAddressLocks
+{
+    /// <summary>
+    /// Locks the normalized addresses until the caller's transaction ends (in a fixed order, so two callers
+    /// never wait on each other in a circle).
+    /// </summary>
+    Task LockAsync(IEnumerable<string> normalizedEmails, CancellationToken cancellationToken);
 }
 
 /// <summary>A valid reauthToken's contents (ADR-0028): who, on which session, for what, and its single-use ID.</summary>

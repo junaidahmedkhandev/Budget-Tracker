@@ -213,6 +213,12 @@ namespace Kitaab.Infrastructure.Persistence.Migrations
                 column: "expires_at");
 
             migrationBuilder.CreateIndex(
+                name: "ix_email_changes_old_normalized_email",
+                schema: "identity",
+                table: "email_changes",
+                column: "old_normalized_email");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_email_changes_user_id",
                 schema: "identity",
                 table: "email_changes",

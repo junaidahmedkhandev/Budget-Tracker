@@ -136,6 +136,7 @@ public static class DependencyInjection
         services.AddScoped<IExternalLoginStore, EfExternalLoginStore>();
         services.AddScoped<IUsedReauthTokens, EfUsedReauthTokens>();
         services.AddScoped<IEmailChangeStore, EfEmailChangeStore>();
+        services.AddScoped<IAddressLocks, PostgresAddressLocks>();
 
         services.AddMemoryCache();
         services.AddScoped<EfEntitlementStore>();
