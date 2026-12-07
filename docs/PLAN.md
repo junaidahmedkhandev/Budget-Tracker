@@ -1644,10 +1644,16 @@ most users never meet this.
     - **Another account's email change** to it counts as taken (no link; the reserving account isn't
       told), and its confirm is `409 email_address_taken` if the address became reserved after the request.
     - The account itself may change back to its own reserved address.
-  - Looked up by `ix_email_changes_old_normalized_email`. Register, Google sign-up, the confirm and the
-    revert take a per-address transaction lock (`pg_advisory_xact_lock` on a hash of the normalized
-    address, in sorted order). That way a register can't slip in between a confirm's check and its commit
-    and take the old address the moment the confirm releases it.
+  - Looked up by `ix_email_changes_old_normalized_email`. Register, Google sign-in (every path), the
+    confirm and the revert take a per-address transaction lock (`pg_advisory_xact_lock` on a hash of the
+    normalized address, in sorted order). That way a register can't slip in between a confirm's check and
+    its commit and take the old address the moment the confirm releases it.
+  - **One lock order**: the address locks first, then the account row lock (`FOR UPDATE`), never the
+    other way round, so two transactions can't deadlock. Google sign-in locks Google's address before it
+    even looks up the `sub`, so two first sign-ins with one Google account run one after the other and the
+    second finds the first's link. The confirm and the revert read the account's address (and the request
+    or change record) without a lock, take the address locks, lock the row, and answer `token_invalid` if
+    the address, the request or the record changed meanwhile.
 - **Signed-out verify of an account made through Google without authority** (owner's review item 6). An
   account that is unverified and has an unproven link is verified only from the signed-in app. A website
   verify answers `400 validation_failed` with `token: ["verify_requires_sign_in"]`, and changes nothing

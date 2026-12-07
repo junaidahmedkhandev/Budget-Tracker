@@ -10,8 +10,10 @@
     `/v1/me`, password and email changes (with the revert link), entitlements.
   - **2B2** on `phase-2-backend-deletion`, created from `main` after 2B1 merges: `DELETE /v1/me`,
     cancelling a deletion, the deletion email, the purge and the retention jobs.
-- **Next step**: CI on push 4b (the reserved old address and the same-looking email-change request;
-  "2B1 progress" below) on PR #10, then push 5 (entitlements endpoint, the full matrix and scrubbing). Claude reads CI with `gh` after each push.
+- **Next step**: CI on push 4c (the one lock order, Google sign-in's address lock first, and the tests
+  4b changed; "2B1 progress" below) on PR #10. Push 5 (entitlements endpoint, the full matrix and
+  scrubbing) starts only after 4c is green and the owner has seen it. Claude reads CI with `gh` after
+  each push.
 - **GitHub CLI**: installed (2.106.1) and signed in, but not on the PATH of Claude's shells. Claude runs
   it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read CI.
 - **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
@@ -28,7 +30,40 @@
 | 2b | The owner's review of push 2: Google authority (`GoogleAuthority`), `409 auth_link_requires_sign_in`, `user_logins.inbox_proven` (default false; `AccountAndEntitlements` amended on this branch, with the owner's OK), the reset removing unproven links, the signed-in verify proving them, the signed-out verify refused for Google sign-ups without authority (`verify_requires_sign_in`), `verify_email_in_app`, the clearer `google_linked` | backend: build, format, 769 tests (703 passed, 66 skipped: Docker), the coverage gate; the invisible-character check and both script suites | **green** on PR #10 (`a768485`): CI #16 and security #34; unit 515, architecture 10, integration 244, none skipped. **Approved by the owner** |
 | 3 | The owner's review of 2b (item 1: without authority, `auth_link_requires_sign_in` whatever the account's state); re-auth (`POST /v1/auth/reauth`, ADR-0028); `GET`/`PATCH /v1/me`; `POST /v1/me/password` (removes unproven links and names them); `POST`/`DELETE /v1/me/google`; the emails `password_changed`, `password_added`, `google_unlinked` (en/ur); the matrix rows for the new endpoints (behaviour tests in push 5); both back-door tests end to end; mobile DTOs regenerated | backend: build, format, 831 tests (752 passed, 79 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | **green** on PR #10 (`ce02143`): CI #17 and security #36; unit 549, architecture 10, integration 272, none skipped. **Approved by the owner** |
 | 4 | Email change and revert (ADR-0029): `POST /v1/me/email`, `/v1/me/email/confirm`, `/v1/me/email/revert`; the emails `email_change_verify`, `email_change_requested`, `email_change_address_taken`, `email_changed` (en/ur); the owner's review of push 3 (a confirmed change makes every remaining Google link unproven; the confirm never proves one); the signed-in verify proving links only for an account without a password; mobile DTOs regenerated | backend: build, format, 868 tests (782 passed, 86 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | **CI #18 failed** (7 integration tests: `53300: sorry, too many clients already`, test infrastructure; see below), fixed in `03db50e`: **CI #19 and security #38 green**; unit 563, architecture 10, integration 295, none skipped. **Reviewed by the owner: right, with two findings** (push 4b) |
-| 4b | The owner's review of push 4. Finding 1: an unexpired change record reserves its old address for the account's revert (register: same 202, nothing created or sent; Google sign-up: `auth_link_requires_sign_in`; another account's change: taken; the account itself may change back), with `ix_email_changes_old_normalized_email` (`AccountAndEntitlements` amended: the diff is only that index) and a per-address advisory lock in register, Google sign-up, confirm and revert. Finding 2: the pending request is always written, the notice always names the typed address, and only a free address gets the confirm link (`OtherUserId` removed) | backend: build, format, 880 tests (790 passed, 90 skipped: Docker), the coverage gate; the invisible-character check and both script suites; `openapi.json` unchanged | awaited |
+| 4b | The owner's review of push 4. Finding 1: an unexpired change record reserves its old address for the account's revert (register: same 202, nothing created or sent; Google sign-up: `auth_link_requires_sign_in`; another account's change: taken; the account itself may change back), with `ix_email_changes_old_normalized_email` (`AccountAndEntitlements` amended: the diff is only that index) and a per-address advisory lock in register, Google sign-up, confirm and revert. Finding 2: the pending request is always written, the notice always names the typed address, and only a free address gets the confirm link (`OtherUserId` removed) | backend: build, format, 880 tests (790 passed, 90 skipped: Docker), the coverage gate; the invisible-character check and both script suites; `openapi.json` unchanged | `4181af1`: **startup failures** during GitHub's Actions outage (CI #20, #21, security #39; no job ran). Fresh runs: **security #40 green, CI #22 failed** with 3 of 299 integration tests (unit 571, architecture 10 passed); see below. Fixed in push 4c |
+| 4c | 4b's CI and the owner's deadlock finding: **one lock order** (address locks, then the account row; the rule on `IAddressLocks`); Google sign-in takes its address lock first on every path, before the `sub` lookup (the parallel first sign-in regression); the confirm and the revert read without a lock, lock the addresses, lock the row and re-check (a changed address, request or record is `token_invalid`); the unit-test fakes fail an address lock taken after a row lock; two integration tests updated to 4b's rules | backend: build, format, 886 tests (796 passed, 90 skipped: Docker), the coverage gate; the fakes' check fails 10 tests on the old confirm/revert order and the new race test fails on the old Google order with CI's `auth_provider_conflict`; the invisible-character check and both script suites; `openapi.json` unchanged | awaited |
+
+**CI round on push 4b** (`4181af1`, 2026-12-07):
+- **The first runs never started.** CI #20 and security #39 (created 19:28:11 UTC) ended in
+  `startup_failure` within seconds, with no jobs; CI #21 (19:53:56 UTC) too. GitHub's status page showed
+  Actions as "Major Outage" ("Disruption with GitHub Actions", investigating from 19:29 UTC). `.github`
+  was unchanged since the green `03db50e`. The owner started fresh runs after GitHub recovered.
+- **The fresh runs**: security #40 green; CI #22 failed with 3 of 299 integration tests (unit 571 and
+  architecture 10 passed). Docker isn't available here, so 4b's integration tests ran first in CI:
+  1. `EmailChangeFlowTests.A_taken_address_gets_202_its_owner_is_told_and_nothing_can_be_confirmed`
+     (line 222: `True should be but was not`). The test still asserted no request row for a taken
+     address; since 4b's finding 2 the request is always written. **Test updated**: the row exists, and
+     no confirm link went to the taken address.
+  2. `EmailChangeFlowTests.After_a_change_a_proven_Gmail_link_still_signs_in_but_Forgot_password_on_the_new_address_removes_it`
+     (line 292: `HttpStatusCode.Conflict should be but was not` from its 200 check). Once the link is
+     gone, a Google sign-in with the old Gmail is a sign-up with an address reserved for the account's
+     revert, so it's `409 auth_link_requires_sign_in`: 4b's finding 1 working. **Test updated** to
+     expect that, and that no account was created.
+  3. `AccountFlowTests.Two_parallel_first_sign_ins_with_one_Google_account_make_one_account` (line 265:
+     one request got `409 auth_provider_conflict`). **A real regression from 4b**: Google sign-in looked
+     up the `sub` link before taking the address lock, so the second request waited on the lock with a
+     stale "not linked", then found the account by its address with Google already linked. **Fixed**: the
+     address lock comes first, on every path. A unit test reproduces it (the first request's link
+     appears while the second waits on the lock) and fails on the old order with the same error.
+  - No other integration test depended on what 4b changed: the other email-change tests are 4b's own
+    (they passed), and the remaining `ShouldNotBe(userId)` Google sign-ins use intruder addresses that
+    were never an account's address.
+- **The owner's deadlock finding** (review of 4b, 2026-12-08): Google sign-in took the address lock and
+  then the account row, while the confirm and the revert took the row and then the address locks. Two
+  such transactions could wait on each other until PostgreSQL's deadlock detector killed one. Now
+  there's one order everywhere (PLAN §10.2, the comment on `IAddressLocks`). The other handlers that
+  lock the account row (link Google, the password change, the email-change request) take no address
+  lock, and register takes no row lock, so only the confirm and the revert changed.
 
 **CI round on push 4** (`1c0f895`, CI #18; security #37 green): Backend failed with 7 of 295 integration
 tests, all in `AccountFlowTests`, all at the same line: `Npgsql.PostgresException : 53300: sorry, too
