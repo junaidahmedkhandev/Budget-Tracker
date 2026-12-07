@@ -10,9 +10,8 @@
     `/v1/me`, password and email changes (with the revert link), entitlements.
   - **2B2** on `phase-2-backend-deletion`, created from `main` after 2B1 merges: `DELETE /v1/me`,
     cancelling a deletion, the deletion email, the purge and the retention jobs.
-- **Next step**: CI on push 2b (Google authority and inbox proof; "2B1 progress" below) on PR #10, then
-  push 3: re-auth, `/v1/me`, password, `POST`/`DELETE /v1/me/google`, with the end-to-end tests listed
-  under "The owner's review of push 2". Claude reads CI with `gh` after each push.
+- **Next step**: CI on push 3 (re-auth, `/v1/me`, password, Google link and unlink; "2B1 progress" below)
+  on PR #10, then push 4 (email change and revert). Claude reads CI with `gh` after each push.
 - **GitHub CLI**: installed (2.106.1) and signed in, but not on the PATH of Claude's shells. Claude runs
   it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read CI.
 - **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
@@ -26,7 +25,35 @@
 |---|---|---|---|
 | 1 | The approved plan (`9436f5b`) | invisible-character check and its tests, `ci_changes_test.sh` | docs only |
 | 2 | Migration `AccountAndEntitlements` (every 2B1 table, the `free` plan, the `user_plans` backfill); Google sign-in (`POST /v1/auth/google`), the linking rule, the validator and key cache; the two Google emails (en/ur); plan rows for new accounts; mobile DTOs regenerated | backend: build, format, 732 tests (669 passed, 63 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests | **green** on PR #10 (`8bd066f`): CI #15 and security #33; unit 486, architecture 10, integration 236, none skipped |
-| 2b | The owner's review of push 2: Google authority (`GoogleAuthority`), `409 auth_link_requires_sign_in`, `user_logins.inbox_proven` (default false; `AccountAndEntitlements` amended on this branch, with the owner's OK), the reset removing unproven links, the signed-in verify proving them, the signed-out verify refused for Google sign-ups without authority (`verify_requires_sign_in`), `verify_email_in_app`, the clearer `google_linked` | listed in the push's commit; see below | see below |
+| 2b | The owner's review of push 2: Google authority (`GoogleAuthority`), `409 auth_link_requires_sign_in`, `user_logins.inbox_proven` (default false; `AccountAndEntitlements` amended on this branch, with the owner's OK), the reset removing unproven links, the signed-in verify proving them, the signed-out verify refused for Google sign-ups without authority (`verify_requires_sign_in`), `verify_email_in_app`, the clearer `google_linked` | backend: build, format, 769 tests (703 passed, 66 skipped: Docker), the coverage gate; the invisible-character check and both script suites | **green** on PR #10 (`a768485`): CI #16 and security #34; unit 515, architecture 10, integration 244, none skipped. **Approved by the owner** |
+| 3 | The owner's review of 2b (item 1: without authority, `auth_link_requires_sign_in` whatever the account's state); re-auth (`POST /v1/auth/reauth`, ADR-0028); `GET`/`PATCH /v1/me`; `POST /v1/me/password` (removes unproven links and names them); `POST`/`DELETE /v1/me/google`; the emails `password_changed`, `password_added`, `google_unlinked` (en/ur); the matrix rows for the new endpoints (behaviour tests in push 5); both back-door tests end to end; mobile DTOs regenerated | backend: build, format, 831 tests (752 passed, 79 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | awaited |
+
+**Decisions made while building push 3** (recorded in PLAN §10.2):
+- **`DELETE /v1/me/google` also ends every other session** (reason `user_revoked`). It's the "if it wasn't
+  you" step in `google_linked`, and a Google account linked by someone else may already have a session.
+  An honest user removing their own Google sign-in therefore signs out their other devices too;
+  `google_unlinked` says so.
+- **The link stores the Google account's address** as its display name (`user_logins.provider_display_name`),
+  so `/v1/me` and the password-change answer can name it. It's the user's own data, shown only to them,
+  and the 2B2 purge deletes it with the row.
+- **`POST /v1/me/password` answers `200 {removedSignInMethods}`** instead of 204, so the app can name the
+  removed Google sign-in (owner's review of push 2, item 2).
+- **`DELETE /v1/me/google` doesn't require a verified address** (owner: signed in and a reauthToken);
+  `POST /v1/me/google` does (PLAN §2.4).
+- **The `/v1/me` route templates are `/v1/me/`** (a route group with an empty pattern, like
+  `/v1/sessions/`). The URL `/v1/me` works; only the matrix keys show the slash.
+
+**The owner's review of push 2b** (2026-12-07): the authority rule, the in-app verify rule,
+`inbox_proven`, the reset removing unproven links, the regenerated migration and the new emails are
+approved, with two additions:
+1. Without authority, the Google sign-in answer reveals nothing about an existing account: always `409
+   auth_link_requires_sign_in`, whether that account is deactivated, linked to another Google account or
+   unverified. A linked `sub` works as before (done in push 3, with tests).
+2. **For 2C and 2F**: an in-app verify needs App Links, which arrive with the website in Phase 4. Until
+   then, and for anyone whose email app opens the link in a browser, the website's verify page explains
+   `verify_requires_sign_in` in plain words: open the link on the phone where you're signed in, or use
+   Forgot password, which verifies the address but removes the Google sign-in that wasn't confirmed
+   (Google can be added again from Settings). The app's and the website's texts say the same thing.
 
 **The owner's review of push 2** (2026-12-07): the validator, the key cache, the linking table and the four
 deviations are approved. One gap was found: Google is only authoritative for Gmail and its own Workspace
@@ -59,7 +86,13 @@ Approved fix (option B of two, PLAN §10.2):
 - The "verify your email" banner says that until the address is confirmed, anyone with access to that
   inbox can reset the password and take the account (PLAN §10.2 accepted risk).
 - Verify links for a Google sign-up without authority work only when opened in the signed-in app; the
-  website page (2F) shows `verify_requires_sign_in` as "open this link in the app".
+  website page (2F) shows `verify_requires_sign_in` as "open this link in the app". Until App Links arrive
+  with the website (Phase 4), and for email apps that open links in a browser, the page also offers
+  Forgot password, which verifies the address but removes the unconfirmed Google sign-in (it can be
+  added again from Settings); the app and the website use the same words (owner's review of 2b, item 2).
+- Re-authenticate right before each sensitive action and send the reauthToken once, in `X-Reauth-Token`
+  (ADR-0028); after five wrong passwords the session ends (`auth_session_revoked`).
+- After a password change, show `removedSignInMethods` (the Google address), with how to add Google again.
 
 **Notes for 2B2** (owner, 2026-12-07):
 - The "Keep my account" restore link sets a new password through an emailed link, so it must also remove
@@ -1120,6 +1153,7 @@ proposals, including D1–D19 and the six Section 4 proposals.
 | 0025 | Visual direction: A, Sukoon | Accepted (approval) |
 | 0026 | Install on as many Android phones as possible (minSdk 24, three ABIs, no required hardware, 1–2 GB RAM) | Accepted (owner, Phase 1); amends 0014 and 0017; amended 2026-12-05: no emulators until release |
 | 0027 | Memory budget: what is measured, and the numbers (MiB; Home on the compiled release build at 720 × 1600) | Accepted (owner, 2026-12-05, with changes); PLAN §3.4 updated |
+| 0028 | Re-authentication tokens: purpose-bound, single-use, in a header (five wrong passwords end the session) | Accepted (owner, 2B plan, 2026-12-07); built in 2B1 push 3 |
 
 ### SPEC.md changes made in Phase 0 (owner-approved)
 
@@ -1258,7 +1292,7 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
   approved in 2A ("ری سیٹ کریں", "پاس ورڈ بنائیں"): `google_link_reset` (set your password to use Google
   sign-in), `google_linked` (Google sign-in was added; reworded in push 2b with the two things to do if it
   wasn't the owner) and `verify_email_in_app` (push 2b: confirm in the app; the link doesn't work in a
-  browser). All are in CI's "emails" artifact.
+  browser). Push 3: `password_changed`, `password_added` and `google_unlinked`. All are in CI's "emails" artifact.
 
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
