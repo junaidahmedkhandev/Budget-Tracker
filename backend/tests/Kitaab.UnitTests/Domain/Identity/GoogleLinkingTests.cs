@@ -63,11 +63,20 @@ public sealed class GoogleLinkingTests
         GoogleLinking.Decide(null, Verified with { EmailConfirmed = false, PasswordUnconfirmed = true }, authoritative: false)
             .ShouldBe(GoogleLinkOutcome.RequiresSignIn, "no reset email without authority");
 
-        // Authority doesn't change the cases decided before it.
+        // A linked sub and a free address are decided before authority.
         GoogleLinking.Decide(Verified, null, authoritative: false).ShouldBe(GoogleLinkOutcome.SignInLinked);
+        GoogleLinking.Decide(Verified with { Deactivated = true }, null, authoritative: false).ShouldBe(GoogleLinkOutcome.Deactivated);
         GoogleLinking.Decide(null, null, authoritative: false).ShouldBe(GoogleLinkOutcome.Create);
-        GoogleLinking.Decide(null, Verified with { Deactivated = true }, authoritative: false).ShouldBe(GoogleLinkOutcome.Deactivated);
-        GoogleLinking.Decide(null, Verified with { HasGoogleLogin = true }, authoritative: false).ShouldBe(GoogleLinkOutcome.ProviderConflict);
+    }
+
+    [Fact]
+    public void Without_authority_the_answer_reveals_nothing_about_the_existing_accounts_state()
+    {
+        // Deactivated, linked to another Google account, unverified: all the same answer (owner's review of 2b).
+        GoogleLinking.Decide(null, Verified with { Deactivated = true }, authoritative: false).ShouldBe(GoogleLinkOutcome.RequiresSignIn);
+        GoogleLinking.Decide(null, Verified with { HasGoogleLogin = true }, authoritative: false).ShouldBe(GoogleLinkOutcome.RequiresSignIn);
+        GoogleLinking.Decide(null, Verified with { Deactivated = true, HasGoogleLogin = true, EmailConfirmed = false }, authoritative: false)
+            .ShouldBe(GoogleLinkOutcome.RequiresSignIn);
     }
 
     [Theory]

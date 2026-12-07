@@ -96,6 +96,15 @@ public static class GoogleLinking
             return GoogleLinkOutcome.Create;
         }
 
+        if (!authoritative)
+        {
+            // Google may have verified the address years ago; the inbox may have changed hands since. The
+            // answer is the same whatever the account's state (deactivated, linked elsewhere, unverified), so
+            // it says nothing about that account to someone who may only have held the address once (owner's
+            // review of push 2b).
+            return GoogleLinkOutcome.RequiresSignIn;
+        }
+
         if (byEmail.Deactivated)
         {
             return GoogleLinkOutcome.Deactivated;
@@ -105,12 +114,6 @@ public static class GoogleLinking
         {
             // One Google identity per account; the account's own Google account isn't this one.
             return GoogleLinkOutcome.ProviderConflict;
-        }
-
-        if (!authoritative)
-        {
-            // Google may have verified the address years ago; the inbox may have changed hands since.
-            return GoogleLinkOutcome.RequiresSignIn;
         }
 
         return !byEmail.EmailConfirmed || byEmail.PasswordUnconfirmed
