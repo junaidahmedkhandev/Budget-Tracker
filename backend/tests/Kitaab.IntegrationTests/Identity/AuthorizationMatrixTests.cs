@@ -35,6 +35,7 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         ["POST /v1/auth/email/verify"] = Access.Anonymous,
         ["POST /v1/auth/email/resend"] = Access.Anonymous,
         ["POST /v1/auth/login"] = Access.Anonymous,
+        ["POST /v1/auth/google"] = Access.Anonymous,
         ["POST /v1/auth/refresh"] = Access.Anonymous,
         ["POST /v1/auth/password/forgot"] = Access.Anonymous,
         ["POST /v1/auth/password/reset"] = Access.Anonymous,

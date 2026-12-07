@@ -17,4 +17,7 @@ public static class IdentityErrorCodes
 
     /// <summary>An email-link token that is malformed, expired, already used or for someone else: one code for all.</summary>
     public const string TokenInvalid = "token_invalid";
+
+    /// <summary>An email change to the address the account already has.</summary>
+    public const string EmailUnchanged = "email_unchanged";
 }

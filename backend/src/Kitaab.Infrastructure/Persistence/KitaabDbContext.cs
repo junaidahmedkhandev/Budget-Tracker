@@ -40,6 +40,18 @@ public sealed class KitaabDbContext(DbContextOptions<KitaabDbContext> options)
 
     public DbSet<AuditEventEntity> AuditEvents => Set<AuditEventEntity>();
 
+    public DbSet<EmailChangeRequestEntity> EmailChangeRequests => Set<EmailChangeRequestEntity>();
+
+    public DbSet<EmailChangeEntity> EmailChanges => Set<EmailChangeEntity>();
+
+    public DbSet<UsedReauthTokenEntity> UsedReauthTokens => Set<UsedReauthTokenEntity>();
+
+    public DbSet<Entitlements.PlanEntity> Plans => Set<Entitlements.PlanEntity>();
+
+    public DbSet<Entitlements.PlanFeatureEntity> PlanFeatures => Set<Entitlements.PlanFeatureEntity>();
+
+    public DbSet<Entitlements.UserPlanEntity> UserPlans => Set<Entitlements.UserPlanEntity>();
+
     public DbSet<OutboxMessageEntity> OutboxMessages => Set<OutboxMessageEntity>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();

@@ -20,6 +20,9 @@ public sealed record EmailLinkRequest(Guid? UserId, string? Token);
 
 public sealed record LoginRequest(string? Email, string? Password, DeviceRequest? Device);
 
+/// <param name="Locale">The language for a new account's emails (<c>en</c> when absent); an existing account keeps its own.</param>
+public sealed record GoogleSignInRequest(string? IdToken, DeviceRequest? Device, string? Locale);
+
 public sealed record RefreshRequest(string? RefreshToken, Guid? DeviceId);
 
 public sealed record ResetPasswordRequest(Guid? UserId, string? Token, string? NewPassword);
@@ -59,6 +62,12 @@ public static class AuthEndpoints
             .Produces<TokenPair>().ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
+        auth.MapPost("/google", GoogleAsync)
+            .WithName("GoogleSignIn").WithSummary("Sign in or sign up with a Google ID token (PLAN §10.2 linking rules)")
+            .RequireRateLimiting(RateLimits.SignIn)
+            .Produces<TokenPair>().ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         auth.MapPost("/refresh", RefreshAsync)
             .WithName("Refresh").WithSummary("Rotate the refresh token (ADR-0012)")
             .RequireRateLimiting(RateLimits.Refresh)
@@ -111,6 +120,14 @@ public static class AuthEndpoints
         RequireAll(("email", body.Email), ("password", body.Password), ("device", body.Device));
         var device = ToDevice(body.Device!, DeviceHeaders.DeviceIdOf(http));
         var pair = await handler.HandleAsync(new LoginCommand(body.Email!, body.Password!, device), cancellationToken).ConfigureAwait(false);
+        return NoStore(http, TypedResults.Ok(pair));
+    }
+
+    private static async Task<IResult> GoogleAsync(GoogleSignInRequest body, HttpContext http, ICommandHandler<GoogleSignInCommand, TokenPair> handler, CancellationToken cancellationToken)
+    {
+        RequireAll(("idToken", body.IdToken), ("device", body.Device));
+        var device = ToDevice(body.Device!, DeviceHeaders.DeviceIdOf(http));
+        var pair = await handler.HandleAsync(new GoogleSignInCommand(body.IdToken!, device, body.Locale), cancellationToken).ConfigureAwait(false);
         return NoStore(http, TypedResults.Ok(pair));
     }
 

@@ -22,9 +22,20 @@ public sealed class EmailAndSecretsTests
     private static string? LinkFor(EmailMessageType type) => type switch
     {
         EmailMessageType.VerifyEmail => "https://site.example.test/verify-email" + LinkQuery,
-        EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp => "https://site.example.test/reset-password" + LinkQuery,
+        EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp or EmailMessageType.GoogleLinkReset =>
+            "https://site.example.test/reset-password" + LinkQuery,
         _ => null,
     };
+
+    /// <summary>A new email with a link must get its page above, or its preview would show no link at all.</summary>
+    [Theory]
+    [MemberData(nameof(Every))]
+    public void Every_email_with_a_link_has_its_page_in_the_previews(EmailMessageType type, string language)
+    {
+        var withLink = EmailTemplates.Render(type, language, "ali@example.com", new EmailValues(Link: "LINK-PLACEHOLDER-CHECK"));
+
+        (LinkFor(type) is not null).ShouldBe(withLink.Text.Contains("LINK-PLACEHOLDER-CHECK", StringComparison.Ordinal), type.ToString());
+    }
 
     public static TheoryData<EmailMessageType, string> Every()
     {

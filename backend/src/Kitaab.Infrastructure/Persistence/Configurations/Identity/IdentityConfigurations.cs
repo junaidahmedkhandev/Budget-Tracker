@@ -79,6 +79,49 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
     }
 }
 
+internal sealed class EmailChangeRequestConfiguration : IEntityTypeConfiguration<EmailChangeRequestEntity>
+{
+    public void Configure(EntityTypeBuilder<EmailChangeRequestEntity> builder)
+    {
+        builder.ToTable("email_change_requests", IdentityModel.Schema);
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.NewEmail).HasMaxLength(EmailAddresses.MaxLength);
+        builder.Property(r => r.NewNormalizedEmail).HasMaxLength(EmailAddresses.MaxLength);
+        builder.HasOne<User>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+
+        // One pending change per account: a newer request replaces the older one.
+        builder.HasIndex(r => r.UserId).IsUnique().HasDatabaseName("ux_email_change_requests_user");
+        builder.HasIndex(r => r.ExpiresAt);
+    }
+}
+
+internal sealed class EmailChangeConfiguration : IEntityTypeConfiguration<EmailChangeEntity>
+{
+    public void Configure(EntityTypeBuilder<EmailChangeEntity> builder)
+    {
+        builder.ToTable("email_changes", IdentityModel.Schema);
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.OldEmail).HasMaxLength(EmailAddresses.MaxLength);
+        builder.Property(c => c.OldNormalizedEmail).HasMaxLength(EmailAddresses.MaxLength);
+        builder.Property(c => c.RevertStamp).HasMaxLength(64);
+        builder.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(c => c.UserId);
+        builder.HasIndex(c => c.ExpiresAt);
+    }
+}
+
+internal sealed class UsedReauthTokenConfiguration : IEntityTypeConfiguration<UsedReauthTokenEntity>
+{
+    public void Configure(EntityTypeBuilder<UsedReauthTokenEntity> builder)
+    {
+        builder.ToTable("used_reauth_tokens", IdentityModel.Schema);
+        builder.HasKey(t => t.Jti).HasName("pk_used_reauth_tokens");
+        builder.HasOne<SessionEntity>().WithMany().HasForeignKey(t => t.SessionId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(t => t.SessionId);
+        builder.HasIndex(t => t.ExpiresAt);
+    }
+}
+
 internal sealed class LoginThrottleConfiguration : IEntityTypeConfiguration<LoginThrottleEntity>
 {
     public void Configure(EntityTypeBuilder<LoginThrottleEntity> builder)

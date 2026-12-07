@@ -3,6 +3,7 @@
 export 'models/device_request.dart';
 export 'models/email_link_request.dart';
 export 'models/email_request.dart';
+export 'models/google_sign_in_request.dart';
 export 'models/http_validation_problem_details.dart';
 export 'models/localized_text.dart';
 export 'models/login_request.dart';

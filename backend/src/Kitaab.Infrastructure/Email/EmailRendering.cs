@@ -65,6 +65,8 @@ public static class EmailTemplates
         EmailMessageType.FinishSignUp => "finish_sign_up",
         EmailMessageType.NewSignIn => "new_sign_in",
         EmailMessageType.PasswordWasReset => "password_was_reset",
+        EmailMessageType.GoogleLinkReset => "google_link_reset",
+        EmailMessageType.GoogleLinked => "google_linked",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 

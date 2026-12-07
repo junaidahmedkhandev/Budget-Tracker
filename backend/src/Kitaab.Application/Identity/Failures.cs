@@ -14,6 +14,44 @@ public static class AuthCodes
 
     /// <summary>A 409: two sign-ins on one device at the same moment, and the retry lost too.</summary>
     public const string SignInConflict = "auth_sign_in_conflict";
+
+    /// <summary>A 401: the Google ID token failed validation (signature, issuer, audience, expiry or claims).</summary>
+    public const string SocialTokenInvalid = "auth_social_token_invalid";
+
+    /// <summary>
+    /// A 409: Google can't be linked to an account whose address is unverified or whose password is
+    /// unconfirmed; a reset link was emailed to that address (PLAN §10.2).
+    /// </summary>
+    public const string LinkRequiresVerification = "auth_link_requires_verification";
+
+    /// <summary>A 409: the account with this address is linked to a different Google account.</summary>
+    public const string ProviderConflict = "auth_provider_conflict";
+
+    /// <summary>A 503: Google's keys can't be fetched (and none were since start), or Google sign-in isn't configured.</summary>
+    public const string ProviderUnavailable = "auth_provider_unavailable";
+
+    /// <summary>A 403: the action needs a valid, unused reauthToken for its purpose (ADR-0028).</summary>
+    public const string ReauthRequired = "auth_reauth_required";
+
+    /// <summary>A 403: the action needs a verified email address (PLAN §2.4).</summary>
+    public const string EmailNotVerified = "auth_email_not_verified";
+
+    /// <summary>A 409: the address was taken by another account before this change could be confirmed or reverted.</summary>
+    public const string EmailAddressTaken = "email_address_taken";
+}
+
+/// <summary>A 403 with a stable code: the caller is authenticated, but this action needs more.</summary>
+public sealed class ForbiddenException(string code) : Exception(code)
+{
+    public string Code { get; } = code;
+}
+
+/// <summary>A 503 with a stable code and <c>Retry-After</c>: a service the request depends on is unavailable.</summary>
+public sealed class ServiceUnavailableException(string code, TimeSpan retryAfter) : Exception(code)
+{
+    public string Code { get; } = code;
+
+    public TimeSpan RetryAfter { get; } = retryAfter;
 }
 
 /// <summary>A 401 with a stable code: the caller isn't (or is no longer) authenticated.</summary>

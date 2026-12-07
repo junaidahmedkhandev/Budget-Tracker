@@ -23,6 +23,15 @@ public enum SessionEndReason
 
     /// <summary>The account was deleted (deactivated).</summary>
     AccountDeactivated,
+
+    /// <summary>The password was changed from a signed-in session, which ends every other session.</summary>
+    PasswordChanged,
+
+    /// <summary>Too many wrong passwords on re-authentication from this session (ADR-0028).</summary>
+    ReauthFailed,
+
+    /// <summary>An email change was reverted from the old address's link, which ends every session (ADR-0029).</summary>
+    EmailReverted,
 }
 
 /// <summary>Session rules (PLAN §10.2).</summary>
@@ -65,6 +74,9 @@ public static class Sessions
         SessionEndReason.RefreshReuse => "refresh_reuse",
         SessionEndReason.PasswordReset => "password_reset",
         SessionEndReason.AccountDeactivated => "account_deactivated",
+        SessionEndReason.PasswordChanged => "password_changed",
+        SessionEndReason.ReauthFailed => "reauth_failed",
+        SessionEndReason.EmailReverted => "email_reverted",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null),
     };
 

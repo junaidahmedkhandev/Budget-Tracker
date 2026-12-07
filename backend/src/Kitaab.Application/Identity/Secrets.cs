@@ -58,4 +58,6 @@ public static class AuditEvents
     public const string SessionRevoked = "session_revoked";
     public const string PasswordResetRequested = "password_reset_requested";
     public const string PasswordReset = "password_reset";
+    public const string GoogleLinked = "google_linked";
+    public const string GoogleLinkRefused = "google_link_refused";
 }

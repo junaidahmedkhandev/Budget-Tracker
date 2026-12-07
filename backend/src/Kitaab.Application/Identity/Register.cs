@@ -1,4 +1,5 @@
 using Kitaab.Application.Abstractions;
+using Kitaab.Application.Entitlements.Contracts;
 using Kitaab.Application.Notifications.Contracts;
 using Kitaab.Domain.Identity;
 using Kitaab.Domain.SharedKernel.Errors;
@@ -13,6 +14,7 @@ public static class IdentityConstraints
 {
     public const string UsersNormalizedEmail = "ux_users_normalized_email";
     public const string SessionsActiveDevice = "ux_sessions_active_device";
+    public const string UserLoginsKey = "pk_user_logins";
 }
 
 /// <summary>
@@ -31,6 +33,7 @@ public sealed class RegisterHandler(
     IEmailRateLimiter emailLimiter,
     IOutbox outbox,
     IAuditLog audit,
+    IDefaultPlanAssignment entitlements,
     TimeProvider time) : ICommandHandler<RegisterCommand, Done>
 {
     public static readonly IReadOnlyList<string> Locales = ["en", "ur"];
@@ -81,6 +84,7 @@ public sealed class RegisterHandler(
                     id, command.Email, normalizedEmail, EmailConfirmed: false, passwordHash, SecurityStamps.Create(), command.Locale,
                     DeactivatedAt: null, PasswordUnconfirmed: true),
                 now);
+            entitlements.AssignDefault(id, now);
             outbox.Add(new EmailMessage(EmailMessageType.VerifyEmail, id));
             audit.Add(new AuditEvent(AuditEvents.AccountRegistered, AuditEvents.ActorUser, id, AuditEvents.TargetUser, id, Empty), now);
         }

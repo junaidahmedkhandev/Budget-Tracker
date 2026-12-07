@@ -8,12 +8,14 @@ namespace Kitaab.Application.Identity;
 public sealed record LoginCommand(string Email, string Password, DeviceInfo Device);
 
 /// <summary>The response to a sign-in or refresh (PLAN §10.3 <c>TokenPair</c>).</summary>
+/// <param name="IsNewAccount">True only when a Google sign-in created the account; false for every other sign-in and refresh.</param>
 public sealed record TokenPair(
     string AccessToken,
     DateTimeOffset AccessTokenExpiresAt,
     string RefreshToken,
     DateTimeOffset RefreshTokenExpiresAt,
-    SignedInUser User);
+    SignedInUser User,
+    bool IsNewAccount = false);
 
 public sealed record SignedInUser(Guid Id, string Email, bool EmailVerified);
 
@@ -142,9 +144,12 @@ public sealed class LoginHandler(
 }
 
 
-/// <summary>Starting a session after a successful sign-in (password now; Google in 2B).</summary>
+/// <summary>Starting a session after a successful sign-in (password or Google).</summary>
 public static class SignIn
 {
+    /// <param name="notifyNewDevice">
+    /// False only for a brand-new account's first session (Google sign-up): there's no earlier device to warn.
+    /// </param>
     public static async Task<TokenPair> StartSessionAsync(
         Account account,
         DeviceInfo device,
@@ -154,7 +159,8 @@ public static class SignIn
         IOutbox outbox,
         IAuditLog audit,
         DateTimeOffset now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool notifyNewDevice = true)
     {
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(device);
@@ -182,7 +188,7 @@ public static class SignIn
         refreshTokens.Add(Guid.CreateVersion7(now), session.Id, RefreshTokens.Hash(refreshToken), now, refreshExpiresAt);
         var access = accessTokens.Issue(account.Id, session.Id, now);
 
-        if (newDevice)
+        if (newDevice && notifyNewDevice)
         {
             outbox.Add(new EmailMessage(EmailMessageType.NewSignIn, account.Id, session.Id));
         }

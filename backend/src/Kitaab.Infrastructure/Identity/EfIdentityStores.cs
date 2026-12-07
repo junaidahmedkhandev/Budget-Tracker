@@ -4,6 +4,7 @@ using Kitaab.Domain.Identity;
 using Kitaab.Infrastructure.Persistence;
 using Kitaab.Infrastructure.Persistence.Identity;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -89,7 +90,33 @@ internal sealed class EfAccountStore(KitaabDbContext db) : IAccountStore
         ?? throw new InvalidOperationException("The account doesn't exist.");
 
     private static Account ToAccount(User user) => new(
-        user.Id, user.Email!, user.NormalizedEmail!, user.EmailConfirmed, user.PasswordHash, user.SecurityStamp!, user.Locale, user.DeactivatedAt, user.PasswordUnconfirmed);
+        user.Id, user.Email!, user.NormalizedEmail!, user.EmailConfirmed, user.PasswordHash, user.SecurityStamp!, user.Locale, user.DeactivatedAt, user.PasswordUnconfirmed,
+        user.CreatedAt);
+}
+
+/// <summary>identity.user_logins (Identity's standard table), keyed by (provider, provider key).</summary>
+internal sealed class EfExternalLoginStore(KitaabDbContext db) : IExternalLoginStore
+{
+    public async Task<Guid?> FindUserAsync(string provider, string providerKey, CancellationToken cancellationToken)
+    {
+        var login = await db.UserLogins.AsNoTracking()
+            .FirstOrDefaultAsync(l => l.LoginProvider == provider && l.ProviderKey == providerKey, cancellationToken).ConfigureAwait(false);
+        return login?.UserId;
+    }
+
+    public async Task<IReadOnlyList<string>> ListProvidersAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.UserLogins.AsNoTracking()
+            .Where(l => l.UserId == userId).Select(l => l.LoginProvider).Distinct()
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<bool> IsLinkedAsync(Guid userId, string provider, string providerKey, CancellationToken cancellationToken) =>
+        db.UserLogins.AnyAsync(l => l.UserId == userId && l.LoginProvider == provider && l.ProviderKey == providerKey, cancellationToken);
+
+    public void Add(Guid userId, string provider, string providerKey) =>
+        db.UserLogins.Add(new IdentityUserLogin<Guid> { UserId = userId, LoginProvider = provider, ProviderKey = providerKey, ProviderDisplayName = provider });
+
+    public Task<int> RemoveAllAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.UserLogins.Where(l => l.UserId == userId).ExecuteDeleteAsync(cancellationToken);
 }
 
 internal sealed class EfSessionStore(KitaabDbContext db) : ISessionStore

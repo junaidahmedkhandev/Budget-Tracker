@@ -51,6 +51,62 @@ public sealed class SessionEntity
 
     /// <summary>Why the session ended (Kitaab.Domain.Identity.Sessions stored forms); null while active.</summary>
     public string? RevokeReason { get; set; }
+
+    /// <summary>Wrong re-auth passwords on this session since its last successful re-auth (ADR-0028).</summary>
+    public int ReauthFailures { get; set; }
+}
+
+/// <summary>
+/// identity.email_change_requests: one pending change per account (PLAN §10.2). A newer request replaces
+/// it. The confirmation link is bound to the security stamp and <see cref="NewNormalizedEmail"/>.
+/// </summary>
+public sealed class EmailChangeRequestEntity
+{
+    public Guid Id { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public required string NewEmail { get; set; }
+
+    public required string NewNormalizedEmail { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>
+/// identity.email_changes: a confirmed change, kept 7 days so its old address can revert it (ADR-0029).
+/// The revert link is bound to <see cref="RevertStamp"/> (random, per change) and the old address, not to
+/// the account's security stamp: changing the password after the change can't kill the owner's way back.
+/// </summary>
+public sealed class EmailChangeEntity
+{
+    public Guid Id { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public required string OldEmail { get; set; }
+
+    public required string OldNormalizedEmail { get; set; }
+
+    public required string RevertStamp { get; set; }
+
+    public DateTimeOffset ChangedAt { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>identity.used_reauth_tokens: each reauthToken's <c>jti</c> once used (single use, ADR-0028).</summary>
+public sealed class UsedReauthTokenEntity
+{
+    public Guid Jti { get; set; }
+
+    public Guid SessionId { get; set; }
+
+    public DateTimeOffset UsedAt { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
 }
 
 /// <summary>identity.refresh_tokens: only the SHA-256 of each token (PLAN §10.2, ADR-0012).</summary>

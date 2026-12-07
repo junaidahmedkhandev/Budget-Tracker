@@ -17,7 +17,8 @@ public sealed record Account(
     string SecurityStamp,
     string Locale,
     DateTimeOffset? DeactivatedAt,
-    bool PasswordUnconfirmed);
+    bool PasswordUnconfirmed,
+    DateTimeOffset CreatedAt = default);
 
 /// <summary>A sign-in on one device (identity.sessions).</summary>
 public sealed record Session(
@@ -243,4 +244,40 @@ public sealed record AuditEvent(
 public interface IAuditLog
 {
     void Add(AuditEvent auditEvent, DateTimeOffset at);
+}
+
+/// <summary>The identity a valid Google ID token proves: Google's stable account ID and a verified address.</summary>
+public sealed record GoogleIdentity(string Subject, string Email);
+
+/// <summary>
+/// Validates a Google ID token (PLAN §10.2): RS256 with Google's published keys, the issuer, our web
+/// client as the audience, one of our Android clients as the authorized party, the lifetime against the
+/// injected clock, and a verified address. Never logs the token.
+/// </summary>
+public interface IGoogleIdTokenValidator
+{
+    /// <summary>
+    /// The token's identity. Throws <see cref="AuthenticationFailedException"/> (<c>auth_social_token_invalid</c>)
+    /// when it's invalid, and <see cref="ServiceUnavailableException"/> (<c>auth_provider_unavailable</c>) when
+    /// Google's keys can't be had or Google sign-in isn't configured.
+    /// </summary>
+    Task<GoogleIdentity> ValidateAsync(string idToken, CancellationToken cancellationToken);
+}
+
+/// <summary>External sign-in providers linked to accounts (identity.user_logins), keyed by the provider's own user ID.</summary>
+public interface IExternalLoginStore
+{
+    /// <summary>The account this provider key is linked to, if any.</summary>
+    Task<Guid?> FindUserAsync(string provider, string providerKey, CancellationToken cancellationToken);
+
+    /// <summary>The account's linked providers, without duplicates.</summary>
+    Task<IReadOnlyList<string>> ListProvidersAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>True when the provider key is linked to this account.</summary>
+    Task<bool> IsLinkedAsync(Guid userId, string provider, string providerKey, CancellationToken cancellationToken);
+
+    void Add(Guid userId, string provider, string providerKey);
+
+    /// <summary>Removes every external login of the account; returns how many.</summary>
+    Task<int> RemoveAllAsync(Guid userId, CancellationToken cancellationToken);
 }

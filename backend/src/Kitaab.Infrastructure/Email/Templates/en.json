@@ -26,6 +26,14 @@
     "password_was_reset": {
       "subject": "Your {{product}} password was reset",
       "text": "Hello,\n\nYour password was reset at {{time}}, and every device was signed out.\n\nIf you didn't do this, reset your password again right away: choose \"Forgot password\" in the app."
+    },
+    "google_link_reset": {
+      "subject": "Set your {{product}} password to use Google sign-in",
+      "text": "Hello,\n\nSomeone, perhaps you, tried to sign in to {{product}} with Google using this email address. This address already has a {{product}} account, and Google can't be connected to it until its password is confirmed.\n\nTo connect Google, first choose your password with this link within 1 hour:\n\n{{link}}\n\nChoosing it signs out every device that has used this account. After that, signing in with Google works.\n\nIf it wasn't you, you can ignore this email. Your account hasn't changed."
+    },
+    "google_linked": {
+      "subject": "Google sign-in was added to your {{product}} account",
+      "text": "Hello,\n\nA Google account was connected to your {{product}} account at {{time}}. You can now sign in with Google.\n\nIf this was you, there's nothing to do.\n\nIf it wasn't you, reset your password now: choose \"Forgot password\" in the app. That signs out every device. Then secure your Google account."
     }
   }
 }

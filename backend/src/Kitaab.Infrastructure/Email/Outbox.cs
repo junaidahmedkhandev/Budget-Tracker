@@ -237,10 +237,10 @@ public sealed partial class OutboxDispatchJob(
         var values = type switch
         {
             EmailMessageType.VerifyEmail => await LinkAsync(EmailLinkKind.VerifyEmail, "verify-email", payload.UserId, cancellationToken).ConfigureAwait(false),
-            EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp =>
+            EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp or EmailMessageType.GoogleLinkReset =>
                 await LinkAsync(EmailLinkKind.ResetPassword, "reset-password", payload.UserId, cancellationToken).ConfigureAwait(false),
             EmailMessageType.NewSignIn => await DeviceAsync(payload.SessionId, cancellationToken).ConfigureAwait(false),
-            EmailMessageType.PasswordWasReset => new EmailValues(Time: row.CreatedAt),
+            EmailMessageType.PasswordWasReset or EmailMessageType.GoogleLinked => new EmailValues(Time: row.CreatedAt),
             _ => new EmailValues(),
         };
         if (values is null)

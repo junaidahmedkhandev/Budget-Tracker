@@ -1,0 +1,162 @@
+using Kitaab.Application.Abstractions;
+using Kitaab.Application.Entitlements.Contracts;
+using Kitaab.Application.Notifications.Contracts;
+using Kitaab.Domain.Identity;
+using Kitaab.Domain.SharedKernel.Errors;
+
+namespace Kitaab.Application.Identity;
+
+/// <summary>
+/// POST /v1/auth/google. <paramref name="Locale"/> is the language for a new account's emails (default
+/// <c>en</c>); an existing account keeps its own. <paramref name="Device"/>'s ID must match the X-Device-Id header.
+/// </summary>
+public sealed record GoogleSignInCommand(string IdToken, DeviceInfo Device, string? Locale);
+
+/// <summary>
+/// Google sign-in (PLAN §10.2). The ID token is validated first, with nothing open in the database. Then
+/// one short transaction finds the account by Google's <c>sub</c> (never by the address alone), applies
+/// <see cref="GoogleLinking"/>, and signs in. A race on a unique index (the address, the login, or the
+/// one-active-session index) is retried once, then answered 409.
+/// </summary>
+public sealed class GoogleSignInHandler(
+    IUnitOfWork unitOfWork,
+    IAccountStore accounts,
+    IExternalLoginStore logins,
+    ISessionStore sessions,
+    IRefreshTokenStore refreshTokens,
+    IGoogleIdTokenValidator google,
+    IEmailHasher emailHasher,
+    IEmailRateLimiter emailLimiter,
+    IAccessTokenIssuer accessTokens,
+    IDefaultPlanAssignment entitlements,
+    IOutbox outbox,
+    IAuditLog audit,
+    TimeProvider time) : ICommandHandler<GoogleSignInCommand, TokenPair>
+{
+    private static readonly Dictionary<string, string> GoogleProvider = new(StringComparer.Ordinal) { ["provider"] = "google" };
+
+    public async Task<TokenPair> HandleAsync(GoogleSignInCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var locale = command.Locale ?? "en";
+        if (!RegisterHandler.Locales.Contains(locale))
+        {
+            throw new DomainRuleException(IdentityInput.LocaleInvalid, "Unknown locale.") { Field = "locale" };
+        }
+
+        var identity = await google.ValidateAsync(command.IdToken, cancellationToken).ConfigureAwait(false);
+        var normalizedEmail = EmailAddresses.Normalize(identity.Email);
+
+        try
+        {
+            return await AttemptAsync(command.Device, identity, normalizedEmail, locale, cancellationToken).ConfigureAwait(false);
+        }
+        catch (UniqueViolationException conflict) when (IsRace(conflict))
+        {
+            // A concurrent request created the account, the link or the device's session first: decide
+            // again, now seeing its rows.
+        }
+
+        try
+        {
+            return await AttemptAsync(command.Device, identity, normalizedEmail, locale, cancellationToken).ConfigureAwait(false);
+        }
+        catch (UniqueViolationException conflict) when (IsRace(conflict))
+        {
+            throw new ConflictException(AuthCodes.SignInConflict);
+        }
+    }
+
+    private static bool IsRace(UniqueViolationException conflict) =>
+        conflict.Constraint is IdentityConstraints.UsersNormalizedEmail or IdentityConstraints.UserLoginsKey or IdentityConstraints.SessionsActiveDevice;
+
+    private async Task<TokenPair> AttemptAsync(
+        DeviceInfo device, GoogleIdentity identity, string normalizedEmail, string locale, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
+
+        var linkedId = await logins.FindUserAsync(GoogleLinking.Provider, identity.Subject, cancellationToken).ConfigureAwait(false);
+        var linked = linkedId is { } id ? await accounts.FindByIdForUpdateAsync(id, cancellationToken).ConfigureAwait(false) : null;
+        Account? byEmail = null;
+        var byEmailHasGoogle = false;
+        if (linked is null)
+        {
+            var found = await accounts.FindByEmailAsync(normalizedEmail, cancellationToken).ConfigureAwait(false);
+            if (found is not null)
+            {
+                byEmail = await accounts.FindByIdForUpdateAsync(found.Id, cancellationToken).ConfigureAwait(false);
+                byEmailHasGoogle = (await logins.ListProvidersAsync(found.Id, cancellationToken).ConfigureAwait(false)).Contains(GoogleLinking.Provider);
+            }
+        }
+
+        var outcome = GoogleLinking.Decide(Candidate(linked, hasGoogle: true), Candidate(byEmail, byEmailHasGoogle));
+        switch (outcome)
+        {
+            case GoogleLinkOutcome.Deactivated:
+                // The token proves the caller holds that Google account and its address, so this tells a stranger nothing.
+                throw new AuthenticationFailedException(AuthCodes.AccountDeactivated);
+
+            case GoogleLinkOutcome.ProviderConflict:
+                throw new ConflictException(AuthCodes.ProviderConflict);
+
+            case GoogleLinkOutcome.RequireVerification:
+                emailLimiter.Acquire(emailHasher.Hash(normalizedEmail));
+                outbox.Add(new EmailMessage(EmailMessageType.GoogleLinkReset, byEmail!.Id));
+                audit.Add(
+                    new AuditEvent(AuditEvents.GoogleLinkRefused, AuditEvents.ActorUser, byEmail.Id, AuditEvents.TargetUser, byEmail.Id, GoogleProvider),
+                    now);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                throw new ConflictException(AuthCodes.LinkRequiresVerification);
+
+            case GoogleLinkOutcome.Create:
+                return await CreateAsync(transaction, device, identity, normalizedEmail, locale, now, cancellationToken).ConfigureAwait(false);
+
+            case GoogleLinkOutcome.Link:
+                logins.Add(byEmail!.Id, GoogleLinking.Provider, identity.Subject);
+                outbox.Add(new EmailMessage(EmailMessageType.GoogleLinked, byEmail.Id));
+                audit.Add(
+                    new AuditEvent(AuditEvents.GoogleLinked, AuditEvents.ActorUser, byEmail.Id, AuditEvents.TargetUser, byEmail.Id, GoogleProvider),
+                    now);
+                return await SignInAsync(transaction, byEmail, device, now, cancellationToken).ConfigureAwait(false);
+
+            default:
+                return await SignInAsync(transaction, linked!, device, now, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<TokenPair> CreateAsync(
+        IUnitOfWorkTransaction transaction, DeviceInfo device, GoogleIdentity identity, string normalizedEmail, string locale, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        // Verified (Google proved the address) and without a password, so nothing is unconfirmed.
+        var account = new Account(
+            Guid.CreateVersion7(now), identity.Email, normalizedEmail, EmailConfirmed: true, PasswordHash: null, SecurityStamps.Create(), locale,
+            DeactivatedAt: null, PasswordUnconfirmed: false, CreatedAt: now);
+        accounts.Add(account, now);
+        logins.Add(account.Id, GoogleLinking.Provider, identity.Subject);
+        entitlements.AssignDefault(account.Id, now);
+        audit.Add(new AuditEvent(AuditEvents.AccountRegistered, AuditEvents.ActorUser, account.Id, AuditEvents.TargetUser, account.Id, GoogleProvider), now);
+
+        var pair = await SignIn.StartSessionAsync(
+            account, device, sessions, refreshTokens, accessTokens, outbox, audit, now, cancellationToken, notifyNewDevice: false).ConfigureAwait(false);
+        await accounts.RecordSignInAsync(account.Id, now, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return pair with { IsNewAccount = true };
+    }
+
+    private async Task<TokenPair> SignInAsync(
+        IUnitOfWorkTransaction transaction, Account account, DeviceInfo device, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var pair = await SignIn.StartSessionAsync(
+            account, device, sessions, refreshTokens, accessTokens, outbox, audit, now, cancellationToken).ConfigureAwait(false);
+        await accounts.RecordSignInAsync(account.Id, now, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return pair;
+    }
+
+    private static GoogleLinkCandidate? Candidate(Account? account, bool hasGoogle) =>
+        account is null
+            ? null
+            : new GoogleLinkCandidate(account.DeactivatedAt is not null, account.EmailConfirmed, account.PasswordUnconfirmed, hasGoogle);
+}

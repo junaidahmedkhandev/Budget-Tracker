@@ -24,6 +24,15 @@ public enum EmailMessageType
 
     /// <summary>Security: the password was reset and every session ended.</summary>
     PasswordWasReset,
+
+    /// <summary>
+    /// Google sign-in was refused for an account whose address is unverified or whose password is
+    /// unconfirmed: a link to set the password (a reset link, 1 hour), after which Google links (PLAN §10.2).
+    /// </summary>
+    GoogleLinkReset,
+
+    /// <summary>Security: a Google account was linked to this account.</summary>
+    GoogleLinked,
 }
 
 /// <param name="Type">What to send.</param>

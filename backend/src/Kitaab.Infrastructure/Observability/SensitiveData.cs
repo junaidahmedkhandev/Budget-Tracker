@@ -15,6 +15,7 @@ public static partial class SensitiveData
     {
         "password", "newpassword", "currentpassword", "passwordhash",
         "token", "accesstoken", "refreshtoken", "idtoken", "resettoken", "verificationtoken",
+        "googleidtoken", "reauthtoken", "xreauthtoken",
         "authorization", "cookie", "setcookie", "secret", "clientsecret", "apikey",
         "email", "newemail",
         "amount", "amountminor", "balance", "balanceminor",

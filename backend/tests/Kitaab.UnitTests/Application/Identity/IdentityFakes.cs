@@ -53,6 +53,12 @@ public sealed class IdentityFakes : IUnitOfWork
 
     public FakeAudit Audit { get; } = new();
 
+    public FakeExternalLogins Logins { get; } = new();
+
+    public FakeEntitlements Entitlements { get; } = new();
+
+    public FakeGoogle Google { get; } = new();
+
     public int Commits { get; private set; }
 
     /// <summary>True while a transaction is open (the hashing fake refuses to run then: owner's 2A review item 3).</summary>
@@ -75,6 +81,8 @@ public sealed class IdentityFakes : IUnitOfWork
         var throttle = Throttle.Rows.ToDictionary();
         var outbox = Outbox.Messages.ToList();
         var audit = Audit.Events.ToList();
+        var logins = Logins.Rows.ToList();
+        var plans = Entitlements.Assigned.ToList();
         _rollback = () =>
         {
             Restore(Accounts.Rows, accounts);
@@ -85,13 +93,20 @@ public sealed class IdentityFakes : IUnitOfWork
             Outbox.Messages.AddRange(outbox);
             Audit.Events.Clear();
             Audit.Events.AddRange(audit);
+            Logins.Rows.Clear();
+            Logins.Rows.AddRange(logins);
+            Entitlements.Assigned.Clear();
+            Entitlements.Assigned.AddRange(plans);
         };
         TransactionOpen = true;
         return Task.FromResult<IUnitOfWorkTransaction>(new Transaction(this));
     }
 
     public RegisterHandler Register() =>
-        new(this, Accounts, Hashing, Breached, EmailHasher, EmailLimiter, Outbox, Audit, Time);
+        new(this, Accounts, Hashing, Breached, EmailHasher, EmailLimiter, Outbox, Audit, Entitlements, Time);
+
+    public GoogleSignInHandler GoogleSignIn() =>
+        new(this, Accounts, Logins, Sessions, RefreshTokens, Google, EmailHasher, EmailLimiter, AccessTokens, Entitlements, Outbox, Audit, Time);
 
     public LoginHandler Login() =>
         new(this, Accounts, Sessions, RefreshTokens, Hashing, EmailHasher, Throttle, AccessTokens, Outbox, Audit, Time);
@@ -512,4 +527,60 @@ public sealed class FakeAudit : IAuditLog
     public void Add(AuditEvent auditEvent, DateTimeOffset at) => Events.Add(auditEvent);
 
     public IEnumerable<string> Types => Events.Select(e => e.EventType);
+}
+
+public sealed class FakeExternalLogins : IExternalLoginStore
+{
+    public List<(Guid UserId, string Provider, string Key)> Rows { get; } = [];
+
+    public Task<Guid?> FindUserAsync(string provider, string providerKey, CancellationToken cancellationToken) =>
+        Task.FromResult(Rows.Where(r => r.Provider == provider && r.Key == providerKey).Select(r => (Guid?)r.UserId).SingleOrDefault());
+
+    public Task<IReadOnlyList<string>> ListProvidersAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>(Rows.Where(r => r.UserId == userId).Select(r => r.Provider).Distinct().ToList());
+
+    public Task<bool> IsLinkedAsync(Guid userId, string provider, string providerKey, CancellationToken cancellationToken) =>
+        Task.FromResult(Rows.Contains((userId, provider, providerKey)));
+
+    public void Add(Guid userId, string provider, string providerKey) => Rows.Add((userId, provider, providerKey));
+
+    public Task<int> RemoveAllAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Rows.RemoveAll(r => r.UserId == userId));
+}
+
+public sealed class FakeEntitlements : Kitaab.Application.Entitlements.IEntitlementStore, Kitaab.Application.Entitlements.Contracts.IDefaultPlanAssignment
+{
+    public List<Guid> Assigned { get; } = [];
+
+    public void AssignDefault(Guid userId, DateTimeOffset at) => Assigned.Add(userId);
+
+    public Task<string?> FindPlanAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult(Assigned.Contains(userId) ? "free" : null);
+
+    public Task<Kitaab.Application.Entitlements.EntitlementsDto> GetPlanAsync(string? planCode, CancellationToken cancellationToken) =>
+        Task.FromResult(new Kitaab.Application.Entitlements.EntitlementsDto(planCode ?? "free", new Dictionary<string, bool>(), new Dictionary<string, int>()));
+}
+
+/// <summary>A Google validator that accepts "google:{sub}:{email}" and rejects everything else as Google would.</summary>
+public sealed class FakeGoogle : IGoogleIdTokenValidator
+{
+    public bool Down { get; set; }
+
+    public int Validations { get; private set; }
+
+    public static string Token(string subject, string email) => $"google:{subject}:{email}";
+
+    public Task<GoogleIdentity> ValidateAsync(string idToken, CancellationToken cancellationToken)
+    {
+        Validations++;
+        if (Down)
+        {
+            throw new ServiceUnavailableException(AuthCodes.ProviderUnavailable, TimeSpan.FromSeconds(30));
+        }
+
+        var parts = idToken.Split(':');
+        return parts is ["google", var subject, var email]
+            ? Task.FromResult(new GoogleIdentity(subject, email))
+            : throw new AuthenticationFailedException(AuthCodes.SocialTokenInvalid);
+    }
 }
