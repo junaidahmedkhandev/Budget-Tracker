@@ -75,6 +75,15 @@ public interface IAccountStore
     /// <summary>Replaces the hash after a successful sign-in with weaker parameters (same password).</summary>
     Task RehashPasswordAsync(Guid id, string passwordHash, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Adds or changes the password from a signed-in session (POST /v1/me/password): a new hash and security
+    /// stamp. <see cref="Account.PasswordUnconfirmed"/> and the address's verification stay as they are: only
+    /// an emailed link, or a verify signed in to the account, proves the inbox (PLAN §10.2).
+    /// </summary>
+    Task ChangePasswordAsync(Guid id, string passwordHash, string newSecurityStamp, CancellationToken cancellationToken);
+
+    Task SetLocaleAsync(Guid id, string locale, CancellationToken cancellationToken);
+
     Task RecordSignInAsync(Guid id, DateTimeOffset at, CancellationToken cancellationToken);
 }
 
@@ -104,6 +113,12 @@ public interface ISessionStore
     Task<int> EndAllAsync(Guid userId, Guid? except, SessionEndReason reason, DateTimeOffset at, CancellationToken cancellationToken);
 
     Task TouchAsync(Guid sessionId, DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>Counts one wrong re-auth password on the session, atomically; returns the new count (ADR-0028).</summary>
+    Task<int> RecordReauthFailureAsync(Guid sessionId, CancellationToken cancellationToken);
+
+    /// <summary>Starts the session's wrong re-auth count again after a successful re-auth.</summary>
+    Task ResetReauthFailuresAsync(Guid sessionId, CancellationToken cancellationToken);
 }
 
 public interface IRefreshTokenStore
@@ -246,6 +261,31 @@ public interface IAuditLog
     void Add(AuditEvent auditEvent, DateTimeOffset at);
 }
 
+/// <summary>A valid reauthToken's contents (ADR-0028): who, on which session, for what, and its single-use ID.</summary>
+public sealed record ReauthGrant(Guid UserId, Guid SessionId, ReauthPurpose Purpose, Guid Jti, DateTimeOffset ExpiresAt);
+
+/// <summary>
+/// reauthTokens (ADR-0028): ES256 JWTs with <c>typ: reauth+jwt</c>, from the same keys as access tokens, but
+/// never accepted as one (and an access token is never accepted as a reauthToken).
+/// </summary>
+public interface IReauthTokens
+{
+    IssuedToken Issue(Guid userId, Guid sessionId, ReauthPurpose purpose, DateTimeOffset now);
+
+    /// <summary>The grant, or null when the token is malformed, tampered with, expired, of another type, or for an unknown purpose.</summary>
+    Task<ReauthGrant?> ReadAsync(string token, CancellationToken cancellationToken);
+}
+
+/// <summary>identity.used_reauth_tokens: each reauthToken works once.</summary>
+public interface IUsedReauthTokens
+{
+    /// <summary>
+    /// Records the grant as used, in the caller's transaction; false when it was already used. A concurrent use
+    /// of the same token waits on the row until this transaction ends, then gets false.
+    /// </summary>
+    Task<bool> TryConsumeAsync(ReauthGrant grant, DateTimeOffset usedAt, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// The identity a valid Google ID token proves: Google's stable account ID and a verified address, and
 /// <paramref name="HostedDomain"/> (the <c>hd</c> claim, Google Workspace) when present.
@@ -267,6 +307,12 @@ public interface IGoogleIdTokenValidator
     Task<GoogleIdentity> ValidateAsync(string idToken, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// One linked external sign-in, as the account's owner sees it. <paramref name="DisplayName"/> is the
+/// provider account's address when it was linked (Google's email), shown to the owner only.
+/// </summary>
+public sealed record ExternalLogin(string Provider, string? DisplayName, bool InboxProven);
+
 /// <summary>External sign-in providers linked to accounts (identity.user_logins), keyed by the provider's own user ID.</summary>
 public interface IExternalLoginStore
 {
@@ -276,6 +322,9 @@ public interface IExternalLoginStore
     /// <summary>The account's linked providers, without duplicates.</summary>
     Task<IReadOnlyList<string>> ListProvidersAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>The account's links.</summary>
+    Task<IReadOnlyList<ExternalLogin>> ListAsync(Guid userId, CancellationToken cancellationToken);
+
     /// <summary>True when the provider key is linked to this account.</summary>
     Task<bool> IsLinkedAsync(Guid userId, string provider, string providerKey, CancellationToken cancellationToken);
 
@@ -283,7 +332,11 @@ public interface IExternalLoginStore
     /// The link's holder proved control of the account's inbox (identity.user_logins.inbox_proven): Google is
     /// authoritative for the account's address, or a signed-in verify proved it (PLAN §10.2).
     /// </param>
-    void Add(Guid userId, string provider, string providerKey, bool inboxProven);
+    /// <param name="displayName">The provider account's address, shown to the owner (Settings, the password-change answer).</param>
+    void Add(Guid userId, string provider, string providerKey, bool inboxProven, string? displayName = null);
+
+    /// <summary>Removes the account's links to one provider; returns how many.</summary>
+    Task<int> RemoveProviderAsync(Guid userId, string provider, CancellationToken cancellationToken);
 
     /// <summary>True when the account has a link whose holder hasn't proved the inbox.</summary>
     Task<bool> HasUnprovenAsync(Guid userId, CancellationToken cancellationToken);
@@ -292,10 +345,11 @@ public interface IExternalLoginStore
     Task MarkInboxProvenAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Removes the account's links that aren't inbox-proven; returns how many. Run whenever the inbox is
-    /// proven through an emailed link (reset, finish sign-up), so whoever linked without that proof is out.
+    /// Removes the account's links that aren't inbox-proven, and returns them. Run whenever the inbox is
+    /// proven through an emailed link (reset, finish sign-up), and on a password change, so whoever linked
+    /// without that proof is out.
     /// </summary>
-    Task<int> RemoveUnprovenAsync(Guid userId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ExternalLogin>> RemoveUnprovenAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Removes every external login of the account; returns how many.</summary>
     Task<int> RemoveAllAsync(Guid userId, CancellationToken cancellationToken);

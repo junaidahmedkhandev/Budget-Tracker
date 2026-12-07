@@ -25,6 +25,12 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
 
         /// <summary>A valid access token for an active session.</summary>
         SignedIn,
+
+        /// <summary>Signed in, plus an unused reauthToken for the endpoint's purpose (ADR-0028).</summary>
+        SignedInReauth,
+
+        /// <summary>Signed in with a verified address, plus a reauthToken for the endpoint's purpose.</summary>
+        SignedInVerifiedReauth,
     }
 
     /// <summary>Every /v1 endpoint, by method and route template.</summary>
@@ -43,6 +49,12 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         ["GET /v1/sessions/"] = Access.SignedIn,
         ["DELETE /v1/sessions/{sessionId:guid}"] = Access.SignedIn,
         ["DELETE /v1/sessions/"] = Access.SignedIn,
+        ["POST /v1/auth/reauth"] = Access.SignedIn,
+        ["GET /v1/me/"] = Access.SignedIn,
+        ["PATCH /v1/me/"] = Access.SignedIn,
+        ["POST /v1/me/password"] = Access.SignedInVerifiedReauth,
+        ["POST /v1/me/google"] = Access.SignedInVerifiedReauth,
+        ["DELETE /v1/me/google"] = Access.SignedInReauth,
     };
 
     [Fact]
@@ -58,8 +70,12 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         endpoints.Select(e => e.Key).Order(StringComparer.Ordinal).ShouldBe(Matrix.Keys.Order(StringComparer.Ordinal));
         foreach (var (key, endpoint) in endpoints)
         {
-            var requiresAuth = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Any();
-            requiresAuth.ShouldBe(Matrix[key] == Access.SignedIn, key);
+            var access = Matrix[key];
+            endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Any().ShouldBe(access != Access.Anonymous, key);
+            (endpoint.Metadata.GetMetadata<Kitaab.Api.Hosting.RequiresVerifiedEmailMetadata>() is not null)
+                .ShouldBe(access == Access.SignedInVerifiedReauth, key);
+            (endpoint.Metadata.GetMetadata<Kitaab.Api.Hosting.RequiresReauthMetadata>() is not null)
+                .ShouldBe(access is Access.SignedInReauth or Access.SignedInVerifiedReauth, key);
         }
     }
 
@@ -117,7 +133,7 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         await using var host = await IdentityHost.StartAsync(postgres, mail);
         var client = host.App(Guid.CreateVersion7());
 
-        foreach (var path in new[] { "/v1/auth/register", "/v1/auth/email/verify", "/v1/auth/email/resend", "/v1/auth/password/forgot", "/v1/auth/password/reset" })
+        foreach (var path in new[] { "/v1/auth/register", "/v1/auth/email/verify", "/v1/auth/email/resend", "/v1/auth/password/forgot", "/v1/auth/password/reset", "/v1/auth/google" })
         {
             var response = await client.PostAsJsonAsync(path, new { }, Cancel);
             response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, path);
@@ -151,6 +167,12 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         (HttpMethod.Get, "/v1/sessions"),
         (HttpMethod.Delete, $"/v1/sessions/{someSession}"),
         (HttpMethod.Delete, "/v1/sessions"),
+        (HttpMethod.Post, "/v1/auth/reauth"),
+        (HttpMethod.Get, "/v1/me"),
+        (HttpMethod.Patch, "/v1/me"),
+        (HttpMethod.Post, "/v1/me/password"),
+        (HttpMethod.Post, "/v1/me/google"),
+        (HttpMethod.Delete, "/v1/me/google"),
     ];
 
     private static async Task ExpectAsync(HttpClient client, HttpMethod method, string path, string? token, string code)

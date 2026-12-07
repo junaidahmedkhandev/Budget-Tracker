@@ -13,7 +13,17 @@ public sealed class ReauthTests
             parsed.ShouldBe(purpose);
         }
 
-        Reauth.StoredPurposes.ShouldBe(["change_password", "change_email", "delete_account"], ignoreOrder: true);
+        Reauth.StoredPurposes.ShouldBe(["change_password", "change_email", "delete_account", "link_google", "unlink_google"], ignoreOrder: true);
+        Should.Throw<ArgumentOutOfRangeException>(() => Reauth.ToStored((ReauthPurpose)99));
+    }
+
+    [Fact]
+    public void Only_linking_Google_refuses_a_Google_re_auth()
+    {
+        foreach (var purpose in Enum.GetValues<ReauthPurpose>())
+        {
+            Reauth.AcceptsGoogle(purpose).ShouldBe(purpose != ReauthPurpose.LinkGoogle, purpose.ToString());
+        }
     }
 
     [Theory]

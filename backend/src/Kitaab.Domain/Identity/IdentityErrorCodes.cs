@@ -26,4 +26,13 @@ public static class IdentityErrorCodes
     /// for the address: it works only in the signed-in app (PLAN §10.2). The link stays usable.
     /// </summary>
     public const string VerifyRequiresSignIn = "verify_requires_sign_in";
+
+    /// <summary>A re-auth purpose that doesn't exist.</summary>
+    public const string PurposeInvalid = "purpose_invalid";
+
+    /// <summary>A re-auth must carry exactly one of a password or a Google ID token.</summary>
+    public const string ReauthOneCredential = "reauth_one_credential";
+
+    /// <summary>Linking Google needs a password re-auth: the Google account isn't linked yet.</summary>
+    public const string ReauthPasswordRequired = "reauth_password_required";
 }

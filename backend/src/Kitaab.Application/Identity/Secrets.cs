@@ -60,4 +60,10 @@ public static class AuditEvents
     public const string PasswordReset = "password_reset";
     public const string GoogleLinked = "google_linked";
     public const string GoogleLinkRefused = "google_link_refused";
+    public const string GoogleUnlinked = "google_unlinked";
+    public const string ReauthSucceeded = "reauth_succeeded";
+    public const string ReauthFailed = "reauth_failed";
+    public const string PasswordChanged = "password_changed";
+    public const string PasswordAdded = "password_added";
+    public const string LocaleChanged = "locale_changed";
 }

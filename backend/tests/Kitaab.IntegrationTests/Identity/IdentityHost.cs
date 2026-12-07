@@ -153,6 +153,47 @@ internal sealed class IdentityHost : IAsyncDisposable
         return link.UserId;
     }
 
+    /// <summary>
+    /// Signs up, signs in on <paramref name="deviceId"/>, and verifies through the emailed link opened in the
+    /// signed-in app, so the address is verified and the password confirmed (2A's rule). Returns the pair.
+    /// </summary>
+    public async Task<JsonElement> CreateSignedInConfirmedAccountAsync(MailServer mail, string email, Guid deviceId)
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        (await App(deviceId).PostAsJsonAsync("/v1/auth/register", new { email, password = Password, locale = "en" }, cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var pair = await LoginAsync(deviceId, email);
+        await DispatchOutboxAsync();
+        var link = await LinkAsync(mail, email, "verify-email");
+        (await Authorized(deviceId, pair.GetProperty("accessToken").GetString()!).PostAsJsonAsync("/v1/auth/email/verify", new { userId = link.UserId, token = link.Token }, cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        return pair;
+    }
+
+    /// <summary>POST /v1/auth/reauth from a signed-in client; returns the response.</summary>
+    public static Task<HttpResponseMessage> ReauthResponseAsync(HttpClient signedIn, string purpose, string? password = Password, string? googleIdToken = null) =>
+        signedIn.PostAsJsonAsync("/v1/auth/reauth", new { purpose, password, googleIdToken }, TestContext.Current.CancellationToken);
+
+    /// <summary>A reauthToken for <paramref name="purpose"/> (the password re-auth must succeed).</summary>
+    public static async Task<string> ReauthAsync(HttpClient signedIn, string purpose, string password = Password)
+    {
+        var response = await ReauthResponseAsync(signedIn, purpose, password);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("reauthToken").GetString()!;
+    }
+
+    /// <summary>A request carrying a reauthToken in the X-Reauth-Token header.</summary>
+    public static HttpRequestMessage WithReauth(HttpMethod method, string path, string? reauthToken, object? body = null)
+    {
+        var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
+        if (reauthToken is not null)
+        {
+            request.Headers.Add("X-Reauth-Token", reauthToken);
+        }
+
+        return request;
+    }
+
     public async Task<JsonElement> LoginAsync(Guid deviceId, string email, string password = Password)
     {
         var response = await LoginResponseAsync(deviceId, email, password);

@@ -90,7 +90,7 @@ public sealed class ResetPasswordHandler(
                 new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["sessions_ended"] = ended.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    ["google_links_removed"] = unlinked.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["google_links_removed"] = unlinked.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 }),
             now);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

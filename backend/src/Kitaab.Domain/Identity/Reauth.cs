@@ -11,6 +11,12 @@ public enum ReauthPurpose
 
     /// <summary>DELETE /v1/me: delete the account.</summary>
     DeleteAccount,
+
+    /// <summary>POST /v1/me/google: link a Google account while signed in. Password re-auth only (PLAN §10.2).</summary>
+    LinkGoogle,
+
+    /// <summary>DELETE /v1/me/google: remove the Google link. Password or Google re-auth.</summary>
+    UnlinkGoogle,
 }
 
 /// <summary>Re-authentication rules (PLAN §10.2, ADR-0028).</summary>
@@ -25,6 +31,12 @@ public static class Reauth
     /// </summary>
     public const int MaxFailuresPerSession = 5;
 
+    /// <summary>
+    /// Whether a Google re-auth may give this purpose. Not for linking Google: the Google account isn't linked
+    /// yet, so only the password proves the account (owner's review of push 2).
+    /// </summary>
+    public static bool AcceptsGoogle(ReauthPurpose purpose) => purpose != ReauthPurpose.LinkGoogle;
+
     /// <summary>True when the session's wrong re-auth passwords (after counting this one) end it.</summary>
     public static bool EndsSession(int failures) => failures >= MaxFailuresPerSession;
 
@@ -34,6 +46,8 @@ public static class Reauth
         ReauthPurpose.ChangePassword => "change_password",
         ReauthPurpose.ChangeEmail => "change_email",
         ReauthPurpose.DeleteAccount => "delete_account",
+        ReauthPurpose.LinkGoogle => "link_google",
+        ReauthPurpose.UnlinkGoogle => "unlink_google",
         _ => throw new ArgumentOutOfRangeException(nameof(purpose), purpose, null),
     };
 

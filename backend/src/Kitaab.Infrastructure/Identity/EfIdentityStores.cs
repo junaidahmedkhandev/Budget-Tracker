@@ -85,6 +85,17 @@ internal sealed class EfAccountStore(KitaabDbContext db) : IAccountStore
     public async Task RecordSignInAsync(Guid id, DateTimeOffset at, CancellationToken cancellationToken) =>
         (await RequireAsync(id, cancellationToken).ConfigureAwait(false)).LastSignInAt = at;
 
+    public async Task ChangePasswordAsync(Guid id, string passwordHash, string newSecurityStamp, CancellationToken cancellationToken)
+    {
+        // PasswordUnconfirmed and EmailConfirmed are left as they are (PLAN §10.2).
+        var user = await RequireAsync(id, cancellationToken).ConfigureAwait(false);
+        user.PasswordHash = passwordHash;
+        user.SecurityStamp = newSecurityStamp;
+    }
+
+    public async Task SetLocaleAsync(Guid id, string locale, CancellationToken cancellationToken) =>
+        (await RequireAsync(id, cancellationToken).ConfigureAwait(false)).Locale = locale;
+
     private async Task<User> RequireAsync(Guid id, CancellationToken cancellationToken) =>
         await db.Users.FindAsync([id], cancellationToken).ConfigureAwait(false)
         ?? throw new InvalidOperationException("The account doesn't exist.");
@@ -112,15 +123,24 @@ internal sealed class EfExternalLoginStore(KitaabDbContext db) : IExternalLoginS
     public Task<bool> IsLinkedAsync(Guid userId, string provider, string providerKey, CancellationToken cancellationToken) =>
         db.UserLogins.AnyAsync(l => l.UserId == userId && l.LoginProvider == provider && l.ProviderKey == providerKey, cancellationToken);
 
-    public void Add(Guid userId, string provider, string providerKey, bool inboxProven) =>
+    public async Task<IReadOnlyList<ExternalLogin>> ListAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.UserLogins.AsNoTracking()
+            .Where(l => l.UserId == userId)
+            .Select(l => new ExternalLogin(l.LoginProvider, l.ProviderDisplayName, l.InboxProven))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(Guid userId, string provider, string providerKey, bool inboxProven, string? displayName = null) =>
         db.UserLogins.Add(new UserLogin
         {
             UserId = userId,
             LoginProvider = provider,
             ProviderKey = providerKey,
-            ProviderDisplayName = provider,
+            ProviderDisplayName = displayName,
             InboxProven = inboxProven,
         });
+
+    public Task<int> RemoveProviderAsync(Guid userId, string provider, CancellationToken cancellationToken) =>
+        db.UserLogins.Where(l => l.UserId == userId && l.LoginProvider == provider).ExecuteDeleteAsync(cancellationToken);
 
     public Task<bool> HasUnprovenAsync(Guid userId, CancellationToken cancellationToken) =>
         db.UserLogins.AnyAsync(l => l.UserId == userId && !l.InboxProven, cancellationToken);
@@ -129,8 +149,22 @@ internal sealed class EfExternalLoginStore(KitaabDbContext db) : IExternalLoginS
         db.UserLogins.Where(l => l.UserId == userId && !l.InboxProven)
             .ExecuteUpdateAsync(set => set.SetProperty(l => l.InboxProven, true), cancellationToken);
 
-    public Task<int> RemoveUnprovenAsync(Guid userId, CancellationToken cancellationToken) =>
-        db.UserLogins.Where(l => l.UserId == userId && !l.InboxProven).ExecuteDeleteAsync(cancellationToken);
+    public async Task<IReadOnlyList<ExternalLogin>> RemoveUnprovenAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        // Read, then delete exactly those rows (the account row is locked by the caller's transaction).
+        var unproven = await db.UserLogins.AsNoTracking()
+            .Where(l => l.UserId == userId && !l.InboxProven)
+            .Select(l => new { l.LoginProvider, l.ProviderKey, l.ProviderDisplayName })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var login in unproven)
+        {
+            await db.UserLogins
+                .Where(l => l.LoginProvider == login.LoginProvider && l.ProviderKey == login.ProviderKey)
+                .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return [.. unproven.Select(l => new ExternalLogin(l.LoginProvider, l.ProviderDisplayName, InboxProven: false))];
+    }
 
     public Task<int> RemoveAllAsync(Guid userId, CancellationToken cancellationToken) =>
         db.UserLogins.Where(l => l.UserId == userId).ExecuteDeleteAsync(cancellationToken);
@@ -227,6 +261,19 @@ internal sealed class EfSessionStore(KitaabDbContext db) : ISessionStore
             session.LastSeenAt = at;
         }
     }
+
+    public async Task<int> RecordReauthFailureAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        // One atomic increment (the row is locked until the transaction ends), then the count it left.
+        await db.Sessions.Where(s => s.Id == sessionId)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.ReauthFailures, s => s.ReauthFailures + 1), cancellationToken).ConfigureAwait(false);
+        return await db.Sessions.AsNoTracking().Where(s => s.Id == sessionId).Select(s => s.ReauthFailures)
+            .SingleAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task ResetReauthFailuresAsync(Guid sessionId, CancellationToken cancellationToken) =>
+        db.Sessions.Where(s => s.Id == sessionId && s.ReauthFailures != 0)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.ReauthFailures, 0), cancellationToken);
 
     /// <summary>Revokes every token of the sessions and erases their kept copies, in the same transaction.</summary>
     private Task<int> RevokeTokensAsync(Guid[] sessionIds, DateTimeOffset at, CancellationToken cancellationToken) =>
@@ -352,6 +399,27 @@ internal sealed class EfLoginThrottleStore(KitaabDbContext db) : ILoginThrottleS
 
     public Task<int> PurgeStaleAsync(DateTimeOffset lastFailureBefore, CancellationToken cancellationToken) =>
         db.LoginThrottle.Where(t => t.LastFailureAt < lastFailureBefore).ExecuteDeleteAsync(cancellationToken);
+}
+
+/// <summary>identity.used_reauth_tokens (ADR-0028).</summary>
+internal sealed class EfUsedReauthTokens(KitaabDbContext db) : IUsedReauthTokens
+{
+    /// <summary>
+    /// One statement in the caller's transaction. A parallel use of the same jti waits on the primary key until
+    /// the first transaction ends, then inserts nothing (and so gets false).
+    /// </summary>
+    public async Task<bool> TryConsumeAsync(ReauthGrant grant, DateTimeOffset usedAt, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(grant);
+        var inserted = await db.Database.ExecuteSqlAsync(
+            $"""
+             insert into identity.used_reauth_tokens (jti, session_id, used_at, expires_at)
+             values ({grant.Jti}, {grant.SessionId}, {usedAt}, {grant.ExpiresAt})
+             on conflict (jti) do nothing
+             """,
+            cancellationToken).ConfigureAwait(false);
+        return inserted == 1;
+    }
 }
 
 /// <summary>identity.audit_events, written in the caller's transaction with the request's correlation ID.</summary>

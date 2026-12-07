@@ -40,6 +40,15 @@ public enum EmailMessageType
     /// count (PLAN §10.2). Same link and lifetime as <see cref="VerifyEmail"/>.
     /// </summary>
     VerifyEmailInApp,
+
+    /// <summary>Security: the password was changed from a signed-in device; every other device was signed out.</summary>
+    PasswordChanged,
+
+    /// <summary>Security: a password was added to an account that had none; every other device was signed out.</summary>
+    PasswordAdded,
+
+    /// <summary>Security: Google sign-in was removed from this account; every other device was signed out.</summary>
+    GoogleUnlinked,
 }
 
 /// <param name="Type">What to send.</param>

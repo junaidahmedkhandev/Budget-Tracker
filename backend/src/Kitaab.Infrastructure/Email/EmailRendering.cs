@@ -68,6 +68,9 @@ public static class EmailTemplates
         EmailMessageType.GoogleLinkReset => "google_link_reset",
         EmailMessageType.GoogleLinked => "google_linked",
         EmailMessageType.VerifyEmailInApp => "verify_email_in_app",
+        EmailMessageType.PasswordChanged => "password_changed",
+        EmailMessageType.PasswordAdded => "password_added",
+        EmailMessageType.GoogleUnlinked => "google_unlinked",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 

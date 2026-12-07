@@ -23,6 +23,9 @@ public sealed record LoginRequest(string? Email, string? Password, DeviceRequest
 /// <param name="Locale">The language for a new account's emails (<c>en</c> when absent); an existing account keeps its own.</param>
 public sealed record GoogleSignInRequest(string? IdToken, DeviceRequest? Device, string? Locale);
 
+/// <param name="Purpose">change_password, change_email, delete_account, link_google or unlink_google.</param>
+public sealed record ReauthRequest(string? Purpose, string? Password, string? GoogleIdToken);
+
 public sealed record RefreshRequest(string? RefreshToken, Guid? DeviceId);
 
 public sealed record ResetPasswordRequest(Guid? UserId, string? Token, string? NewPassword);
@@ -74,6 +77,12 @@ public static class AuthEndpoints
             .AddEndpointFilter(RefreshIpCeiling.FilterAsync)
             .Produces<TokenPair>().ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status429TooManyRequests);
+        auth.MapPost("/reauth", ReauthAsync)
+            .WithName("Reauth").WithSummary("Re-authenticate for one sensitive action: a 5-minute, single-use reauthToken (ADR-0028)")
+            .RequireAuthorization().RequireRateLimiting(RateLimits.SignIn)
+            .Produces<ReauthResult>().ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         auth.MapPost("/logout", LogoutAsync)
             .WithName("Logout").WithSummary("End this session")
             .RequireAuthorization().RequireRateLimiting(RateLimits.SignedIn)
@@ -137,6 +146,14 @@ public static class AuthEndpoints
         var pair = await handler.HandleAsync(
             new RefreshCommand(body.RefreshToken!, body.DeviceId!.Value, DeviceHeaders.DeviceIdOf(http)), cancellationToken).ConfigureAwait(false);
         return NoStore(http, TypedResults.Ok(pair));
+    }
+
+    private static async Task<IResult> ReauthAsync(ReauthRequest body, HttpContext http, ICommandHandler<ReauthCommand, ReauthResult> handler, CancellationToken cancellationToken)
+    {
+        RequireAll(("purpose", body.Purpose));
+        var result = await handler.HandleAsync(
+            new ReauthCommand(Authentication.CallerOf(http), body.Purpose, body.Password, body.GoogleIdToken), cancellationToken).ConfigureAwait(false);
+        return NoStore(http, TypedResults.Ok(result));
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext http, ICommandHandler<LogoutCommand, Done> handler, CancellationToken cancellationToken)

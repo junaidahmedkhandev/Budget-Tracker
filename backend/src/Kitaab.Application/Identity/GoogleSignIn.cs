@@ -119,7 +119,7 @@ public sealed class GoogleSignInHandler(
 
             case GoogleLinkOutcome.Link:
                 // Only reached when Google is authoritative for this very address: the link is inbox-proven.
-                logins.Add(byEmail!.Id, GoogleLinking.Provider, identity.Subject, inboxProven: true);
+                logins.Add(byEmail!.Id, GoogleLinking.Provider, identity.Subject, inboxProven: true, identity.Email);
                 outbox.Add(new EmailMessage(EmailMessageType.GoogleLinked, byEmail.Id));
                 audit.Add(
                     new AuditEvent(AuditEvents.GoogleLinked, AuditEvents.ActorUser, byEmail.Id, AuditEvents.TargetUser, byEmail.Id, GoogleProvider),
@@ -142,7 +142,7 @@ public sealed class GoogleSignInHandler(
             Guid.CreateVersion7(now), identity.Email, normalizedEmail, EmailConfirmed: authoritative, PasswordHash: null, SecurityStamps.Create(), locale,
             DeactivatedAt: null, PasswordUnconfirmed: false, CreatedAt: now);
         accounts.Add(account, now);
-        logins.Add(account.Id, GoogleLinking.Provider, identity.Subject, inboxProven: authoritative);
+        logins.Add(account.Id, GoogleLinking.Provider, identity.Subject, inboxProven: authoritative, identity.Email);
         entitlements.AssignDefault(account.Id, now);
         if (!authoritative)
         {

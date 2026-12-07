@@ -241,7 +241,8 @@ public sealed partial class OutboxDispatchJob(
             EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp or EmailMessageType.GoogleLinkReset =>
                 await LinkAsync(EmailLinkKind.ResetPassword, "reset-password", payload.UserId, cancellationToken).ConfigureAwait(false),
             EmailMessageType.NewSignIn => await DeviceAsync(payload.SessionId, cancellationToken).ConfigureAwait(false),
-            EmailMessageType.PasswordWasReset or EmailMessageType.GoogleLinked => new EmailValues(Time: row.CreatedAt),
+            EmailMessageType.PasswordWasReset or EmailMessageType.GoogleLinked or EmailMessageType.PasswordChanged
+                or EmailMessageType.PasswordAdded or EmailMessageType.GoogleUnlinked => new EmailValues(Time: row.CreatedAt),
             _ => new EmailValues(),
         };
         if (values is null)

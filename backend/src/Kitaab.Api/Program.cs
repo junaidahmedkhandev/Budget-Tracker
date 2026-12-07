@@ -63,13 +63,17 @@ builder.Services.ConfigureHttpJsonOptions(json =>
     json.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
 });
 builder.Services.AddHealthChecks();
-builder.Services.AddOpenApi(openApi => openApi.AddDocumentTransformer((document, _, _) =>
+builder.Services.AddOpenApi(openApi =>
 {
-    document.Info.Title = "Kitaab API";
-    document.Info.Version = "v1";
-    OpenResponseSchemas.Apply(document);
-    return Task.CompletedTask;
-}));
+    openApi.AddDocumentTransformer((document, _, _) =>
+    {
+        document.Info.Title = "Kitaab API";
+        document.Info.Version = "v1";
+        OpenResponseSchemas.Apply(document);
+        return Task.CompletedTask;
+    });
+    openApi.AddOperationTransformer(Reauthentication.DocumentHeaderAsync);
+});
 builder.Services.AddApplicationHandlers();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 builder.Services.AddKitaabAuthentication();
@@ -128,6 +132,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 app.MapRemoteConfigEndpoints();
 app.MapAuthEndpoints();
 app.MapSessionEndpoints();
+app.MapMeEndpoints();
 
 if (app.Environment.IsDevelopment())
 {

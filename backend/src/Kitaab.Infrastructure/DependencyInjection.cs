@@ -103,6 +103,7 @@ public static class DependencyInjection
 
         services.AddSingleton<JwtKeyRing>();
         services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
+        services.AddSingleton<IReauthTokens, JwtReauthTokens>();
         services.AddSingleton<PasswordHashing>();
         services.AddSingleton<IPasswordHashing>(provider => provider.GetRequiredService<PasswordHashing>());
         services.AddSingleton<IEmailHasher, EmailHasher>();
@@ -133,6 +134,7 @@ public static class DependencyInjection
         services.AddSingleton<IGoogleIdTokenValidator, GoogleIdTokenValidator>();
         services.AddHostedService<GoogleSignInStartupCheck>();
         services.AddScoped<IExternalLoginStore, EfExternalLoginStore>();
+        services.AddScoped<IUsedReauthTokens, EfUsedReauthTokens>();
 
         services.AddMemoryCache();
         services.AddScoped<EfEntitlementStore>();

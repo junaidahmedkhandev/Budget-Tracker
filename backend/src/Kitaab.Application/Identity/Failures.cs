@@ -42,6 +42,9 @@ public static class AuthCodes
     /// <summary>A 403: the action needs a verified email address (PLAN §2.4).</summary>
     public const string EmailNotVerified = "auth_email_not_verified";
 
+    /// <summary>A 409: removing Google would leave the account with no way to sign in (no password).</summary>
+    public const string LastSignInMethod = "auth_last_sign_in_method";
+
     /// <summary>A 409: the address was taken by another account before this change could be confirmed or reverted.</summary>
     public const string EmailAddressTaken = "email_address_taken";
 }

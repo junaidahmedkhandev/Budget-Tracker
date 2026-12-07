@@ -33,7 +33,7 @@ public sealed class GoogleSignInTests
         account.PasswordHash.ShouldBeNull();
         account.PasswordUnconfirmed.ShouldBeFalse();
         account.Locale.ShouldBe("ur");
-        _db.Logins.Rows.ShouldBe([new FakeLogin(account.Id, GoogleLinking.Provider, Sub, InboxProven: true)]);
+        _db.Logins.Rows.ShouldBe([new FakeLogin(account.Id, GoogleLinking.Provider, Sub, InboxProven: true, Gmail)]);
         _db.Entitlements.Assigned.ShouldBe([account.Id]);
         _db.Sessions.Rows.Values.ShouldHaveSingleItem().UserId.ShouldBe(account.Id);
         _db.Outbox.Messages.ShouldBeEmpty("no new-sign-in email for an account's very first session, and nothing to verify");
@@ -62,7 +62,7 @@ public sealed class GoogleSignInTests
         var account = _db.Accounts.Rows.Values.ShouldHaveSingleItem();
         account.EmailConfirmed.ShouldBeFalse();
         account.PasswordUnconfirmed.ShouldBeFalse("there's no password");
-        _db.Logins.Rows.ShouldBe([new FakeLogin(account.Id, GoogleLinking.Provider, Sub, InboxProven: false)]);
+        _db.Logins.Rows.ShouldBe([new FakeLogin(account.Id, GoogleLinking.Provider, Sub, InboxProven: false, Other)]);
         _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.VerifyEmailInApp, account.Id)]);
         _db.Audit.Events[0].Details["authoritative"].ShouldBe("false");
     }
@@ -87,7 +87,7 @@ public sealed class GoogleSignInTests
 
         pair.IsNewAccount.ShouldBeFalse();
         pair.User.Id.ShouldBe(account.Id);
-        _db.Logins.Rows.ShouldBe([new FakeLogin(account.Id, GoogleLinking.Provider, Sub, InboxProven: true)]);
+        _db.Logins.Rows.ShouldBe([new FakeLogin(account.Id, GoogleLinking.Provider, Sub, InboxProven: true, Gmail)]);
         _db.Outbox.Messages.Select(m => m.Type).ShouldBe([EmailMessageType.GoogleLinked, EmailMessageType.NewSignIn], ignoreOrder: true);
         _db.Audit.Types.ShouldContain(AuditEvents.GoogleLinked);
         _db.Accounts.Rows[account.Id].PasswordHash.ShouldBe(account.PasswordHash, "linking leaves the password alone");
@@ -110,6 +110,32 @@ public sealed class GoogleSignInTests
         _db.Outbox.Messages.ShouldBeEmpty("the address's current owner didn't ask for anything");
         _db.EmailLimiter.Acquired.ShouldBeEmpty();
         _db.Accounts.Rows[account.Id].ShouldBe(account);
+    }
+
+    [Fact]
+    public async Task Without_authority_a_deactivated_account_or_one_linked_elsewhere_gets_the_same_answer()
+    {
+        var deactivated = _db.AddAccount(Other, deactivatedAt: IdentityFakes.Start);
+        (await Should.ThrowAsync<ConflictException>(() => SignInAsync(Other))).Code.ShouldBe(AuthCodes.LinkRequiresSignIn);
+
+        var linkedElsewhere = _db.AddAccount("bilal@example.com");
+        _db.Logins.Add(linkedElsewhere.Id, GoogleLinking.Provider, "another-google-account", inboxProven: false);
+        (await Should.ThrowAsync<ConflictException>(() => SignInAsync("bilal@example.com"))).Code.ShouldBe(AuthCodes.LinkRequiresSignIn);
+
+        _db.Outbox.Messages.ShouldBeEmpty();
+        _db.Sessions.Rows.ShouldBeEmpty();
+        _db.Accounts.Rows[deactivated.Id].ShouldBe(deactivated);
+    }
+
+    [Fact]
+    public async Task A_linked_sub_still_works_without_authority_and_a_deactivated_one_is_still_401()
+    {
+        var linked = _db.AddAccount(Other);
+        _db.Logins.Add(linked.Id, GoogleLinking.Provider, Sub, inboxProven: false);
+        (await SignInAsync(Other)).User.Id.ShouldBe(linked.Id);
+
+        _db.Accounts.Rows[linked.Id] = _db.Accounts.Rows[linked.Id] with { DeactivatedAt = IdentityFakes.Start };
+        (await Should.ThrowAsync<AuthenticationFailedException>(() => SignInAsync(Other))).Code.ShouldBe(AuthCodes.AccountDeactivated);
     }
 
     [Fact]
