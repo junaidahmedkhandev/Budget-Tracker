@@ -84,6 +84,19 @@ public interface IAccountStore
 
     Task SetLocaleAsync(Guid id, string locale, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// A confirmed email change: the new address (verified) and a new stamp, ending every outstanding link.
+    /// <paramref name="confirmPassword"/> also clears <see cref="Account.PasswordUnconfirmed"/> (the confirm was
+    /// signed in to this account).
+    /// </summary>
+    Task ChangeEmailAsync(Guid id, string email, string normalizedEmail, string newSecurityStamp, bool confirmPassword, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The revert (ADR-0029): the old address back (verified), a new stamp, and no password left, so only the
+    /// reset link sent to that address gets anyone in.
+    /// </summary>
+    Task RevertEmailAsync(Guid id, string email, string normalizedEmail, string newSecurityStamp, CancellationToken cancellationToken);
+
     Task RecordSignInAsync(Guid id, DateTimeOffset at, CancellationToken cancellationToken);
 }
 
@@ -261,6 +274,35 @@ public interface IAuditLog
     void Add(AuditEvent auditEvent, DateTimeOffset at);
 }
 
+/// <summary>A pending email change (identity.email_change_requests): one per account.</summary>
+public sealed record EmailChangeRequest(
+    Guid Id, Guid UserId, string NewEmail, string NewNormalizedEmail, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
+
+/// <summary>
+/// A confirmed change kept 7 days for its revert link (identity.email_changes, ADR-0029). The link is bound
+/// to <see cref="RevertStamp"/> and the old address, not to the account's security stamp.
+/// </summary>
+public sealed record EmailChangeRecord(
+    Guid Id, Guid UserId, string OldEmail, string OldNormalizedEmail, string RevertStamp, DateTimeOffset ChangedAt, DateTimeOffset ExpiresAt);
+
+public interface IEmailChangeStore
+{
+    Task<EmailChangeRequest?> FindRequestAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Replaces the account's pending request (a newer one wins), in the caller's transaction.</summary>
+    Task ReplaceRequestAsync(EmailChangeRequest request, CancellationToken cancellationToken);
+
+    Task DeleteRequestAsync(Guid userId, CancellationToken cancellationToken);
+
+    void AddChange(EmailChangeRecord change);
+
+    Task<EmailChangeRecord?> FindChangeAsync(Guid changeId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<EmailChangeRecord>> ListChangesAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task DeleteChangesAsync(Guid userId, CancellationToken cancellationToken);
+}
+
 /// <summary>A valid reauthToken's contents (ADR-0028): who, on which session, for what, and its single-use ID.</summary>
 public sealed record ReauthGrant(Guid UserId, Guid SessionId, ReauthPurpose Purpose, Guid Jti, DateTimeOffset ExpiresAt);
 
@@ -343,6 +385,12 @@ public interface IExternalLoginStore
 
     /// <summary>Marks every link of the account as inbox-proven (a verify signed in to this account).</summary>
     Task MarkInboxProvenAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks every link of the account as not inbox-proven: after an email change, any proof was for the old
+    /// address (owner's review of push 3). Returns how many were proven.
+    /// </summary>
+    Task<int> MarkInboxUnprovenAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Removes the account's links that aren't inbox-proven, and returns them. Run whenever the inbox is

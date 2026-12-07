@@ -25,7 +25,7 @@ public sealed class ReviewFixTests
             .HandleAsync(new ResetPasswordCommand(userId, token, "a new long passphrase"), CancellationToken.None);
 
     private async Task<string> LinkAsync(EmailLinkKind kind, Guid userId) =>
-        (await new IdentityEmailContent(_db.Accounts, _db.Sessions, _db.LinkTokens, _db.Time).CreateLinkTokenAsync(kind, userId, CancellationToken.None))!;
+        (await _db.EmailContent().CreateLinkTokenAsync(kind, userId, CancellationToken.None))!;
 
     private Caller CallerOf(TokenPair pair) =>
         new(pair.User.Id, _db.RefreshTokens.RowFor(pair.RefreshToken).SessionId);

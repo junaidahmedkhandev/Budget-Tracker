@@ -42,7 +42,8 @@ public sealed class EmailOptions
 public sealed record RenderedEmail(string To, string Subject, string Text, string Html, string Language);
 
 /// <summary>What goes into a template's placeholders. Everything is HTML-encoded in the HTML part.</summary>
-public sealed record EmailValues(string? Link = null, string? Device = null, string? Platform = null, DateTimeOffset? Time = null);
+/// <param name="Address">An email address named in the text (the new address of a change), shown isolated in the HTML.</param>
+public sealed record EmailValues(string? Link = null, string? Device = null, string? Platform = null, DateTimeOffset? Time = null, string? Address = null);
 
 /// <summary>
 /// The email templates, English and Urdu (Email/Templates/*.json, embedded). The text part is the
@@ -71,6 +72,10 @@ public static class EmailTemplates
         EmailMessageType.PasswordChanged => "password_changed",
         EmailMessageType.PasswordAdded => "password_added",
         EmailMessageType.GoogleUnlinked => "google_unlinked",
+        EmailMessageType.EmailChangeVerify => "email_change_verify",
+        EmailMessageType.EmailChangeRequested => "email_change_requested",
+        EmailMessageType.EmailChangeAddressTaken => "email_change_address_taken",
+        EmailMessageType.EmailChanged => "email_changed",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 
@@ -87,7 +92,8 @@ public static class EmailTemplates
             .Replace("{{product}}", encode(set.Product), StringComparison.Ordinal)
             .Replace("{{device}}", isolate(encode(values.Device ?? string.Empty)), StringComparison.Ordinal)
             .Replace("{{platform}}", isolate(encode(PlatformName(values.Platform))), StringComparison.Ordinal)
-            .Replace("{{time}}", isolate(encode(time ?? string.Empty)), StringComparison.Ordinal);
+            .Replace("{{time}}", isolate(encode(time ?? string.Empty)), StringComparison.Ordinal)
+            .Replace("{{address}}", isolate(encode(values.Address ?? string.Empty)), StringComparison.Ordinal);
 
         var subject = Fill(template.Subject, s => s, s => s);
         var text = Fill(template.Text, s => s, s => s).Replace("{{link}}", values.Link ?? string.Empty, StringComparison.Ordinal);

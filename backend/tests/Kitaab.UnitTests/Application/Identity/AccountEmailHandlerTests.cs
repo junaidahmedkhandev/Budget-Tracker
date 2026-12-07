@@ -32,7 +32,7 @@ public sealed class AccountEmailHandlerTests
         _db.ResetPassword()
             .HandleAsync(new ResetPasswordCommand(userId, token, password), CancellationToken.None);
 
-    private IdentityEmailContent EmailContent() => new(_db.Accounts, _db.Sessions, _db.LinkTokens, _db.Time);
+    private IdentityEmailContent EmailContent() => _db.EmailContent();
 
     private async Task<string> LinkAsync(EmailLinkKind kind, Guid userId) =>
         (await EmailContent().CreateLinkTokenAsync(kind, userId, CancellationToken.None))!;

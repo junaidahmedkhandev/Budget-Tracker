@@ -24,6 +24,8 @@ public sealed class EmailAndSecretsTests
         EmailMessageType.VerifyEmail or EmailMessageType.VerifyEmailInApp => "https://site.example.test/verify-email" + LinkQuery,
         EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp or EmailMessageType.GoogleLinkReset =>
             "https://site.example.test/reset-password" + LinkQuery,
+        EmailMessageType.EmailChangeVerify => "https://site.example.test/confirm-email" + LinkQuery,
+        EmailMessageType.EmailChanged => "https://site.example.test/revert-email" + LinkQuery,
         _ => null,
     };
 

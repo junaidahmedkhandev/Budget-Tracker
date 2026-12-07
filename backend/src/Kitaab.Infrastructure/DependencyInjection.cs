@@ -135,6 +135,7 @@ public static class DependencyInjection
         services.AddHostedService<GoogleSignInStartupCheck>();
         services.AddScoped<IExternalLoginStore, EfExternalLoginStore>();
         services.AddScoped<IUsedReauthTokens, EfUsedReauthTokens>();
+        services.AddScoped<IEmailChangeStore, EfEmailChangeStore>();
 
         services.AddMemoryCache();
         services.AddScoped<EfEntitlementStore>();

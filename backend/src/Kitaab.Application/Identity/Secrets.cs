@@ -66,4 +66,7 @@ public static class AuditEvents
     public const string PasswordChanged = "password_changed";
     public const string PasswordAdded = "password_added";
     public const string LocaleChanged = "locale_changed";
+    public const string EmailChangeRequested = "email_change_requested";
+    public const string EmailChanged = "email_changed";
+    public const string EmailReverted = "email_reverted";
 }

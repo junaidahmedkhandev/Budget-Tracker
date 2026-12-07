@@ -96,6 +96,30 @@ internal sealed class EfAccountStore(KitaabDbContext db) : IAccountStore
     public async Task SetLocaleAsync(Guid id, string locale, CancellationToken cancellationToken) =>
         (await RequireAsync(id, cancellationToken).ConfigureAwait(false)).Locale = locale;
 
+    public async Task ChangeEmailAsync(Guid id, string email, string normalizedEmail, string newSecurityStamp, bool confirmPassword, CancellationToken cancellationToken)
+    {
+        var user = await RequireAsync(id, cancellationToken).ConfigureAwait(false);
+        user.Email = email;
+        user.NormalizedEmail = normalizedEmail;
+        user.EmailConfirmed = true;
+        user.SecurityStamp = newSecurityStamp;
+        if (confirmPassword)
+        {
+            user.PasswordUnconfirmed = false;
+        }
+    }
+
+    public async Task RevertEmailAsync(Guid id, string email, string normalizedEmail, string newSecurityStamp, CancellationToken cancellationToken)
+    {
+        var user = await RequireAsync(id, cancellationToken).ConfigureAwait(false);
+        user.Email = email;
+        user.NormalizedEmail = normalizedEmail;
+        user.EmailConfirmed = true;
+        user.SecurityStamp = newSecurityStamp;
+        user.PasswordHash = null; // whoever changed the address may know it; the reset link sets a new one
+        user.PasswordUnconfirmed = false;
+    }
+
     private async Task<User> RequireAsync(Guid id, CancellationToken cancellationToken) =>
         await db.Users.FindAsync([id], cancellationToken).ConfigureAwait(false)
         ?? throw new InvalidOperationException("The account doesn't exist.");
@@ -148,6 +172,10 @@ internal sealed class EfExternalLoginStore(KitaabDbContext db) : IExternalLoginS
     public Task MarkInboxProvenAsync(Guid userId, CancellationToken cancellationToken) =>
         db.UserLogins.Where(l => l.UserId == userId && !l.InboxProven)
             .ExecuteUpdateAsync(set => set.SetProperty(l => l.InboxProven, true), cancellationToken);
+
+    public Task<int> MarkInboxUnprovenAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.UserLogins.Where(l => l.UserId == userId && l.InboxProven)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.InboxProven, false), cancellationToken);
 
     public async Task<IReadOnlyList<ExternalLogin>> RemoveUnprovenAsync(Guid userId, CancellationToken cancellationToken)
     {

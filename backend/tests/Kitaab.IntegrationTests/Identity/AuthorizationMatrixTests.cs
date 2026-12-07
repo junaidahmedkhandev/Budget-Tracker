@@ -55,6 +55,9 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         ["POST /v1/me/password"] = Access.SignedInVerifiedReauth,
         ["POST /v1/me/google"] = Access.SignedInVerifiedReauth,
         ["DELETE /v1/me/google"] = Access.SignedInReauth,
+        ["POST /v1/me/email"] = Access.SignedInVerifiedReauth,
+        ["POST /v1/me/email/confirm"] = Access.Anonymous,
+        ["POST /v1/me/email/revert"] = Access.Anonymous,
     };
 
     [Fact]
@@ -133,7 +136,7 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         await using var host = await IdentityHost.StartAsync(postgres, mail);
         var client = host.App(Guid.CreateVersion7());
 
-        foreach (var path in new[] { "/v1/auth/register", "/v1/auth/email/verify", "/v1/auth/email/resend", "/v1/auth/password/forgot", "/v1/auth/password/reset", "/v1/auth/google" })
+        foreach (var path in new[] { "/v1/auth/register", "/v1/auth/email/verify", "/v1/auth/email/resend", "/v1/auth/password/forgot", "/v1/auth/password/reset", "/v1/auth/google", "/v1/me/email/confirm", "/v1/me/email/revert" })
         {
             var response = await client.PostAsJsonAsync(path, new { }, Cancel);
             response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, path);
@@ -173,6 +176,7 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         (HttpMethod.Post, "/v1/me/password"),
         (HttpMethod.Post, "/v1/me/google"),
         (HttpMethod.Delete, "/v1/me/google"),
+        (HttpMethod.Post, "/v1/me/email"),
     ];
 
     private static async Task ExpectAsync(HttpClient client, HttpMethod method, string path, string? token, string code)

@@ -21,7 +21,7 @@ public sealed class InboxProofTests
         _db.GoogleSignIn().HandleAsync(new GoogleSignInCommand(FakeGoogle.Token(sub, email), IdentityFakes.Device(), null), CancellationToken.None);
 
     private async Task<string> LinkAsync(EmailLinkKind kind, Guid userId) =>
-        (await new IdentityEmailContent(_db.Accounts, _db.Sessions, _db.LinkTokens, _db.Time).CreateLinkTokenAsync(kind, userId, CancellationToken.None))!;
+        (await _db.EmailContent().CreateLinkTokenAsync(kind, userId, CancellationToken.None))!;
 
     private Caller CallerOf(TokenPair pair) => new(pair.User.Id, _db.RefreshTokens.RowFor(pair.RefreshToken).SessionId);
 

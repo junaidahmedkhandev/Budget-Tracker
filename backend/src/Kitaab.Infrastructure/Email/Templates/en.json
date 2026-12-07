@@ -47,6 +47,22 @@
       "subject": "Google sign-in was removed from your {{product}} account",
       "text": "Hello,\n\nGoogle sign-in was removed from your {{product}} account at {{time}}, and every other device was signed out. You can still sign in with your email and password.\n\nIf this was you, there's nothing to do. You can add Google again in the app's Settings.\n\nIf it wasn't you, reset your password now: choose \"Forgot password\" in the app. That signs out every device."
     },
+    "email_change_verify": {
+      "subject": "Confirm your new email for {{product}}",
+      "text": "Hello,\n\nSomeone asked to use this address for a {{product}} account. To confirm that it's yours and make it the account's address, open this link within 24 hours:\n\n{{link}}\n\nIf you didn't ask for this, you can ignore this email. Nothing changes unless the link is opened."
+    },
+    "email_change_requested": {
+      "subject": "A change of your {{product}} email was requested",
+      "text": "Hello,\n\nAt {{time}}, someone signed in to your {{product}} account asked to change its email address to:\n\n{{address}}\n\nIf this was you, there's nothing to do here: confirm the change from the email sent to that address.\n\nIf it wasn't you, reset your password now: choose \"Forgot password\" in the app. That cancels the change and signs out every device."
+    },
+    "email_change_address_taken": {
+      "subject": "Someone tried to use your email for another {{product}} account",
+      "text": "Hello,\n\nAt {{time}}, someone signed in to a different {{product}} account asked to change that account's email address to this one. This address already has your account, so nothing changed.\n\nYou don't need to do anything. Your account is unaffected."
+    },
+    "email_changed": {
+      "subject": "Your {{product}} email address was changed",
+      "text": "Hello,\n\nYour {{product}} account's email address was changed from this address to:\n\n{{address}}\n\nIf this was you, there's nothing to do. Emails will now go to the new address.\n\nIf it wasn't you, open this link within 7 days to undo the change:\n\n{{link}}\n\nUndoing it brings the account back to this address, signs out every device, removes its password and Google sign-in, and sends you a link here to choose a new password."
+    },
     "verify_email_in_app": {
       "subject": "Confirm your email for {{product}} in the app",
       "text": "Hello,\n\nYour {{product}} account was created with Google sign-in. Please confirm that this is your email address. Open this link within 24 hours, on the phone where you're signed in to {{product}}:\n\n{{link}}\n\nThe link works only in the app, while you're signed in. Opening it in a browser won't confirm your email.\n\nIf you didn't create a {{product}} account, you can ignore this email."

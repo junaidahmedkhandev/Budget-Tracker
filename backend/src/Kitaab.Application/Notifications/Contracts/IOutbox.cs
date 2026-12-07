@@ -49,12 +49,35 @@ public enum EmailMessageType
 
     /// <summary>Security: Google sign-in was removed from this account; every other device was signed out.</summary>
     GoogleUnlinked,
+
+    /// <summary>
+    /// To the NEW address of a pending email change (<c>EmailChangeId</c> = the request): the link to confirm it
+    /// (24 h). An older email whose request was replaced finds nothing and is skipped.
+    /// </summary>
+    EmailChangeVerify,
+
+    /// <summary>
+    /// To the CURRENT address when a change is asked for, naming the new address (from the request, or from
+    /// <c>OtherUserId</c>'s account when that address is taken): if it wasn't you, reset your password now.
+    /// </summary>
+    EmailChangeRequested,
+
+    /// <summary>To an address that already has an account (that account's own), when someone asks to move another account to it.</summary>
+    EmailChangeAddressTaken,
+
+    /// <summary>
+    /// To the OLD address after a change is confirmed (<c>EmailChangeId</c> = the change): the new address, and a
+    /// 7-day "this wasn't me" link that reverts it (ADR-0029).
+    /// </summary>
+    EmailChanged,
 }
 
 /// <param name="Type">What to send.</param>
 /// <param name="UserId">The recipient account; its current address and language are read at send time.</param>
 /// <param name="SessionId">For <see cref="EmailMessageType.NewSignIn"/>: the session whose device is named.</param>
-public sealed record EmailMessage(EmailMessageType Type, Guid UserId, Guid? SessionId = null);
+/// <param name="EmailChangeId">For the email-change emails: the pending request or the confirmed change.</param>
+/// <param name="OtherUserId">For <see cref="EmailMessageType.EmailChangeRequested"/> when the new address is taken: the account that has it.</param>
+public sealed record EmailMessage(EmailMessageType Type, Guid UserId, Guid? SessionId = null, Guid? EmailChangeId = null, Guid? OtherUserId = null);
 
 /// <summary>
 /// The transactional outbox. A message added here is written in the caller's transaction and sent at

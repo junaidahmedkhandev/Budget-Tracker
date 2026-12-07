@@ -51,7 +51,10 @@ public sealed class VerifyEmailHandler(
         }
 
         var confirmPassword = signedInHere;
-        if (signedInHere)
+        // Links are proven only when the account has no password: then the session can only have come from its
+        // Google sign-in, so the inbox's owner holds that Google account. With a password, the session may have
+        // come from the password and proves nothing about a link's holder (owner's review of push 3).
+        if (signedInHere && account.PasswordHash is null)
         {
             await logins.MarkInboxProvenAsync(account.Id, cancellationToken).ConfigureAwait(false);
         }
@@ -138,6 +141,6 @@ public static class EmailLinkCheck
         return account;
     }
 
-    private static DomainRuleException Invalid() =>
+    internal static DomainRuleException Invalid() =>
         new(IdentityErrorCodes.TokenInvalid, "The link is invalid, expired or already used.") { Field = "token" };
 }
