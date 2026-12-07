@@ -80,7 +80,7 @@ public static class EmailTemplates
         string Fill(string text, Func<string, string> encode, Func<string, string> isolate) => text
             .Replace("{{product}}", encode(set.Product), StringComparison.Ordinal)
             .Replace("{{device}}", isolate(encode(values.Device ?? string.Empty)), StringComparison.Ordinal)
-            .Replace("{{platform}}", isolate(encode(values.Platform ?? string.Empty)), StringComparison.Ordinal)
+            .Replace("{{platform}}", isolate(encode(PlatformName(values.Platform))), StringComparison.Ordinal)
             .Replace("{{time}}", isolate(encode(time ?? string.Empty)), StringComparison.Ordinal);
 
         var subject = Fill(template.Subject, s => s, s => s);
@@ -101,6 +101,18 @@ public static class EmailTemplates
         html.Append("</body></html>");
         return new RenderedEmail(to, subject, text, html.ToString(), set.Language);
     }
+
+    /// <summary>
+    /// The platform as users know it, the same in both languages. Only the display changes: the stored
+    /// and API values stay "android" and "ios". Any other value is shown as it is.
+    /// </summary>
+    private static string PlatformName(string? platform) => platform switch
+    {
+        "android" => "Android",
+        "ios" => "iOS",
+        null => string.Empty,
+        _ => platform,
+    };
 
     private static string CultureInvariant(FormattableString text) => FormattableString.Invariant(text);
 

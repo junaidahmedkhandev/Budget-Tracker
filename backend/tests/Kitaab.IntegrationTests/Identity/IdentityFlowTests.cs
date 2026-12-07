@@ -137,7 +137,7 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
 
         var newSignIns = (await mail.WaitForAsync(email, 2, Cancel)).Where(m => m.Subject.StartsWith("New sign-in", StringComparison.Ordinal)).ToList();
         var message = await mail.GetAsync(newSignIns.ShouldHaveSingleItem().ID, Cancel);
-        message.Text.ShouldContain("Device name: “Redmi Note 11” (android)");
+        message.Text.ShouldContain("Device name: “Redmi Note 11” (Android)");
         message.Text.ShouldContain("PKT");
     }
 
