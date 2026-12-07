@@ -1016,6 +1016,7 @@ create table identity.sessions (id uuid primary key, user_id uuid not null refer
                                                    'password_changed','reauth_failed','email_reverted')),   -- 2B
   reauth_failures integer not null default 0,       -- wrong re-auth passwords since the last success (ADR-0028)
   check ((revoked_at is null) = (revoke_reason is null)));
+-- 2B: identity.user_logins gains inbox_proven boolean not null default false (§10.2 "Inbox proof of links")
 -- 2B: one pending email change per account; the link is bound to the security stamp and the new address
 create table identity.email_change_requests (id uuid primary key, user_id uuid not null unique references identity.users(id) on delete cascade,
   new_email text not null, new_normalized_email text not null, created_at timestamptz not null, expires_at timestamptz not null);
@@ -1548,22 +1549,58 @@ most users never meet this.
   exist (before 2C), never filled with made-up values. While they're empty, the endpoint answers 503. Startup
   logs it as information in Development and Testing, and as a warning elsewhere. Staging and production
   will require them (Phase 4).
-- Account linking is by Google's `sub` in `identity.user_logins`, never by the address alone (2B):
-  - **The `sub` is already linked**: sign in to that account, even if Google's address now belongs to
-    another account (that one isn't touched). A deactivated account → `401 auth_account_deactivated`.
-  - **New email**: create the account (verified, no password, `password_unconfirmed = false`, the default
-    plan, `isNewAccount = true`, no new-sign-in email for its first session).
-  - **Existing account with a verified email and a confirmed password**: link Google to it and sign in, and
-    send the security email "Google sign-in was added".
-  - **Existing account with an *unverified* email, or `password_unconfirmed = true`**: no linking (SPEC F2;
-    2A review item 10). The server returns `409 auth_link_requires_verification` and emails a
-    password-reset link to that address (3 an hour per address). Resetting the password verifies the
-    email and revokes old sessions, after which Google can be linked.
-  - **Existing account already linked to a different Google account**: `409 auth_provider_conflict`, and
-    nothing is sent. One Google identity per account.
-  - **Existing deactivated account**: `401 auth_account_deactivated`.
-  - A race on the address, the login or the device's session is retried once, then answered
-    `409 auth_sign_in_conflict`.
+- **Authority** (owner's review of 2B1 push 2, 2026-12-07). Google's "Verify the Google ID token" page:
+  Google is authoritative for an address only for Gmail and for a Google Workspace account (`hd` set).
+  Otherwise `email_verified` may only mean Google verified the address when the Google account was made,
+  and the inbox may have changed hands since. **Google is authoritative** (`GoogleAuthority`) when the
+  domain after the last `@` of the normalized address is exactly `gmail.com` or `googlemail.com`, or when
+  the token's `hd` is a non-empty string equal to that domain. Both comparisons ignore case. Subdomains
+  (`mail.company.com` with `hd: company.com`), look-alikes and a non-string `hd` aren't authoritative.
+- Account linking is by Google's `sub` in `identity.user_logins`, never by the address alone (2B). In
+  order:
+
+| Situation | Result |
+|---|---|
+| The `sub` is already linked | Sign in to that account, even if Google's address now belongs to another account (that one isn't touched) |
+| …and that account is deactivated | `401 auth_account_deactivated` |
+| No account has the address | Create it: no password, `password_unconfirmed = false`, the default plan, `isNewAccount = true`, no new-sign-in email for its first session. **Verified and the link inbox-proven only when Google is authoritative.** Otherwise unverified, the link unproven, and the `verify_email_in_app` email |
+| The address's account is deactivated | `401 auth_account_deactivated` |
+| The address's account is linked to a different Google account | `409 auth_provider_conflict`, nothing sent. One Google identity per account |
+| **Google isn't authoritative for the address** | **`409 auth_link_requires_sign_in`, nothing sent.** The owner links Google while signed in, after a password re-auth (`POST /v1/me/google`, 2B1 push 3) |
+| Authoritative, but the account is unverified or its password unconfirmed | `409 auth_link_requires_verification` and the password-reset email (3 an hour per address; SPEC F2, 2A review item 10). Resetting verifies the address and revokes old sessions, after which Google links |
+| Authoritative, verified, password confirmed | Link (inbox-proven) and sign in; the security email "Google sign-in was added" |
+
+  A race on the address, the login or the device's session is retried once, then answered
+  `409 auth_sign_in_conflict`. Both 409s tell the Google account's holder that an account exists for an
+  address Google once verified for them; that's accepted, as for 2A's `auth_link_requires_verification`.
+- **Inbox proof of links** (`identity.user_logins.inbox_proven`, default false). A link is proven when its
+  holder showed control of the account's inbox:
+
+| How the link was made | `inbox_proven` |
+|---|---|
+| Google sign-up, or the automatic link, where Google is authoritative for the account's address | true |
+| Google sign-up without authority | false |
+| `POST /v1/me/google` (push 3) | true only when the Google account's address **equals** the account's address **and** Google is authoritative for it; otherwise false |
+| A verify **signed in to the same account** (2A's rule) | sets the account's links to true |
+| A signed-out (website) verify | changes nothing |
+
+  **Proving the inbox through an emailed link removes every link of the account that isn't proven**:
+  password reset and finish sign-up, and in push 4 the email-change confirm, in the same transaction.
+  The reset also ends every session, so whoever linked without the inbox is out of both. A password
+  change from a signed-in session (`/v1/me/password`, push 3) removes them too, because someone who
+  linked their own Google account with a stolen session and the password must not survive the owner
+  changing it. Its response names the removed link; the app warns first (2C).
+- **Signed-out verify of an account made through Google without authority** (owner's review item 6). An
+  account that is unverified and has an unproven link is verified only from the signed-in app. A website
+  verify answers `400 validation_failed` with `token: ["verify_requires_sign_in"]`, and changes nothing
+  (not even the stamp), so the same link still works in the app. Otherwise the inbox's current owner,
+  clicking an email they didn't ask for, would unlock the verified-only actions (changing the email,
+  adding a password, export, linking) for whoever holds that Google account. Its verify email says the
+  link works only in the app (`verify_email_in_app`), and so does `/email/resend` for it.
+- **Accepted risk** (owner, 2026-12-07): an unverified account, including a Google sign-up without
+  authority, can be taken over by whoever controls its inbox, through Forgot password, as in 2A. That's
+  by design: the inbox is the account's recovery. The app's "verify your email" banner (2C) says so: until
+  the address is confirmed, anyone with access to that inbox can reset the password and take the account.
 
 **Re-authentication.**
 - Needed for: add or change password, change email, delete account, delete book, export data.
@@ -1593,6 +1630,8 @@ email, adding a password, exporting data and linking Google (§2.4).
 | `POST /v1/auth/reauth` | user | `{password}` or `{googleIdToken}` → 200 `{reauthToken, expiresAt}` |
 | `GET /v1/me` | user | → `{id, email, emailVerified, hasPassword, providers, locale, createdAt}` |
 | `PATCH /v1/me` | user | `{locale}` → 200 |
+| `POST /v1/me/google` | user + verified + re-auth `link_google` (password only) | `{idToken}` → 204 (link while signed in, §10.2). 2B1 push 3 |
+| `DELETE /v1/me/google` | user + re-auth `unlink_google` (password or Google) | → 204, a security email and an audit event; 409 when no other sign-in method (a password) would remain. 2B1 push 3 |
 | `POST /v1/me/password` | user + re-auth + verified | `{newPassword}` → 204 (adds or changes the password) |
 | `POST /v1/me/email` | user + re-auth + verified | `{newEmail}` → 202 (verification to the new address, notice to the old one) |
 | `POST /v1/me/email/confirm` | anonymous (token) | `{userId, token}` → 204 |
@@ -1657,12 +1696,12 @@ message along with the correlation ID.
 
 | HTTP | Codes |
 |---|---|
-| 400 | `validation_failed` (field codes from §6.11, including the `password_*` codes) |
+| 400 | `validation_failed` (field codes from §6.11, including the `password_*` codes, and `token: ["verify_requires_sign_in"]`, §10.2) |
 | 401 | `auth_token_missing`, `auth_token_invalid`, `auth_token_expired`, `auth_invalid_credentials`, `auth_social_token_invalid`, `auth_refresh_invalid`, `auth_refresh_reuse_detected`, `auth_session_revoked`, `auth_account_deactivated` (the device removes that account's data) |
 | 403 | `auth_reauth_required`, `auth_email_not_verified`, `book_access_revoked` (ADR-0011), `book_read_only`, `forbidden` |
 | 404 | `book_not_found` (also returned to non-members, so books can't be discovered), `attachment_not_found`, `export_not_found`, `not_found` |
 | 405 / 415 | `method_not_allowed`, `unsupported_media_type` (generic HTTP errors, added in Phase 1) |
-| 409 | `auth_link_requires_verification`, `auth_provider_conflict` (the address's account is linked to a different Google account; 2B), `auth_sign_in_conflict` (two sign-ins on one device at once, and the retry lost too), `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
+| 409 | `auth_link_requires_verification`, `auth_link_requires_sign_in` (an account has the address, and Google isn't authoritative for it; 2B), `auth_provider_conflict` (the address's account is linked to a different Google account; 2B), `auth_sign_in_conflict` (two sign-ins on one device at once, and the retry lost too), `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
 | 410 | `sync_cursor_expired` |
 | 413 | `payload_too_large`, `sync_batch_too_large` |
 | 422 | `idempotency_key_reused`, `attachment_too_large`, `attachment_type_not_allowed`, `attachment_has_metadata` |
