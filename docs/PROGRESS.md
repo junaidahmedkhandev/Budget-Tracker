@@ -2,17 +2,253 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-07): 2A merged (PR #8, merge commit `0bc635a`); next is 2B.** `main` is at
-  `0bc635a` ("Merge pull request #8 from junaidahmedkhandev/phase-2-backend-identity", 2026-12-06).
-- **2A close-out** on branch `phase-2a-close-out` (from `main` at `0bc635a`), a small PR like Phase 1's
-  #7. Claude pushes it; the owner opens it. Its contents are in "2A close-out" below.
+- **Current state (2026-12-07): 2B1 has started.** 2A and its close-out are merged: `main` is at
+  `f1936d2` (PR #9, the close-out; PR #8, 2A itself, is `0bc635a`). CI #14 and security #32 are green
+  on `f1936d2`.
+- **2B is split into two PRs** (owner, 2026-12-07; the plan is under "2B plan" below):
+  - **2B1** on `phase-2-backend-account`, created from `main` at `f1936d2`: Google sign-in, re-auth,
+    `/v1/me`, password and email changes (with the revert link), entitlements.
+  - **2B2** on `phase-2-backend-deletion`, created from `main` after 2B1 merges: `DELETE /v1/me`,
+    cancelling a deletion, the deletion email, the purge and the retention jobs.
+- **Next step**: the owner opens the draft PR for `phase-2-backend-account`. Claude then builds 2B1 in the
+  plan's push order, reading CI with `gh` after each push.
+- **GitHub CLI**: installed (2.106.1) and signed in, but not on the PATH of Claude's shells. Claude runs
+  it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read CI.
 - **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
   recorded 2026-12-07 from PR #9's CI run summary ("Password hashing"), copied exactly by the owner:
   `One PBKDF2-HMAC-SHA512 hash at 210,000 iterations: median 109 ms of 5 (4 processors, Unix)`.
   This is CI's CPU, not staging's: staging measures again in Phase 4 (PLAN §19 Phase 4).
-- **Next step: 2B** (`phase-2-backend-account`, table under "Phase 2 plan" below), created from `main`
-  after the close-out PR merges. It starts in plan mode with its tasks, files, tests and risks, and waits
-  for the owner's OK.
+
+### 2B plan (approved by the owner on 2026-12-07)
+
+Scope: PLAN §10.3 (Google, re-auth, `/v1/me`, password, email change, deletion, entitlements), §19
+Phase 2 items 1, 2, 8, 11 and 13, SPEC F2, F36 and F37, ADR-0012 and ADR-0020. **Data export
+(`/v1/me/exports`, F30) is Phase 6 item 6 and isn't built in 2B.**
+
+**Owner's answers** (2026-12-07):
+1. A deletion **can be cancelled** within the 30 days, only through a "Keep my account" link in the
+   deletion email: `POST /v1/auth/account/restore {userId, token, newPassword}` restores the account and
+   sets a new password. The link lasts until the purge and is bound to the stamp and the address.
+2. A **"deletion scheduled" email** is sent (en/ur), carrying that link.
+3. The "email changed" notice to the old address carries a **7-day revert link**.
+4. **2B is split into 2B1 and 2B2.**
+5. The `free` plan is seeded with **no feature keys**; v1.1 adds them with its own migration.
+
+**PRs and pushes** (each push after build, format, `dotnet test` and the script tests pass locally):
+
+| PR | Branch | Pushes |
+|---|---|---|
+| 2B1 | `phase-2-backend-account` | 1. this plan · 2. migration `AccountAndEntitlements` + Google sign-in · 3. re-auth, `/v1/me`, password · 4. email change and revert · 5. entitlements, matrix, scrubbing |
+| 2B2 | `phase-2-backend-deletion` | 1. the plan's status · 2. deletion and cancellation · 3. purge and retention · 4. matrix, scrubbing, docs |
+
+**Google sign-in** (`POST /v1/auth/google {idToken, device, locale?}` → `TokenPair` with `isNewAccount`):
+- **Keys**: `ConfigurationManager<OpenIdConnectConfiguration>` on Google's discovery document, through a
+  named `HttpClient` (5 s timeout, no request logging or spans). It refreshes every 12 h.
+  - An unknown `kid` forces one refresh (rate-limited by the library), then one retry; if the `kid` is
+    still unknown → 401 `auth_social_token_invalid`.
+  - If Google is unreachable, the last good keys are used. With none since start → 503
+    `auth_provider_unavailable` with `Retry-After: 30`.
+  - The 8.19.2 behaviour is checked in source before use.
+- **Checks**:
+  - Algorithm: only RS256 (so `none`, HS256 and HS256 with the public key as secret are rejected).
+  - `iss`: `accounts.google.com` or `https://accounts.google.com`.
+  - `aud`: `Google:WebClientId`.
+  - `azp`: must be in `Google:AndroidClientIds` (a missing `azp` is rejected).
+  - `exp`/`iat`/`nbf`: required, against the injected clock with 30 s of skew.
+  - `sub`, plus a valid `email`.
+  - `email_verified`: JSON `true` or the string `"true"`.
+  - Every failure is 401 `auth_social_token_invalid`.
+- **No nonce in v1**: the token is bound to our `aud` and `azp`, lives at most about an hour, travels
+  only in a TLS body and is never logged. A nonce is the upgrade path (PLAN §10.2).
+- **Config**: empty in `appsettings.json`, never fake values; blank, marked entries in
+  `infra/.env.example`. While empty, the endpoint answers 503 `auth_provider_unavailable` and startup
+  logs one warning. Staging and production require them (Phase 4). The real dev client IDs come before 2C.
+- **Tests never call Google**: a test issuer with its own RSA keys behind a fake `HttpMessageHandler`
+  serving the discovery document and the JWKS (rotation, down, fetch counting, every bad claim).
+- **Linking** (a pure Domain decision, `GoogleLinking`), by Google's `sub` in `identity.user_logins`,
+  never by email alone:
+
+| Situation | Result |
+|---|---|
+| `sub` already linked | sign in to that account. The `sub` wins: an account whose email matches Google's isn't touched |
+| linked account deactivated | 401 `auth_account_deactivated` |
+| no link, no account with the email | create: verified, no password, `password_unconfirmed = false`, locale from the body (default `en`), the `user_logins` row, the default plan row; `isNewAccount = true`; no new-sign-in email for an account's first session |
+| verified account, `password_unconfirmed = false`, no Google link | link and sign in; security email `google_linked` |
+| account unverified, or `password_unconfirmed = true` | 409 `auth_link_requires_verification` plus the `google_link_reset` email (1 h reset link; 3/h per address, then 429) |
+| account already linked to a different `sub` | 409 `auth_provider_conflict`; nothing sent |
+| account deactivated | 401 `auth_account_deactivated` |
+
+- **Races**: the email or login unique index retries the decision once; the session index retries as in
+  login, then `409 auth_sign_in_conflict`.
+- Google sign-in is in the sign-in rate class. `TokenPair` gains `isNewAccount` (false for login and
+  refresh).
+
+**Re-authentication** (`POST /v1/auth/reauth {purpose, password}` or `{purpose, googleIdToken}` →
+`{reauthToken, expiresAt}`; ADR-0028):
+- **Purposes**: `change_password`, `change_email`, `delete_account`; later phases add `delete_book` and
+  `export`. The token works for its purpose only.
+- **The `reauthToken`**:
+  - An ES256 JWT from `JwtKeyRing`, header `typ: reauth+jwt`.
+  - Claims: `iss`, `aud`, `sub`, `sid`, `purpose`, `jti`, `iat`, `nbf`, `exp` (+5 min), validated with
+    no skew.
+  - Bound to the caller's user and session.
+  - **Single-use**: its `jti` goes into `identity.used_reauth_tokens` in the action's own transaction.
+  - Sent only in the **`X-Reauth-Token`** header, read by an endpoint filter (never a URL).
+- **Token confusion**:
+  - A reauthToken as a bearer → 401 `auth_token_invalid`.
+  - An access token in `X-Reauth-Token` → 403 `auth_reauth_required`.
+  - Missing, expired, another session's or user's, wrong purpose, used or tampered → 403
+    `auth_reauth_required`.
+- **A wrong password** follows login's order (reads, hashing slot, the atomic claim on the account's
+  email, PBKDF2 with nothing open, a short write). **The known-device exemption never applies to re-auth.**
+  - `identity.sessions.reauth_failures` is raised atomically. At 5, the session ends with the new reason
+    `reauth_failed` (a revocation) → 401 `auth_session_revoked`; below 5 → 401
+    `auth_invalid_credentials`.
+  - A success resets the column and the throttle row.
+  - An account without a password: the dummy hash runs, it counts the same, and the answer is 401.
+- **Google re-auth** needs the token's `sub` linked to the caller (otherwise 401 `auth_invalid_credentials`).
+  It isn't counted toward the throttle or the column.
+
+**Password, email and `password_unconfirmed`**:
+- **`POST /v1/me/password {newPassword}`** (signed in, verified email, reauth `change_password`) → 204.
+  - The registration policy (NFKC, 10–128 code points, the common list, HIBP failing open).
+  - Hashing before the transaction. Then, in it: a new stamp; every other session ends (new reason
+    `password_changed`); the `password_changed` email, or `password_added` when there was none.
+  - The flag is **unchanged**.
+- **`POST /v1/me/email {newEmail}`** (signed in, verified, reauth `change_email`) → always 202.
+  - Rate limits: account emails, plus 3/h per new-address hash. The caller's own address → 400
+    `email_unchanged`.
+  - **New address free**: `identity.email_change_requests` (one per user, 24 h, replaced by a newer one)
+    and `email_change_verify` to the new address. The outbox payload carries the request's ID, never the
+    address. The token is bound to the stamp and the new address.
+  - **New address taken**: `email_change_address_taken` to it, and no request row.
+  - **Both cases**: `email_change_requested` to the current address, naming the new one ("if this wasn't
+    you, reset your password now; that cancels the change").
+- **`POST /v1/me/email/confirm {userId, token}`** (anonymous, website-called) → 204.
+  - Under the account lock: checks, then the new address (verified), a new stamp, the request deleted,
+    `identity.email_changes` recorded, and `email_changed` with the revert link to the **old** address.
+  - The flag is cleared only when the request carries a valid access token for the same account.
+  - A unique-index race → 409 `email_address_taken`. Other sessions aren't revoked.
+- **`POST /v1/me/email/revert {userId, token}`** (7-day link bound to the stamp after the change and the
+  old address) → 204.
+  - Restores the old address, **removes the password and every Google link**, and ends every session
+    (new reason `email_reverted`).
+  - Rotates the stamp, and sends a password-reset link to the restored address.
+  - Taken in the meantime → 409 `email_address_taken`.
+- **`GET /v1/me`** → `{id, email, emailVerified, hasPassword, providers, locale, createdAt}`;
+  **`PATCH /v1/me {locale}`** → 200 with the same body.
+- **The flag by flow**:
+  - Google sign-up: false. Google linking needs it false.
+  - Google sign-in, re-auth, `PATCH /v1/me` and `/v1/me/password`: unchanged.
+  - Email-change confirm: cleared only with the same account's access token.
+  - Revert and the deletion cancel link: false.
+
+**Deletion and purge** (2B2; F37, ADR-0020, ADR-0029):
+- **`DELETE /v1/me`** (signed in and reauth `delete_account`; verification not required) → 202.
+  - One transaction: `deactivated_at`; `purge_after = +30 days`; every session ended
+    (`account_deactivated`), revoking every refresh token and erasing the kept copies; email-change rows
+    deleted; an audit event; the `account_deletion_scheduled` email with the "Keep my account" link.
+  - The dispatcher sends that one type to a deactivated account (an explicit, tested exception).
+- **A deactivated account elsewhere** (no enumeration):
+  - Register, forgot and resend: 202 with no email.
+  - Login: the right password → 401 `auth_account_deactivated`.
+  - Google → 401 `auth_account_deactivated`.
+  - Every email link → `token_invalid`, except the cancel link.
+- **The daily purge** (03:30 UTC): batches of 50, `FOR UPDATE SKIP LOCKED`, one transaction per
+  account, idempotent. It covers:
+  - Audit events: `actor_id` and `target_id` pseudonymized with one new random UUID per account, no
+    mapping kept.
+  - The user's outbox rows (`payload->>'userId'`).
+  - The `login_throttle` row for the email's HMAC.
+  - `email_change_requests` and `email_changes`.
+  - Then, by cascade: `used_reauth_tokens`, `user_plans`, refresh tokens, sessions, `user_logins`,
+    `user_tokens` and `user_claims`, and finally the user.
+  - Later phases plug in with `IAccountPurgeStep`.
+  - An `account_purged` audit event against the pseudonym. Logs carry counts only.
+- **Purge tests** (`FakeTimeProvider`):
+  - the edge at +30 d (not before)
+  - a re-run is a no-op
+  - other users are untouched
+  - two accounts get two pseudonyms
+  - a scan of every `uuid` column finds no leftover ID
+  - one account's failure rolls back only that account
+- **Retention jobs** (daily):
+  - audit events: 12 months
+  - processed outbox rows: 7 days
+  - refresh tokens: 30 days after expiry
+  - expired email-change rows and `used_reauth_tokens`
+
+**Entitlements** (2B1):
+- **The new migration `AccountAndEntitlements`** (`IdentityAndOutbox` is never amended) adds:
+  - the `entitlements` tables (PLAN §7), the `free` plan seeded as the default, and a `user_plans`
+    backfill
+  - `sessions.reauth_failures` and the new revoke reasons
+  - `email_change_requests`, `email_changes`, `used_reauth_tokens`
+- 2B2 adds its own migration for the purge indexes.
+- A plan row is written with every new account (register, Google).
+- `GET /v1/entitlements` → `{plan: "free", features: {}, quotas: {}}` with `Cache-Control: private,
+  no-cache`; plan definitions are cached in memory for 5 minutes.
+
+**Emails** (en/ur, in the CI "emails" artifact, Urdu listed below for review, in the approved style "ری
+سیٹ کریں", "پاس ورڈ بنائیں"):
+- 2B1:
+  - `password_changed`, `password_added`
+  - `email_change_verify` (`/confirm-email`)
+  - `email_change_requested`, `email_change_address_taken`
+  - `email_changed` (revert link → `/revert-email`)
+  - `google_link_reset` (`/reset-password`), `google_linked`
+- 2B2: `account_deletion_scheduled` (`/restore-account`).
+- The three new website pages are added to 2F.
+
+**Rate limits**:
+
+| Endpoints | Class |
+|---|---|
+| `google`, `reauth` | sign-in |
+| `me/email` | account emails |
+| `me/email/confirm`, `me/email/revert`, `auth/account/restore` | email-link tokens (exempt from device headers) |
+| everything else | signed-in |
+
+**Errors**:
+- 403 through a new `ForbiddenException` (`auth_reauth_required`, `auth_email_not_verified`).
+- 503 through a new `ServiceUnavailableException` (`auth_provider_unavailable`).
+- New codes: `auth_provider_unavailable`, `auth_provider_conflict`, `email_address_taken`; field code
+  `email_unchanged`.
+- Check order: 401 → 403 not verified → 403 reauth (checked, not consumed) → 400 body → the work, which
+  consumes the `jti`.
+
+**Authorization matrix**: the `Access` levels gain verified and reauth (with purpose), read from endpoint
+metadata. Each 2B endpoint is tested for:
+- anonymous
+- another user (B's reauthToken with A's access token included)
+- a revoked session
+- a deactivated account
+- unverified where required
+- every bad reauthToken case, and a reauthToken used as a bearer
+
+**Scrubbing**: `googleidtoken`, `reauthtoken` and `xreauthtoken` are added to `SensitiveData`. A whole
+flow is asserted free of the ID token, the reauthToken, the email-change token, both addresses and the
+header value in logs, traces and Sentry.
+
+**Contracts**: `openapi.json` is regenerated, with mobile's DTOs in the same commit. No new shared vectors.
+
+**ADRs**: ADR-0028 (re-auth tokens) and ADR-0029 (recovery links: email-change revert and deletion
+cancel).
+
+**Stop points**:
+1. The owner opens the draft PR after this commit is pushed.
+2. CI is read after each push.
+3. Owner review at 2B1's CI green (including the Urdu in the emails artifact).
+4. 2B2 after 2B1 merges.
+5. Owner review at 2B2's CI green.
+
+**Risks**:
+- `azp`/`aud` from Credential Manager can't be proven without the real clients and a phone: checked in
+  Google's documentation now, on the phone in 2C.
+- The purge deleting the wrong data: one transaction per account, plus the other-user and `uuid`-scan
+  tests.
+- IdentityModel's refresh semantics: read in the source first.
+- CI being the first to run the Docker tests: pushes per part.
 
 ### 2A close-out (branch `phase-2a-close-out`, 2026-12-07)
 
@@ -263,7 +499,7 @@ stop points per PR, was presented in plan mode; the summary:
 | PR | Branch | Delivers | Owner input before it starts |
 |---|---|---|---|
 | 2A | `phase-2-backend-identity` | Hangfire and the outbox; email/password auth; ES256 tokens; refresh rotation and grace; sessions; rate limits and progressive delays; security emails (en/ur, checked in Mailpit in CI); the 426 check; `X-Device-Id`; `DomainRuleException` → 4xx; the 2 MB body test on Kestrel | none |
-| 2B | `phase-2-backend-account` | Google sign-in (server), re-auth, `/v1/me`, password and email changes, entitlements, account deletion and the 30-day purge, the full authorization matrix | none |
+| 2B | `phase-2-backend-account` | Google sign-in (server), re-auth, `/v1/me`, password and email changes, entitlements, account deletion and the 30-day purge, the full authorization matrix. **Split by the owner on 2026-12-07** into 2B1 (`phase-2-backend-account`) and 2B2 (`phase-2-backend-deletion`); see "2B plan" | none |
 | 2C | `phase-2-app-auth` | App sign-in and sign-up, tokens and refresh, sessions, account settings, Google sign-in, sign-out and deactivation, the database error screen's recovery (PLAN §19 Phase 2 item 14) | domain and app name; PostgreSQL and Mailpit installed natively; Google web and Android dev clients |
 | 2D | `phase-2-app-onboarding` | Onboarding steps 1–4 and 7, guest mode, local user settings and consent, the one `MoneyFormatOptions` provider, entitlements cache, maintenance and notice overlays, the consent-gated PostHog client with `forced_update_shown` | PostHog EU project key |
 | 2E | `phase-2-app-lock` | PIN, biometrics, timeout, switcher hiding, screenshot blocking, ADR-0024 and the Forgot-PIN branches | none |
@@ -1118,6 +1354,11 @@ checked. Verified during the review (2026-12-02):
 
 ## Log
 
+- **2026-12-07** (2B start)
+  - `main` at `f1936d2` (PR #9 merged; CI #14 and security #32 green). The merged branch
+    `phase-2a-close-out` was deleted with `git branch -d`.
+  - The 2B plan was approved with the owner's five answers (section "2B plan"); 2B is split into 2B1
+    and 2B2. Branch `phase-2-backend-account` was created from `main`, and this plan is its first commit.
 - **2026-12-07** (2A close-out)
   - `main` pulled at `0bc635a` (PR #8, 2A, merged); branch `phase-2a-close-out` created from it.
   - Email previews use each email's real link page; new_sign_in shows "Android"/"iOS"; the owner's Urdu
