@@ -24,7 +24,12 @@ knows the password.
     - deletes the account's change records and any pending change
     - sends a password-reset link to the restored address
   - The account then has no way in except that link, which only the real inbox receives.
-  - If another account has taken the old address meanwhile, the answer is `409 email_address_taken`.
+  - **The old address is reserved for the account while its change record lasts** (7 days), whatever
+    the account's state: registering it creates nothing and sends nothing (the same 202), a Google
+    sign-up with it is refused (`auth_link_requires_sign_in`), and another account's change to it counts
+    as taken. So nobody can take it to block the revert (owner's review of 2B1 push 4); a per-address
+    lock closes the race with a register during the confirm. `409 email_address_taken` remains only as a
+    guard.
 - **Deletion: a "Keep my account" link** in the "deletion scheduled" email.
   - It lasts until the purge and is bound to the stamp and the address.
   - It restores the account and sets a new password through the link, because whoever deleted it may
@@ -41,5 +46,7 @@ knows the password.
 - Reverting leaves the account with no password or Google sign-in until the reset link is used; the app
   (2C) and the website's `/revert-email` page (2F) say so.
 - Two more website pages: `/revert-email` (2F) and `/restore-account` (2F, for 2B2's link).
+- **2B2 must keep `email_changes` rows through a deactivation** (the 2B plan said deactivation deletes
+  them): the reservation and the deletion cancel rely on them until they expire.
 - The purge (2B2) deletes `email_changes` rows with the account, and the retention job deletes them after
   7 days.

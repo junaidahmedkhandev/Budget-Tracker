@@ -1603,22 +1603,25 @@ most users never meet this.
   be added again from Settings (then proven again if it's the account's own address with authority).
 - **Changing the address** (2B1 push 4; ADR-0029):
   - `POST /v1/me/email {newEmail}` (signed in, verified, `change_email`) always answers 202.
-    - A free address gets a pending request (`identity.email_change_requests`, one per account, 24 h; a
-      newer one replaces it) and `email_change_verify` with the confirm link to the new address (page
-      `/confirm-email`). The link is bound to the stamp and the new address.
-    - A taken address (any state) gets no request, and its account's owner gets
-      `email_change_address_taken`.
-    - Either way the current address gets `email_change_requested`, naming the new address: if it wasn't
-      you, reset your password now (that rotates the stamp and so cancels the change).
-    - The outbox payload carries IDs only: the request, or the account that holds the address.
+    - **The pending request is written in every case** (`identity.email_change_requests`, one per account,
+      24 h; a newer one replaces it). So an older request's link dies whether the new address is free or
+      not, and nothing the caller can see depends on it (owner's review of push 4, finding 2).
+    - A free address gets `email_change_verify` with the confirm link (page `/confirm-email`), bound to the
+      stamp and the new address.
+    - A taken address (an account has it, any state) gets no link, so the request can never be confirmed,
+      and that account's owner gets `email_change_address_taken`.
+    - An address reserved for another account's revert (below) counts as taken, and that account isn't told.
+    - Either way the current address gets `email_change_requested`, naming **the address typed** (the
+      request's): if it wasn't you, reset your password now (that rotates the stamp and cancels the change).
+    - The outbox payload carries IDs only: the request's, and, for the holder's email, the holder's user ID.
   - `POST /v1/me/email/confirm {userId, token}` (anonymous; the website or the app), under the account's
     row lock:
     - the new address (verified), a new stamp, the request deleted
     - the Google-link rule above
     - the change recorded for 7 days (`identity.email_changes`, with a random `revert_stamp`)
     - `email_changed` to the **old** address, naming the new one, with the revert link (page `/revert-email`)
-    - No session is ended. An address taken in the meantime is `409 email_address_taken`, and the request
-      goes.
+    - No session is ended. An address taken or reserved by another account in the meantime is `409
+      email_address_taken`, and the request goes.
   - `POST /v1/me/email/revert {userId, token}` (anonymous; 7 days). The link is bound to the change's
     `revert_stamp` and the old address, never to the account's stamp, so a later password change can't
     kill it. Using it:
@@ -1627,7 +1630,24 @@ most users never meet this.
     - ends every session (`email_reverted`)
     - deletes the account's change records and any pending request
     - sends a password-reset link to the restored address, which is then the only way in
-    - An address taken in the meantime is `409 email_address_taken`.
+    - The old address is reserved, so it can't have been taken (below). `409 email_address_taken` remains
+      only as a guard.
+  - **The old address is reserved for the revert** (owner's review of push 4, finding 1). Without this,
+    whoever changed the address could register the old one (registration creates an account at once), or
+    sign up with Google using it, and the owner's revert would answer 409. While a change record is
+    unexpired, whatever the account's state (2B2's deletion cancel relies on it), its old address belongs
+    to that account:
+    - **Register** with it: the same 202 and timing as any address (the password is checked and hashed
+      first), and nothing is created or sent.
+    - **Google sign-in** where no account has it but it's reserved: `409 auth_link_requires_sign_in`,
+      whatever Google's authority. A `sub` that's already linked signs in first, as always.
+    - **Another account's email change** to it counts as taken (no link; the reserving account isn't
+      told), and its confirm is `409 email_address_taken` if the address became reserved after the request.
+    - The account itself may change back to its own reserved address.
+  - Looked up by `ix_email_changes_old_normalized_email`. Register, Google sign-up, the confirm and the
+    revert take a per-address transaction lock (`pg_advisory_xact_lock` on a hash of the normalized
+    address, in sorted order). That way a register can't slip in between a confirm's check and its commit
+    and take the old address the moment the confirm releases it.
 - **Signed-out verify of an account made through Google without authority** (owner's review item 6). An
   account that is unverified and has an unproven link is verified only from the signed-in app. A website
   verify answers `400 validation_failed` with `token: ["verify_requires_sign_in"]`, and changes nothing

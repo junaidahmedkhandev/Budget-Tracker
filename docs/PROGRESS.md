@@ -10,8 +10,8 @@
     `/v1/me`, password and email changes (with the revert link), entitlements.
   - **2B2** on `phase-2-backend-deletion`, created from `main` after 2B1 merges: `DELETE /v1/me`,
     cancelling a deletion, the deletion email, the purge and the retention jobs.
-- **Next step**: CI on push 4 (email change and revert; "2B1 progress" below) on PR #10, then push 5
-  (entitlements endpoint, the full matrix and scrubbing). Claude reads CI with `gh` after each push.
+- **Next step**: CI on push 4b (the reserved old address and the same-looking email-change request;
+  "2B1 progress" below) on PR #10, then push 5 (entitlements endpoint, the full matrix and scrubbing). Claude reads CI with `gh` after each push.
 - **GitHub CLI**: installed (2.106.1) and signed in, but not on the PATH of Claude's shells. Claude runs
   it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read CI.
 - **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
@@ -27,7 +27,8 @@
 | 2 | Migration `AccountAndEntitlements` (every 2B1 table, the `free` plan, the `user_plans` backfill); Google sign-in (`POST /v1/auth/google`), the linking rule, the validator and key cache; the two Google emails (en/ur); plan rows for new accounts; mobile DTOs regenerated | backend: build, format, 732 tests (669 passed, 63 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests | **green** on PR #10 (`8bd066f`): CI #15 and security #33; unit 486, architecture 10, integration 236, none skipped |
 | 2b | The owner's review of push 2: Google authority (`GoogleAuthority`), `409 auth_link_requires_sign_in`, `user_logins.inbox_proven` (default false; `AccountAndEntitlements` amended on this branch, with the owner's OK), the reset removing unproven links, the signed-in verify proving them, the signed-out verify refused for Google sign-ups without authority (`verify_requires_sign_in`), `verify_email_in_app`, the clearer `google_linked` | backend: build, format, 769 tests (703 passed, 66 skipped: Docker), the coverage gate; the invisible-character check and both script suites | **green** on PR #10 (`a768485`): CI #16 and security #34; unit 515, architecture 10, integration 244, none skipped. **Approved by the owner** |
 | 3 | The owner's review of 2b (item 1: without authority, `auth_link_requires_sign_in` whatever the account's state); re-auth (`POST /v1/auth/reauth`, ADR-0028); `GET`/`PATCH /v1/me`; `POST /v1/me/password` (removes unproven links and names them); `POST`/`DELETE /v1/me/google`; the emails `password_changed`, `password_added`, `google_unlinked` (en/ur); the matrix rows for the new endpoints (behaviour tests in push 5); both back-door tests end to end; mobile DTOs regenerated | backend: build, format, 831 tests (752 passed, 79 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | **green** on PR #10 (`ce02143`): CI #17 and security #36; unit 549, architecture 10, integration 272, none skipped. **Approved by the owner** |
-| 4 | Email change and revert (ADR-0029): `POST /v1/me/email`, `/v1/me/email/confirm`, `/v1/me/email/revert`; the emails `email_change_verify`, `email_change_requested`, `email_change_address_taken`, `email_changed` (en/ur); the owner's review of push 3 (a confirmed change makes every remaining Google link unproven; the confirm never proves one); the signed-in verify proving links only for an account without a password; mobile DTOs regenerated | backend: build, format, 868 tests (782 passed, 86 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | awaited |
+| 4 | Email change and revert (ADR-0029): `POST /v1/me/email`, `/v1/me/email/confirm`, `/v1/me/email/revert`; the emails `email_change_verify`, `email_change_requested`, `email_change_address_taken`, `email_changed` (en/ur); the owner's review of push 3 (a confirmed change makes every remaining Google link unproven; the confirm never proves one); the signed-in verify proving links only for an account without a password; mobile DTOs regenerated | backend: build, format, 868 tests (782 passed, 86 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | **CI #18 failed** (7 integration tests: `53300: sorry, too many clients already`, test infrastructure; see below), fixed in `03db50e`: **CI #19 and security #38 green**; unit 563, architecture 10, integration 295, none skipped. **Reviewed by the owner: right, with two findings** (push 4b) |
+| 4b | The owner's review of push 4. Finding 1: an unexpired change record reserves its old address for the account's revert (register: same 202, nothing created or sent; Google sign-up: `auth_link_requires_sign_in`; another account's change: taken; the account itself may change back), with `ix_email_changes_old_normalized_email` (`AccountAndEntitlements` amended: the diff is only that index) and a per-address advisory lock in register, Google sign-up, confirm and revert. Finding 2: the pending request is always written, the notice always names the typed address, and only a free address gets the confirm link (`OtherUserId` removed) | backend: build, format, 880 tests (790 passed, 90 skipped: Docker), the coverage gate; the invisible-character check and both script suites; `openapi.json` unchanged | awaited |
 
 **CI round on push 4** (`1c0f895`, CI #18; security #37 green): Backend failed with 7 of 295 integration
 tests, all in `AccountFlowTests`, all at the same line: `Npgsql.PostgresException : 53300: sorry, too
@@ -39,7 +40,22 @@ new Docker tests pushed the idle connections of finished tests past PostgreSQL's
 databases' connection strings close idle connections after 5 s (`ConnectionIdleLifetime = 5`,
 `ConnectionPruningInterval = 2`). The leak itself is fixed rather than hidden by raising the server's
 limit; no test or production code changed. Docker isn't available here, so the next CI run is the
-check.
+check. **It was**: CI #19 on `03db50e` is green, all 295 integration tests passing.
+
+**The owner's review of push 4** (2026-12-08): the `inbox_proven` demotion, the confirm never proving a
+link, the narrowed signed-in verify and the revert are right. Two findings, fixed in push 4b:
+1. **The revert could be blocked by taking the old address.** Right after confirming, whoever changed it
+   could register the old address (registration creates an account at once) or sign up with Google
+   using it, and the owner's revert link would answer `409 email_address_taken`. Now an unexpired change
+   record reserves its old address for that account, whatever the account's state (PLAN §10.2, ADR-0029).
+   Beyond the index, it needed a lookup and a per-address advisory lock (`pg_advisory_xact_lock`). The
+   lock is what stops a register from slipping in between the confirm's check and its commit. It also
+   changes the approved 2B2 plan: deactivation must keep `email_changes` rows (see "Notes for 2B2").
+2. **`POST /v1/me/email` showed the caller whether the new address had an account.** A free address
+   replaced the pending request while a taken one left it, and the notice named the typed address when
+   free but the holder's stored address when taken. Now the request is always written (replacing the
+   older one), the notice always names the typed address (`EmailChangeId` in both payloads), and only a
+   free address gets the confirm link. `OtherUserId` is gone. The holder's email uses its own user ID.
 
 **The owner's review of push 3** (2026-12-07): the code is approved, including ending every other
 session on unlink. Addition, built in push 4: `inbox_proven` means proof for the account's **current**
@@ -141,6 +157,10 @@ Approved fix (option B of two, PLAN §10.2):
   must also go to the previous address while its revert is valid). Decide which in 2B2's plan.
 - The purge's leftover-ID scan must also search text and jsonb columns (the outbox payload, Hangfire's
   job arguments) for the user's ID as a string, not only `uuid` columns.
+- **Deactivation keeps the account's `email_changes` rows** (a change to the approved plan below, which
+  said they are deleted): while unexpired they reserve the old address for the revert, whatever the
+  account's state, and the deletion cancel relies on them (owner's review of push 4). The pending
+  request may still be deleted. The purge deletes them with the account; the retention job after 7 days.
 
 Found while building push 2 (recorded in PLAN §10.2):
 - **Google's keys aren't cached by IdentityModel's `ConfigurationManager`**: in 8.19.2, its
@@ -284,8 +304,8 @@ Phase 2 items 1, 2, 8, 11 and 13, SPEC F2, F36 and F37, ADR-0012 and ADR-0020. *
 **Deletion and purge** (2B2; F37, ADR-0020, ADR-0029):
 - **`DELETE /v1/me`** (signed in and reauth `delete_account`; verification not required) → 202.
   - One transaction: `deactivated_at`; `purge_after = +30 days`; every session ended
-    (`account_deactivated`), revoking every refresh token and erasing the kept copies; email-change rows
-    deleted; an audit event; the `account_deletion_scheduled` email with the "Keep my account" link.
+    (`account_deactivated`), revoking every refresh token and erasing the kept copies; the pending
+    email-change request deleted (the `email_changes` rows are kept: see "Notes for 2B2"); an audit event; the `account_deletion_scheduled` email with the "Keep my account" link.
   - The dispatcher sends that one type to a deactivated account (an explicit, tested exception).
 - **A deactivated account elsewhere** (no enumeration):
   - Register, forgot and resend: 202 with no email.
