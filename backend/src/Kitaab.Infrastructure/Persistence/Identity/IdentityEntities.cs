@@ -27,6 +27,16 @@ public sealed class User : IdentityUser<Guid>
     public DateTimeOffset? PurgeAfter { get; set; }
 }
 
+/// <summary>
+/// identity.user_logins: Identity's external login, with whether its holder proved control of the account's
+/// inbox (PLAN §10.2): Google is authoritative for the account's address, or a signed-in verify proved it.
+/// Links without that proof are removed whenever the inbox is proven through an emailed link.
+/// </summary>
+public sealed class UserLogin : IdentityUserLogin<Guid>
+{
+    public bool InboxProven { get; set; }
+}
+
 /// <summary>identity.sessions: one sign-in on one device.</summary>
 public sealed class SessionEntity
 {

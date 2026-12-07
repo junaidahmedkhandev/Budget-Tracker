@@ -31,7 +31,11 @@ internal static class IdentityModel
             user.Property(u => u.Locale).HasMaxLength(2);
         });
         modelBuilder.Entity<IdentityUserClaim<Guid>>().ToTable("user_claims", Schema);
-        modelBuilder.Entity<IdentityUserLogin<Guid>>().ToTable("user_logins", Schema);
+        modelBuilder.Entity<UserLogin>(login =>
+        {
+            login.ToTable("user_logins", Schema);
+            login.Property(l => l.InboxProven).HasDefaultValue(false);
+        });
         modelBuilder.Entity<IdentityUserToken<Guid>>().ToTable("user_tokens", Schema);
         modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys", Schema);
     }

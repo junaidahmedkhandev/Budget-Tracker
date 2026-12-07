@@ -19,6 +19,14 @@ namespace Kitaab.Infrastructure.Persistence.Migrations
             migrationBuilder.EnsureSchema(
                 name: "entitlements");
 
+            migrationBuilder.AddColumn<bool>(
+                name: "inbox_proven",
+                schema: "identity",
+                table: "user_logins",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
+
             migrationBuilder.AddColumn<int>(
                 name: "reauth_failures",
                 schema: "identity",
@@ -268,6 +276,11 @@ namespace Kitaab.Infrastructure.Persistence.Migrations
                 name: "ck_sessions_revoke_reason",
                 schema: "identity",
                 table: "sessions");
+
+            migrationBuilder.DropColumn(
+                name: "inbox_proven",
+                schema: "identity",
+                table: "user_logins");
 
             migrationBuilder.DropColumn(
                 name: "reauth_failures",

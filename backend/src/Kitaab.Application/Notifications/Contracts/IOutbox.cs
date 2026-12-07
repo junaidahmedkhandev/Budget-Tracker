@@ -33,6 +33,13 @@ public enum EmailMessageType
 
     /// <summary>Security: a Google account was linked to this account.</summary>
     GoogleLinked,
+
+    /// <summary>
+    /// The verify link for an account created through Google where Google isn't authoritative for the
+    /// address: it says the link works only in the signed-in app, because a verify from the website won't
+    /// count (PLAN §10.2). Same link and lifetime as <see cref="VerifyEmail"/>.
+    /// </summary>
+    VerifyEmailInApp,
 }
 
 /// <param name="Type">What to send.</param>

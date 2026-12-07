@@ -90,7 +90,8 @@ public sealed class GoogleSignInHandler(
             }
         }
 
-        var outcome = GoogleLinking.Decide(Candidate(linked, hasGoogle: true), Candidate(byEmail, byEmailHasGoogle));
+        var authoritative = GoogleAuthority.IsAuthoritative(normalizedEmail, identity.HostedDomain);
+        var outcome = GoogleLinking.Decide(Candidate(linked, hasGoogle: true), Candidate(byEmail, byEmailHasGoogle), authoritative);
         switch (outcome)
         {
             case GoogleLinkOutcome.Deactivated:
@@ -99,6 +100,10 @@ public sealed class GoogleSignInHandler(
 
             case GoogleLinkOutcome.ProviderConflict:
                 throw new ConflictException(AuthCodes.ProviderConflict);
+
+            case GoogleLinkOutcome.RequiresSignIn:
+                // Nothing is sent: the address's current owner didn't ask for anything.
+                throw new ConflictException(AuthCodes.LinkRequiresSignIn);
 
             case GoogleLinkOutcome.RequireVerification:
                 emailLimiter.Acquire(emailHasher.Hash(normalizedEmail));
@@ -110,10 +115,11 @@ public sealed class GoogleSignInHandler(
                 throw new ConflictException(AuthCodes.LinkRequiresVerification);
 
             case GoogleLinkOutcome.Create:
-                return await CreateAsync(transaction, device, identity, normalizedEmail, locale, now, cancellationToken).ConfigureAwait(false);
+                return await CreateAsync(transaction, device, identity, normalizedEmail, locale, authoritative, now, cancellationToken).ConfigureAwait(false);
 
             case GoogleLinkOutcome.Link:
-                logins.Add(byEmail!.Id, GoogleLinking.Provider, identity.Subject);
+                // Only reached when Google is authoritative for this very address: the link is inbox-proven.
+                logins.Add(byEmail!.Id, GoogleLinking.Provider, identity.Subject, inboxProven: true);
                 outbox.Add(new EmailMessage(EmailMessageType.GoogleLinked, byEmail.Id));
                 audit.Add(
                     new AuditEvent(AuditEvents.GoogleLinked, AuditEvents.ActorUser, byEmail.Id, AuditEvents.TargetUser, byEmail.Id, GoogleProvider),
@@ -126,17 +132,28 @@ public sealed class GoogleSignInHandler(
     }
 
     private async Task<TokenPair> CreateAsync(
-        IUnitOfWorkTransaction transaction, DeviceInfo device, GoogleIdentity identity, string normalizedEmail, string locale, DateTimeOffset now,
-        CancellationToken cancellationToken)
+        IUnitOfWorkTransaction transaction, DeviceInfo device, GoogleIdentity identity, string normalizedEmail, string locale, bool authoritative,
+        DateTimeOffset now, CancellationToken cancellationToken)
     {
-        // Verified (Google proved the address) and without a password, so nothing is unconfirmed.
+        // Without a password, so nothing is unconfirmed. Verified, and the link inbox-proven, only when Google
+        // is authoritative for the address; otherwise the address is verified like a registration's, in the
+        // signed-in app (a verify from the website doesn't count for this account, PLAN §10.2).
         var account = new Account(
-            Guid.CreateVersion7(now), identity.Email, normalizedEmail, EmailConfirmed: true, PasswordHash: null, SecurityStamps.Create(), locale,
+            Guid.CreateVersion7(now), identity.Email, normalizedEmail, EmailConfirmed: authoritative, PasswordHash: null, SecurityStamps.Create(), locale,
             DeactivatedAt: null, PasswordUnconfirmed: false, CreatedAt: now);
         accounts.Add(account, now);
-        logins.Add(account.Id, GoogleLinking.Provider, identity.Subject);
+        logins.Add(account.Id, GoogleLinking.Provider, identity.Subject, inboxProven: authoritative);
         entitlements.AssignDefault(account.Id, now);
-        audit.Add(new AuditEvent(AuditEvents.AccountRegistered, AuditEvents.ActorUser, account.Id, AuditEvents.TargetUser, account.Id, GoogleProvider), now);
+        if (!authoritative)
+        {
+            outbox.Add(new EmailMessage(EmailMessageType.VerifyEmailInApp, account.Id));
+        }
+
+        audit.Add(
+            new AuditEvent(
+                AuditEvents.AccountRegistered, AuditEvents.ActorUser, account.Id, AuditEvents.TargetUser, account.Id,
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["provider"] = "google", ["authoritative"] = authoritative ? "true" : "false" }),
+            now);
 
         var pair = await SignIn.StartSessionAsync(
             account, device, sessions, refreshTokens, accessTokens, outbox, audit, now, cancellationToken, notifyNewDevice: false).ConfigureAwait(false);

@@ -5,6 +5,7 @@ using Kitaab.Infrastructure.Persistence.Configurations.Identity;
 using Kitaab.Infrastructure.Persistence.Identity;
 using Kitaab.Infrastructure.Persistence.Notifications;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -17,7 +18,7 @@ namespace Kitaab.Infrastructure.Persistence;
 /// keys (PLAN §10.2).
 /// </summary>
 public sealed class KitaabDbContext(DbContextOptions<KitaabDbContext> options)
-    : IdentityUserContext<User, Guid>(options), IDataProtectionKeyContext
+    : IdentityUserContext<User, Guid, IdentityUserClaim<Guid>, UserLogin, IdentityUserToken<Guid>>(options), IDataProtectionKeyContext
 {
     /// <summary>
     /// One schema per module. The first migration creates all of them; hangfire's schema is created by

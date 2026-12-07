@@ -112,8 +112,25 @@ internal sealed class EfExternalLoginStore(KitaabDbContext db) : IExternalLoginS
     public Task<bool> IsLinkedAsync(Guid userId, string provider, string providerKey, CancellationToken cancellationToken) =>
         db.UserLogins.AnyAsync(l => l.UserId == userId && l.LoginProvider == provider && l.ProviderKey == providerKey, cancellationToken);
 
-    public void Add(Guid userId, string provider, string providerKey) =>
-        db.UserLogins.Add(new IdentityUserLogin<Guid> { UserId = userId, LoginProvider = provider, ProviderKey = providerKey, ProviderDisplayName = provider });
+    public void Add(Guid userId, string provider, string providerKey, bool inboxProven) =>
+        db.UserLogins.Add(new UserLogin
+        {
+            UserId = userId,
+            LoginProvider = provider,
+            ProviderKey = providerKey,
+            ProviderDisplayName = provider,
+            InboxProven = inboxProven,
+        });
+
+    public Task<bool> HasUnprovenAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.UserLogins.AnyAsync(l => l.UserId == userId && !l.InboxProven, cancellationToken);
+
+    public Task MarkInboxProvenAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.UserLogins.Where(l => l.UserId == userId && !l.InboxProven)
+            .ExecuteUpdateAsync(set => set.SetProperty(l => l.InboxProven, true), cancellationToken);
+
+    public Task<int> RemoveUnprovenAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.UserLogins.Where(l => l.UserId == userId && !l.InboxProven).ExecuteDeleteAsync(cancellationToken);
 
     public Task<int> RemoveAllAsync(Guid userId, CancellationToken cancellationToken) =>
         db.UserLogins.Where(l => l.UserId == userId).ExecuteDeleteAsync(cancellationToken);

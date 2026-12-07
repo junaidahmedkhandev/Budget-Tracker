@@ -20,4 +20,10 @@ public static class IdentityErrorCodes
 
     /// <summary>An email change to the address the account already has.</summary>
     public const string EmailUnchanged = "email_unchanged";
+
+    /// <summary>
+    /// A signed-out (website) verify of an account created through Google where Google isn't authoritative
+    /// for the address: it works only in the signed-in app (PLAN §10.2). The link stays usable.
+    /// </summary>
+    public const string VerifyRequiresSignIn = "verify_requires_sign_in";
 }

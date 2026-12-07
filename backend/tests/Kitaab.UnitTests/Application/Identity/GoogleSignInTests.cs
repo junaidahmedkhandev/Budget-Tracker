@@ -6,18 +6,23 @@ using Kitaab.Domain.SharedKernel.Errors;
 
 namespace Kitaab.UnitTests.Application.Identity;
 
-/// <summary>Google sign-in (PLAN §10.2, the 2B plan's linking table) against the in-memory stores.</summary>
+/// <summary>
+/// Google sign-in (PLAN §10.2: the linking table, and authority from the owner's review of push 2) against
+/// the in-memory stores. Gmail addresses are ones Google is authoritative for; example.com isn't.
+/// </summary>
 public sealed class GoogleSignInTests
 {
     private const string Sub = "109876543210987654321";
+    private const string Gmail = "ali@gmail.com";
+    private const string Other = "ali@example.com";
 
     private readonly IdentityFakes _db = new();
 
-    private Task<TokenPair> SignInAsync(string email = "ali@example.com", string sub = Sub, string? locale = null, DeviceInfo? device = null) =>
-        _db.GoogleSignIn().HandleAsync(new GoogleSignInCommand(FakeGoogle.Token(sub, email), device ?? IdentityFakes.Device(), locale), CancellationToken.None);
+    private Task<TokenPair> SignInAsync(string email = Gmail, string sub = Sub, string? locale = null, DeviceInfo? device = null, string? hd = null) =>
+        _db.GoogleSignIn().HandleAsync(new GoogleSignInCommand(FakeGoogle.Token(sub, email, hd), device ?? IdentityFakes.Device(), locale), CancellationToken.None);
 
     [Fact]
-    public async Task A_new_address_creates_a_verified_account_without_a_password_and_signs_in()
+    public async Task A_new_Gmail_address_creates_a_verified_account_with_a_proven_link_and_signs_in()
     {
         var pair = await SignInAsync(locale: "ur");
 
@@ -28,14 +33,38 @@ public sealed class GoogleSignInTests
         account.PasswordHash.ShouldBeNull();
         account.PasswordUnconfirmed.ShouldBeFalse();
         account.Locale.ShouldBe("ur");
-        account.NormalizedEmail.ShouldBe(EmailAddresses.Normalize("ali@example.com"));
-        _db.Logins.Rows.ShouldBe([(account.Id, GoogleLinking.Provider, Sub)]);
+        _db.Logins.Rows.ShouldBe([new FakeLogin(account.Id, GoogleLinking.Provider, Sub, InboxProven: true)]);
         _db.Entitlements.Assigned.ShouldBe([account.Id]);
         _db.Sessions.Rows.Values.ShouldHaveSingleItem().UserId.ShouldBe(account.Id);
-        _db.Outbox.Messages.ShouldBeEmpty("no new-sign-in email for an account's very first session");
+        _db.Outbox.Messages.ShouldBeEmpty("no new-sign-in email for an account's very first session, and nothing to verify");
         _db.Audit.Types.ShouldBe([AuditEvents.AccountRegistered, AuditEvents.SignInSucceeded]);
         _db.Audit.Events[0].Details["provider"].ShouldBe("google");
+        _db.Audit.Events[0].Details["authoritative"].ShouldBe("true");
         _db.Commits.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_Workspace_address_with_its_own_hd_is_authoritative_too()
+    {
+        await SignInAsync("ali@company.com", hd: "company.com");
+
+        _db.Accounts.Rows.Values.Single().EmailConfirmed.ShouldBeTrue();
+        _db.Logins.Rows.Single().InboxProven.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Without_authority_a_new_account_is_unverified_its_link_unproven_and_it_gets_the_in_app_verify_email()
+    {
+        var pair = await SignInAsync(Other);
+
+        pair.IsNewAccount.ShouldBeTrue();
+        pair.User.EmailVerified.ShouldBeFalse();
+        var account = _db.Accounts.Rows.Values.ShouldHaveSingleItem();
+        account.EmailConfirmed.ShouldBeFalse();
+        account.PasswordUnconfirmed.ShouldBeFalse("there's no password");
+        _db.Logins.Rows.ShouldBe([new FakeLogin(account.Id, GoogleLinking.Provider, Sub, InboxProven: false)]);
+        _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.VerifyEmailInApp, account.Id)]);
+        _db.Audit.Events[0].Details["authoritative"].ShouldBe("false");
     }
 
     [Fact]
@@ -44,25 +73,51 @@ public sealed class GoogleSignInTests
         (await SignInAsync()).IsNewAccount.ShouldBeTrue();
         _db.Accounts.Rows.Values.Single().Locale.ShouldBe("en");
 
-        var error = await Should.ThrowAsync<DomainRuleException>(() => SignInAsync("other@example.com", "other-sub", locale: "fr"));
+        var error = await Should.ThrowAsync<DomainRuleException>(() => SignInAsync("other@gmail.com", "other-sub", locale: "fr"));
         error.Code.ShouldBe(IdentityInput.LocaleInvalid);
         _db.Google.Validations.ShouldBe(1);
     }
 
     [Fact]
-    public async Task A_verified_account_with_a_confirmed_password_is_linked_and_its_owner_is_told()
+    public async Task With_authority_a_verified_account_with_a_confirmed_password_is_linked_proven_and_its_owner_is_told()
     {
-        var account = _db.AddAccount("Ali@Example.com");
+        var account = _db.AddAccount("Ali@Gmail.com");
 
-        var pair = await SignInAsync("ali@example.com");
+        var pair = await SignInAsync(Gmail);
 
         pair.IsNewAccount.ShouldBeFalse();
         pair.User.Id.ShouldBe(account.Id);
-        _db.Logins.Rows.ShouldBe([(account.Id, GoogleLinking.Provider, Sub)]);
+        _db.Logins.Rows.ShouldBe([new FakeLogin(account.Id, GoogleLinking.Provider, Sub, InboxProven: true)]);
         _db.Outbox.Messages.Select(m => m.Type).ShouldBe([EmailMessageType.GoogleLinked, EmailMessageType.NewSignIn], ignoreOrder: true);
         _db.Audit.Types.ShouldContain(AuditEvents.GoogleLinked);
         _db.Accounts.Rows[account.Id].PasswordHash.ShouldBe(account.PasswordHash, "linking leaves the password alone");
         _db.Entitlements.Assigned.ShouldBeEmpty("an existing account already has its plan");
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Without_authority_an_existing_account_is_never_linked_and_nothing_is_sent(bool confirmed, bool passwordUnconfirmed)
+    {
+        var account = _db.AddAccount(Other, confirmed: confirmed, passwordUnconfirmed: passwordUnconfirmed);
+
+        var error = await Should.ThrowAsync<ConflictException>(() => SignInAsync(Other));
+
+        error.Code.ShouldBe(AuthCodes.LinkRequiresSignIn);
+        _db.Logins.Rows.ShouldBeEmpty();
+        _db.Sessions.Rows.ShouldBeEmpty();
+        _db.Outbox.Messages.ShouldBeEmpty("the address's current owner didn't ask for anything");
+        _db.EmailLimiter.Acquired.ShouldBeEmpty();
+        _db.Accounts.Rows[account.Id].ShouldBe(account);
+    }
+
+    [Fact]
+    public async Task An_hd_for_another_domain_gives_no_authority()
+    {
+        _db.AddAccount("ali@company.com");
+
+        (await Should.ThrowAsync<ConflictException>(() => SignInAsync("ali@company.com", hd: "other.com"))).Code.ShouldBe(AuthCodes.LinkRequiresSignIn);
     }
 
     [Fact]
@@ -82,9 +137,9 @@ public sealed class GoogleSignInTests
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]
-    public async Task Linking_to_an_unverified_account_or_an_unconfirmed_password_is_refused_with_a_reset_email(bool confirmed, bool passwordUnconfirmed)
+    public async Task With_authority_an_unverified_account_or_an_unconfirmed_password_is_refused_with_a_reset_email(bool confirmed, bool passwordUnconfirmed)
     {
-        var account = _db.AddAccount(confirmed: confirmed, passwordUnconfirmed: passwordUnconfirmed);
+        var account = _db.AddAccount(Gmail, confirmed: confirmed, passwordUnconfirmed: passwordUnconfirmed);
 
         var error = await Should.ThrowAsync<ConflictException>(() => SignInAsync());
 
@@ -100,7 +155,7 @@ public sealed class GoogleSignInTests
     [Fact]
     public async Task The_reset_email_respects_the_per_address_limit()
     {
-        _db.AddAccount(confirmed: false, passwordUnconfirmed: true);
+        _db.AddAccount(Gmail, confirmed: false, passwordUnconfirmed: true);
         _db.EmailLimiter.Full = true;
 
         await Should.ThrowAsync<RateLimitedException>(() => SignInAsync());
@@ -112,8 +167,8 @@ public sealed class GoogleSignInTests
     [Fact]
     public async Task An_account_linked_to_a_different_Google_account_is_a_conflict_and_nothing_is_sent()
     {
-        var account = _db.AddAccount();
-        _db.Logins.Add(account.Id, GoogleLinking.Provider, "another-google-account");
+        var account = _db.AddAccount(Gmail);
+        _db.Logins.Add(account.Id, GoogleLinking.Provider, "another-google-account", inboxProven: true);
 
         var error = await Should.ThrowAsync<ConflictException>(() => SignInAsync());
 
@@ -126,15 +181,15 @@ public sealed class GoogleSignInTests
     [Fact]
     public async Task The_sub_wins_over_the_address_an_account_with_Googles_new_address_isnt_touched()
     {
-        var linked = _db.AddAccount("old.address@example.com");
-        _db.Logins.Add(linked.Id, GoogleLinking.Provider, Sub);
-        var other = _db.AddAccount("ali@example.com");
+        var linked = _db.AddAccount("old.address@gmail.com");
+        _db.Logins.Add(linked.Id, GoogleLinking.Provider, Sub, inboxProven: true);
+        var other = _db.AddAccount(Gmail);
 
-        var pair = await SignInAsync("ali@example.com");
+        var pair = await SignInAsync(Gmail);
 
         pair.User.Id.ShouldBe(linked.Id);
-        pair.User.Email.ShouldBe("old.address@example.com", "the account keeps its own address");
-        _db.Logins.Rows.ShouldBe([(linked.Id, GoogleLinking.Provider, Sub)]);
+        pair.User.Email.ShouldBe("old.address@gmail.com", "the account keeps its own address");
+        _db.Logins.Rows.ShouldBe([new FakeLogin(linked.Id, GoogleLinking.Provider, Sub, InboxProven: true)]);
         _db.Accounts.Rows[other.Id].ShouldBe(other);
         _db.Sessions.Rows.Values.ShouldAllBe(s => s.UserId == linked.Id);
     }
@@ -142,12 +197,12 @@ public sealed class GoogleSignInTests
     [Fact]
     public async Task A_deactivated_account_is_refused_whether_found_by_link_or_by_address()
     {
-        var byLink = _db.AddAccount("linked@example.com", deactivatedAt: IdentityFakes.Start);
-        _db.Logins.Add(byLink.Id, GoogleLinking.Provider, Sub);
-        _db.AddAccount("ali@example.com", deactivatedAt: IdentityFakes.Start);
+        var byLink = _db.AddAccount("linked@gmail.com", deactivatedAt: IdentityFakes.Start);
+        _db.Logins.Add(byLink.Id, GoogleLinking.Provider, Sub, inboxProven: true);
+        _db.AddAccount(Gmail, deactivatedAt: IdentityFakes.Start);
 
-        (await Should.ThrowAsync<AuthenticationFailedException>(() => SignInAsync("anything@example.com"))).Code.ShouldBe(AuthCodes.AccountDeactivated);
-        (await Should.ThrowAsync<AuthenticationFailedException>(() => SignInAsync("ali@example.com", "another-sub"))).Code.ShouldBe(AuthCodes.AccountDeactivated);
+        (await Should.ThrowAsync<AuthenticationFailedException>(() => SignInAsync("anything@gmail.com"))).Code.ShouldBe(AuthCodes.AccountDeactivated);
+        (await Should.ThrowAsync<AuthenticationFailedException>(() => SignInAsync(Gmail, "another-sub"))).Code.ShouldBe(AuthCodes.AccountDeactivated);
 
         _db.Sessions.Rows.ShouldBeEmpty();
         _db.Outbox.Messages.ShouldBeEmpty();
@@ -175,12 +230,12 @@ public sealed class GoogleSignInTests
         // The other request commits first: this one's insert hits the unique index, rolls back, and then
         // sees the other request's account and link.
         var winner = new Account(
-            Guid.CreateVersion7(), "ali@example.com", EmailAddresses.Normalize("ali@example.com"), true, null, SecurityStamps.Create(), "en", null, false);
+            Guid.CreateVersion7(), Gmail, EmailAddresses.Normalize(Gmail), true, null, SecurityStamps.Create(), "en", null, false);
         _db.CommitFailures.Enqueue(new UniqueViolationException(constraint, new InvalidOperationException()));
         _db.AfterRollback = () =>
         {
             _db.Accounts.Rows[winner.Id] = winner;
-            _db.Logins.Add(winner.Id, GoogleLinking.Provider, Sub);
+            _db.Logins.Add(winner.Id, GoogleLinking.Provider, Sub, inboxProven: true);
         };
 
         var pair = await SignInAsync();

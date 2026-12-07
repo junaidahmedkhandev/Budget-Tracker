@@ -24,6 +24,12 @@ public static class AuthCodes
     /// </summary>
     public const string LinkRequiresVerification = "auth_link_requires_verification";
 
+    /// <summary>
+    /// A 409: an account has this address, but Google isn't authoritative for it, so its owner links Google
+    /// while signed in, after a password re-auth (PLAN §10.2). Nothing is sent.
+    /// </summary>
+    public const string LinkRequiresSignIn = "auth_link_requires_sign_in";
+
     /// <summary>A 409: the account with this address is linked to a different Google account.</summary>
     public const string ProviderConflict = "auth_provider_conflict";
 

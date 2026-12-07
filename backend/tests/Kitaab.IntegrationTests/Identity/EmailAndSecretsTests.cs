@@ -21,7 +21,7 @@ public sealed class EmailAndSecretsTests
     /// <summary>The page each email really links to (Outbox), so the previews show what users get.</summary>
     private static string? LinkFor(EmailMessageType type) => type switch
     {
-        EmailMessageType.VerifyEmail => "https://site.example.test/verify-email" + LinkQuery,
+        EmailMessageType.VerifyEmail or EmailMessageType.VerifyEmailInApp => "https://site.example.test/verify-email" + LinkQuery,
         EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp or EmailMessageType.GoogleLinkReset =>
             "https://site.example.test/reset-password" + LinkQuery,
         _ => null,

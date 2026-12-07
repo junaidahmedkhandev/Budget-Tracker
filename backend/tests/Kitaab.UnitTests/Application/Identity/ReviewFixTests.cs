@@ -17,11 +17,11 @@ public sealed class ReviewFixTests
         _db.Login().HandleAsync(new LoginCommand("ali@example.com", password, device ?? IdentityFakes.Device()), CancellationToken.None);
 
     private Task<Done> VerifyAsync(Guid userId, string token, Caller? caller) =>
-        new VerifyEmailHandler(_db, _db.Accounts, _db.LinkTokens, _db.Audit, _db.Time)
+        _db.VerifyEmail()
             .HandleAsync(new VerifyEmailCommand(userId, token, caller), CancellationToken.None);
 
     private Task<Done> ResetAsync(Guid userId, string token) =>
-        new ResetPasswordHandler(_db, _db.Accounts, _db.Sessions, _db.LinkTokens, _db.Hashing, _db.Breached, _db.EmailHasher, _db.Throttle, _db.Outbox, _db.Audit, _db.Time)
+        _db.ResetPassword()
             .HandleAsync(new ResetPasswordCommand(userId, token, "a new long passphrase"), CancellationToken.None);
 
     private async Task<string> LinkAsync(EmailLinkKind kind, Guid userId) =>

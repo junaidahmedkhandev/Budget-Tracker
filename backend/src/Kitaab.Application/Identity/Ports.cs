@@ -246,8 +246,11 @@ public interface IAuditLog
     void Add(AuditEvent auditEvent, DateTimeOffset at);
 }
 
-/// <summary>The identity a valid Google ID token proves: Google's stable account ID and a verified address.</summary>
-public sealed record GoogleIdentity(string Subject, string Email);
+/// <summary>
+/// The identity a valid Google ID token proves: Google's stable account ID and a verified address, and
+/// <paramref name="HostedDomain"/> (the <c>hd</c> claim, Google Workspace) when present.
+/// </summary>
+public sealed record GoogleIdentity(string Subject, string Email, string? HostedDomain = null);
 
 /// <summary>
 /// Validates a Google ID token (PLAN §10.2): RS256 with Google's published keys, the issuer, our web
@@ -276,7 +279,23 @@ public interface IExternalLoginStore
     /// <summary>True when the provider key is linked to this account.</summary>
     Task<bool> IsLinkedAsync(Guid userId, string provider, string providerKey, CancellationToken cancellationToken);
 
-    void Add(Guid userId, string provider, string providerKey);
+    /// <param name="inboxProven">
+    /// The link's holder proved control of the account's inbox (identity.user_logins.inbox_proven): Google is
+    /// authoritative for the account's address, or a signed-in verify proved it (PLAN §10.2).
+    /// </param>
+    void Add(Guid userId, string provider, string providerKey, bool inboxProven);
+
+    /// <summary>True when the account has a link whose holder hasn't proved the inbox.</summary>
+    Task<bool> HasUnprovenAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Marks every link of the account as inbox-proven (a verify signed in to this account).</summary>
+    Task MarkInboxProvenAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes the account's links that aren't inbox-proven; returns how many. Run whenever the inbox is
+    /// proven through an emailed link (reset, finish sign-up), so whoever linked without that proof is out.
+    /// </summary>
+    Task<int> RemoveUnprovenAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Removes every external login of the account; returns how many.</summary>
     Task<int> RemoveAllAsync(Guid userId, CancellationToken cancellationToken);

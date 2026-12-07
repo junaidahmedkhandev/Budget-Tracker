@@ -22,6 +22,13 @@ public enum GoogleLinkOutcome
     /// <summary>The account with the address is already linked to a different Google account: 409 <c>auth_provider_conflict</c>.</summary>
     ProviderConflict,
 
+    /// <summary>
+    /// An account has the address, but Google isn't authoritative for it (<see cref="GoogleAuthority"/>):
+    /// 409 <c>auth_link_requires_sign_in</c>, nothing sent. Its owner links Google while signed in, after a
+    /// password re-auth (POST /v1/me/google).
+    /// </summary>
+    RequiresSignIn,
+
     /// <summary>The account is deactivated (deleted, waiting for its purge): 401 <c>auth_account_deactivated</c>.</summary>
     Deactivated,
 }
@@ -32,6 +39,36 @@ public enum GoogleLinkOutcome
 /// <param name="PasswordUnconfirmed">The password was set without proof of the inbox (identity.users.password_unconfirmed).</param>
 /// <param name="HasGoogleLogin">The account already has a Google login (any Google account).</param>
 public sealed record GoogleLinkCandidate(bool Deactivated, bool EmailConfirmed, bool PasswordUnconfirmed, bool HasGoogleLogin);
+
+/// <summary>
+/// When Google is authoritative for an address (PLAN §10.2, owner-approved after push 2's review). Google's
+/// "Verify the Google ID token" page: Google is authoritative for a Gmail address, and for a Google
+/// Workspace account (<c>email_verified</c> true and <c>hd</c> set). Otherwise <c>email_verified</c> may only
+/// mean Google verified the address when the Google account was made, and the inbox may have changed hands.
+/// </summary>
+public static class GoogleAuthority
+{
+    private static readonly string[] GmailDomains = ["gmail.com", "googlemail.com"];
+
+    /// <summary>
+    /// True when the domain (after the last <c>@</c> of the normalized address) is exactly <c>gmail.com</c>
+    /// or <c>googlemail.com</c>, or when <paramref name="hostedDomain"/> (the token's <c>hd</c>) is non-empty
+    /// and equals that domain. Comparisons ignore case. Subdomains and look-alikes aren't authoritative.
+    /// </summary>
+    public static bool IsAuthoritative(string normalizedEmail, string? hostedDomain)
+    {
+        ArgumentNullException.ThrowIfNull(normalizedEmail);
+        var at = normalizedEmail.LastIndexOf('@');
+        if (at < 0 || at == normalizedEmail.Length - 1)
+        {
+            return false;
+        }
+
+        var domain = normalizedEmail[(at + 1)..];
+        return GmailDomains.Any(gmail => string.Equals(domain, gmail, StringComparison.OrdinalIgnoreCase))
+               || (!string.IsNullOrEmpty(hostedDomain) && string.Equals(domain, hostedDomain, StringComparison.OrdinalIgnoreCase));
+    }
+}
 
 /// <summary>
 /// The Google linking rule (PLAN §10.2). Accounts are found by Google's <c>sub</c> first, never by the
@@ -46,7 +83,8 @@ public static class GoogleLinking
 
     /// <param name="linkedBySub">The account the token's <c>sub</c> is linked to, if any.</param>
     /// <param name="byEmail">The account with the token's address (looked up only when <paramref name="linkedBySub"/> is null).</param>
-    public static GoogleLinkOutcome Decide(GoogleLinkCandidate? linkedBySub, GoogleLinkCandidate? byEmail)
+    /// <param name="authoritative">Google is authoritative for the token's address (<see cref="GoogleAuthority.IsAuthoritative"/>).</param>
+    public static GoogleLinkOutcome Decide(GoogleLinkCandidate? linkedBySub, GoogleLinkCandidate? byEmail, bool authoritative)
     {
         if (linkedBySub is not null)
         {
@@ -67,6 +105,12 @@ public static class GoogleLinking
         {
             // One Google identity per account; the account's own Google account isn't this one.
             return GoogleLinkOutcome.ProviderConflict;
+        }
+
+        if (!authoritative)
+        {
+            // Google may have verified the address years ago; the inbox may have changed hands since.
+            return GoogleLinkOutcome.RequiresSignIn;
         }
 
         return !byEmail.EmailConfirmed || byEmail.PasswordUnconfirmed

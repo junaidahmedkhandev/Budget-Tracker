@@ -108,6 +108,13 @@ public sealed class IdentityFakes : IUnitOfWork
     public GoogleSignInHandler GoogleSignIn() =>
         new(this, Accounts, Logins, Sessions, RefreshTokens, Google, EmailHasher, EmailLimiter, AccessTokens, Entitlements, Outbox, Audit, Time);
 
+    public VerifyEmailHandler VerifyEmail() => new(this, Accounts, Logins, LinkTokens, Audit, Time);
+
+    public ResetPasswordHandler ResetPassword() =>
+        new(this, Accounts, Sessions, Logins, LinkTokens, Hashing, Breached, EmailHasher, Throttle, Outbox, Audit, Time);
+
+    public ResendVerificationHandler ResendVerification() => new(this, Accounts, Logins, EmailHasher, EmailLimiter, Outbox);
+
     public LoginHandler Login() =>
         new(this, Accounts, Sessions, RefreshTokens, Hashing, EmailHasher, Throttle, AccessTokens, Outbox, Audit, Time);
 
@@ -529,9 +536,12 @@ public sealed class FakeAudit : IAuditLog
     public IEnumerable<string> Types => Events.Select(e => e.EventType);
 }
 
+/// <summary>One row of identity.user_logins.</summary>
+public sealed record FakeLogin(Guid UserId, string Provider, string Key, bool InboxProven);
+
 public sealed class FakeExternalLogins : IExternalLoginStore
 {
-    public List<(Guid UserId, string Provider, string Key)> Rows { get; } = [];
+    public List<FakeLogin> Rows { get; } = [];
 
     public Task<Guid?> FindUserAsync(string provider, string providerKey, CancellationToken cancellationToken) =>
         Task.FromResult(Rows.Where(r => r.Provider == provider && r.Key == providerKey).Select(r => (Guid?)r.UserId).SingleOrDefault());
@@ -540,9 +550,28 @@ public sealed class FakeExternalLogins : IExternalLoginStore
         Task.FromResult<IReadOnlyList<string>>(Rows.Where(r => r.UserId == userId).Select(r => r.Provider).Distinct().ToList());
 
     public Task<bool> IsLinkedAsync(Guid userId, string provider, string providerKey, CancellationToken cancellationToken) =>
-        Task.FromResult(Rows.Contains((userId, provider, providerKey)));
+        Task.FromResult(Rows.Any(r => r.UserId == userId && r.Provider == provider && r.Key == providerKey));
 
-    public void Add(Guid userId, string provider, string providerKey) => Rows.Add((userId, provider, providerKey));
+    public void Add(Guid userId, string provider, string providerKey, bool inboxProven) => Rows.Add(new FakeLogin(userId, provider, providerKey, inboxProven));
+
+    public Task<bool> HasUnprovenAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Rows.Any(r => r.UserId == userId && !r.InboxProven));
+
+    public Task MarkInboxProvenAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        for (var i = 0; i < Rows.Count; i++)
+        {
+            if (Rows[i].UserId == userId)
+            {
+                Rows[i] = Rows[i] with { InboxProven = true };
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<int> RemoveUnprovenAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Rows.RemoveAll(r => r.UserId == userId && !r.InboxProven));
 
     public Task<int> RemoveAllAsync(Guid userId, CancellationToken cancellationToken) =>
         Task.FromResult(Rows.RemoveAll(r => r.UserId == userId));
@@ -561,14 +590,15 @@ public sealed class FakeEntitlements : Kitaab.Application.Entitlements.IEntitlem
         Task.FromResult(new Kitaab.Application.Entitlements.EntitlementsDto(planCode ?? "free", new Dictionary<string, bool>(), new Dictionary<string, int>()));
 }
 
-/// <summary>A Google validator that accepts "google:{sub}:{email}" and rejects everything else as Google would.</summary>
+/// <summary>A Google validator that accepts "google:{sub}:{email}" or "google:{sub}:{email}:{hd}" and rejects everything else as Google would.</summary>
 public sealed class FakeGoogle : IGoogleIdTokenValidator
 {
     public bool Down { get; set; }
 
     public int Validations { get; private set; }
 
-    public static string Token(string subject, string email) => $"google:{subject}:{email}";
+    public static string Token(string subject, string email, string? hostedDomain = null) =>
+        hostedDomain is null ? $"google:{subject}:{email}" : $"google:{subject}:{email}:{hostedDomain}";
 
     public Task<GoogleIdentity> ValidateAsync(string idToken, CancellationToken cancellationToken)
     {
@@ -579,8 +609,11 @@ public sealed class FakeGoogle : IGoogleIdTokenValidator
         }
 
         var parts = idToken.Split(':');
-        return parts is ["google", var subject, var email]
-            ? Task.FromResult(new GoogleIdentity(subject, email))
-            : throw new AuthenticationFailedException(AuthCodes.SocialTokenInvalid);
+        return parts switch
+        {
+            ["google", var subject, var email] => Task.FromResult(new GoogleIdentity(subject, email)),
+            ["google", var subject, var email, var hd] => Task.FromResult(new GoogleIdentity(subject, email, hd)),
+            _ => throw new AuthenticationFailedException(AuthCodes.SocialTokenInvalid),
+        };
     }
 }

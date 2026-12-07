@@ -262,7 +262,9 @@ internal sealed partial class GoogleIdTokenValidator(
             throw Invalid("email_verified");
         }
 
-        return new GoogleIdentity(token.Subject, email);
+        // hd (Google Workspace) only as a non-empty string; anything else counts as absent (PLAN §10.2).
+        var hostedDomain = token.TryGetPayloadValue<string>("hd", out var hd) && !string.IsNullOrEmpty(hd) ? hd : null;
+        return new GoogleIdentity(token.Subject, email, hostedDomain);
     }
 
     /// <summary>JSON <c>true</c>, or the string <c>"true"</c> (Google's documentation shows both forms).</summary>

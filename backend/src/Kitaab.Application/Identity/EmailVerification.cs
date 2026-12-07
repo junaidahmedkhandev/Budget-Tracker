@@ -13,14 +13,23 @@ namespace Kitaab.Application.Identity;
 public sealed record VerifyEmailCommand(Guid UserId, string Token, Caller? SignedIn = null);
 
 /// <summary>
-/// Verifies the address. The password is confirmed too (<see cref="Account.PasswordUnconfirmed"/> cleared)
-/// only when the request is signed in to this same account: that proves the inbox's owner also holds a
-/// session for the password. A verify from the website, signed out, or signed in as someone else verifies
-/// the address and leaves the password unconfirmed (owner's 2A review item 10).
+/// Verifies the address. The password is confirmed too (<see cref="Account.PasswordUnconfirmed"/> cleared),
+/// and the account's Google links marked inbox-proven, only when the request is signed in to this same
+/// account: that proves the inbox's owner also holds a session for the account. A verify from the website,
+/// signed out, or signed in as someone else verifies the address and leaves both as they were (owner's 2A
+/// review item 10).
+/// <para>
+/// Except for an unverified account with a Google link that isn't inbox-proven (made through Google where
+/// Google isn't authoritative for the address): there a signed-out verify doesn't verify at all, answering
+/// <c>verify_requires_sign_in</c> and leaving the link usable. Otherwise the inbox's current owner, clicking
+/// an email they didn't ask for, would unlock the verified-only actions for whoever holds that Google account
+/// (PLAN §10.2, owner's review of 2B1 push 2).
+/// </para>
 /// </summary>
 public sealed class VerifyEmailHandler(
     IUnitOfWork unitOfWork,
     IAccountStore accounts,
+    IExternalLoginStore logins,
     IEmailLinkTokens linkTokens,
     IAuditLog audit,
     TimeProvider time) : ICommandHandler<VerifyEmailCommand, Done>
@@ -34,7 +43,19 @@ public sealed class VerifyEmailHandler(
         var account = await EmailLinkCheck.RequireAsync(
             linkTokens, accounts, EmailLinkKind.VerifyEmail, command.UserId, command.Token, now, lockAccount: true, cancellationToken).ConfigureAwait(false);
 
-        var confirmPassword = command.SignedIn is { } caller && caller.UserId == account.Id;
+        var signedInHere = command.SignedIn is { } caller && caller.UserId == account.Id;
+        if (!signedInHere && !account.EmailConfirmed && await logins.HasUnprovenAsync(account.Id, cancellationToken).ConfigureAwait(false))
+        {
+            // Nothing changes, the stamp included, so the same link still works in the signed-in app.
+            throw new DomainRuleException(IdentityErrorCodes.VerifyRequiresSignIn, "This link works only in the signed-in app.") { Field = "token" };
+        }
+
+        var confirmPassword = signedInHere;
+        if (signedInHere)
+        {
+            await logins.MarkInboxProvenAsync(account.Id, cancellationToken).ConfigureAwait(false);
+        }
+
         await accounts.ConfirmEmailAsync(account.Id, SecurityStamps.Create(), confirmPassword, cancellationToken).ConfigureAwait(false);
         audit.Add(
             new AuditEvent(
@@ -52,6 +73,7 @@ public sealed record ResendVerificationCommand(string Email);
 public sealed class ResendVerificationHandler(
     IUnitOfWork unitOfWork,
     IAccountStore accounts,
+    IExternalLoginStore logins,
     IEmailHasher emailHasher,
     IEmailRateLimiter emailLimiter,
     IOutbox outbox) : ICommandHandler<ResendVerificationCommand, Done>
@@ -66,7 +88,9 @@ public sealed class ResendVerificationHandler(
         var account = await accounts.FindByEmailAsync(normalizedEmail, cancellationToken).ConfigureAwait(false);
         if (account is { EmailConfirmed: false, DeactivatedAt: null })
         {
-            outbox.Add(new EmailMessage(EmailMessageType.VerifyEmail, account.Id));
+            // An account made through Google without authority gets the variant that says to open it in the app.
+            var inApp = await logins.HasUnprovenAsync(account.Id, cancellationToken).ConfigureAwait(false);
+            outbox.Add(new EmailMessage(inApp ? EmailMessageType.VerifyEmailInApp : EmailMessageType.VerifyEmail, account.Id));
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
