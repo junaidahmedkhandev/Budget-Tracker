@@ -10,8 +10,8 @@
     `/v1/me`, password and email changes (with the revert link), entitlements.
   - **2B2** on `phase-2-backend-deletion`, created from `main` after 2B1 merges: `DELETE /v1/me`,
     cancelling a deletion, the deletion email, the purge and the retention jobs.
-- **Next step**: CI on push 3 (re-auth, `/v1/me`, password, Google link and unlink; "2B1 progress" below)
-  on PR #10, then push 4 (email change and revert). Claude reads CI with `gh` after each push.
+- **Next step**: CI on push 4 (email change and revert; "2B1 progress" below) on PR #10, then push 5
+  (entitlements endpoint, the full matrix and scrubbing). Claude reads CI with `gh` after each push.
 - **GitHub CLI**: installed (2.106.1) and signed in, but not on the PATH of Claude's shells. Claude runs
   it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read CI.
 - **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
@@ -26,7 +26,30 @@
 | 1 | The approved plan (`9436f5b`) | invisible-character check and its tests, `ci_changes_test.sh` | docs only |
 | 2 | Migration `AccountAndEntitlements` (every 2B1 table, the `free` plan, the `user_plans` backfill); Google sign-in (`POST /v1/auth/google`), the linking rule, the validator and key cache; the two Google emails (en/ur); plan rows for new accounts; mobile DTOs regenerated | backend: build, format, 732 tests (669 passed, 63 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests | **green** on PR #10 (`8bd066f`): CI #15 and security #33; unit 486, architecture 10, integration 236, none skipped |
 | 2b | The owner's review of push 2: Google authority (`GoogleAuthority`), `409 auth_link_requires_sign_in`, `user_logins.inbox_proven` (default false; `AccountAndEntitlements` amended on this branch, with the owner's OK), the reset removing unproven links, the signed-in verify proving them, the signed-out verify refused for Google sign-ups without authority (`verify_requires_sign_in`), `verify_email_in_app`, the clearer `google_linked` | backend: build, format, 769 tests (703 passed, 66 skipped: Docker), the coverage gate; the invisible-character check and both script suites | **green** on PR #10 (`a768485`): CI #16 and security #34; unit 515, architecture 10, integration 244, none skipped. **Approved by the owner** |
-| 3 | The owner's review of 2b (item 1: without authority, `auth_link_requires_sign_in` whatever the account's state); re-auth (`POST /v1/auth/reauth`, ADR-0028); `GET`/`PATCH /v1/me`; `POST /v1/me/password` (removes unproven links and names them); `POST`/`DELETE /v1/me/google`; the emails `password_changed`, `password_added`, `google_unlinked` (en/ur); the matrix rows for the new endpoints (behaviour tests in push 5); both back-door tests end to end; mobile DTOs regenerated | backend: build, format, 831 tests (752 passed, 79 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | awaited |
+| 3 | The owner's review of 2b (item 1: without authority, `auth_link_requires_sign_in` whatever the account's state); re-auth (`POST /v1/auth/reauth`, ADR-0028); `GET`/`PATCH /v1/me`; `POST /v1/me/password` (removes unproven links and names them); `POST`/`DELETE /v1/me/google`; the emails `password_changed`, `password_added`, `google_unlinked` (en/ur); the matrix rows for the new endpoints (behaviour tests in push 5); both back-door tests end to end; mobile DTOs regenerated | backend: build, format, 831 tests (752 passed, 79 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | **green** on PR #10 (`ce02143`): CI #17 and security #36; unit 549, architecture 10, integration 272, none skipped. **Approved by the owner** |
+| 4 | Email change and revert (ADR-0029): `POST /v1/me/email`, `/v1/me/email/confirm`, `/v1/me/email/revert`; the emails `email_change_verify`, `email_change_requested`, `email_change_address_taken`, `email_changed` (en/ur); the owner's review of push 3 (a confirmed change makes every remaining Google link unproven; the confirm never proves one); the signed-in verify proving links only for an account without a password; mobile DTOs regenerated | backend: build, format, 868 tests (782 passed, 86 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | awaited |
+
+**The owner's review of push 3** (2026-12-07): the code is approved, including ending every other
+session on unlink. Addition, built in push 4: `inbox_proven` means proof for the account's **current**
+address, so a confirmed email change removes the unproven links and sets every remaining one to false.
+The confirm never proves a link, even with the same account's access token, which only clears
+`password_unconfirmed`. Checked: nothing else sets a link back to true. Google sign-in by `sub` doesn't
+touch it, `POST /v1/me/google` refuses an account that has Google, and the automatic link never runs for
+a linked `sub`. The one setter, the signed-in verify, is unreachable after a confirm (the account is
+verified and the stamp rotated), and push 4 also narrows it to accounts without a password, so the
+guarantee doesn't depend on that. The cost to an honest user is recorded in PLAN §10.2: after changing
+their address, their Google link goes at the next password reset or change, and the answer names it.
+
+**Decisions made while building push 4** (PLAN §10.2):
+- **The notice to the current address names the new address in both cases.** The outbox payload stays
+  IDs only: the pending request's ID when the address is free, and the ID of the account that holds it
+  when it's taken. That address is the one the requester typed, so naming it back reveals nothing.
+- **The address-taken email goes to the holding account's own address**, through its user ID, and is
+  skipped if that account is deactivated (the requester sees 202 either way).
+- **An older request's confirm email is skipped if a newer request replaced it**, and its link fails
+  (the binding is to the new address).
+- **The revert link stays valid until the change record expires** (7 days from the confirm), whenever
+  the notice was sent.
 
 **Decisions made while building push 3** (recorded in PLAN §10.2):
 - **`DELETE /v1/me/google` also ends every other session** (reason `user_revoked`). It's the "if it wasn't
@@ -93,6 +116,9 @@ Approved fix (option B of two, PLAN §10.2):
 - Re-authenticate right before each sensitive action and send the reauthToken once, in `X-Reauth-Token`
   (ADR-0028); after five wrong passwords the session ends (`auth_session_revoked`).
 - After a password change, show `removedSignInMethods` (the Google address), with how to add Google again.
+- After an email change, warn before the next password change that it removes Google sign-in (the old
+  proof was for the old address), as for a password change; it can be added again from Settings (PLAN
+  §10.2, owner's review of push 3).
 
 **Notes for 2B2** (owner, 2026-12-07):
 - The "Keep my account" restore link sets a new password through an emailed link, so it must also remove
@@ -1154,6 +1180,7 @@ proposals, including D1–D19 and the six Section 4 proposals.
 | 0026 | Install on as many Android phones as possible (minSdk 24, three ABIs, no required hardware, 1–2 GB RAM) | Accepted (owner, Phase 1); amends 0014 and 0017; amended 2026-12-05: no emulators until release |
 | 0027 | Memory budget: what is measured, and the numbers (MiB; Home on the compiled release build at 720 × 1600) | Accepted (owner, 2026-12-05, with changes); PLAN §3.4 updated |
 | 0028 | Re-authentication tokens: purpose-bound, single-use, in a header (five wrong passwords end the session) | Accepted (owner, 2B plan, 2026-12-07); built in 2B1 push 3 |
+| 0029 | Account recovery links: the 7-day email-change revert (bound to a per-change stamp) and the deletion cancel | Accepted (owner, 2B plan Q1–Q3, 2026-12-07); revert built in 2B1 push 4, cancel in 2B2 |
 
 ### SPEC.md changes made in Phase 0 (owner-approved)
 
@@ -1292,7 +1319,8 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
   approved in 2A ("ری سیٹ کریں", "پاس ورڈ بنائیں"): `google_link_reset` (set your password to use Google
   sign-in), `google_linked` (Google sign-in was added; reworded in push 2b with the two things to do if it
   wasn't the owner) and `verify_email_in_app` (push 2b: confirm in the app; the link doesn't work in a
-  browser). Push 3: `password_changed`, `password_added` and `google_unlinked`. All are in CI's "emails" artifact.
+  browser). Push 3: `password_changed`, `password_added` and `google_unlinked`. Push 4: `email_change_verify`,
+  `email_change_requested`, `email_change_address_taken` and `email_changed`. All are in CI's "emails" artifact.
 
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).

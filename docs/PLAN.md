@@ -1581,15 +1581,53 @@ most users never meet this.
 | Google sign-up, or the automatic link, where Google is authoritative for the account's address | true |
 | Google sign-up without authority | false |
 | `POST /v1/me/google` (push 3) | true only when the Google account's address **equals** the account's address **and** Google is authoritative for it; otherwise false |
-| A verify **signed in to the same account** (2A's rule) | sets the account's links to true |
+| A verify **signed in to the same account**, when the account **has no password** (2A's rule, narrowed in push 4) | sets the account's links to true. With a password, the session may have come from the password and proves nothing about a link's holder, so nothing changes |
 | A signed-out (website) verify | changes nothing |
+| **A confirmed email change** (owner's review of push 3) | removes the unproven links and sets **every remaining link to false**: any proof was for the old address. Never sets one to true, not even when the confirm carries the same account's access token (that clears `password_unconfirmed` only) |
+
+  `inbox_proven` means the link's holder proved control of the account's **current** address. Nothing
+  else ever sets it to true: Google sign-in by `sub` never touches the link, `POST /v1/me/google` refuses
+  an account that already has Google, and the automatic link never runs for a linked `sub`.
 
   **Proving the inbox through an emailed link removes every link of the account that isn't proven**:
-  password reset and finish sign-up, and in push 4 the email-change confirm, in the same transaction.
+  password reset and finish sign-up, in the same transaction.
   The reset also ends every session, so whoever linked without the inbox is out of both. A password
   change from a signed-in session (`/v1/me/password`, push 3) removes them too, because someone who
   linked their own Google account with a stolen session and the password must not survive the owner
   changing it. Its response names the removed link; the app warns first (2C).
+
+  **The cost to an honest user** (accepted by the owner, 2026-12-07): after they change their address,
+  their own Google sign-in is removed at their next password reset or password change, even when the new
+  address is that Google account's own Gmail. The password-change answer names it
+  (`removedSignInMethods`), the 2C app warns before the change as for a password change, and Google can
+  be added again from Settings (then proven again if it's the account's own address with authority).
+- **Changing the address** (2B1 push 4; ADR-0029):
+  - `POST /v1/me/email {newEmail}` (signed in, verified, `change_email`) always answers 202.
+    - A free address gets a pending request (`identity.email_change_requests`, one per account, 24 h; a
+      newer one replaces it) and `email_change_verify` with the confirm link to the new address (page
+      `/confirm-email`). The link is bound to the stamp and the new address.
+    - A taken address (any state) gets no request, and its account's owner gets
+      `email_change_address_taken`.
+    - Either way the current address gets `email_change_requested`, naming the new address: if it wasn't
+      you, reset your password now (that rotates the stamp and so cancels the change).
+    - The outbox payload carries IDs only: the request, or the account that holds the address.
+  - `POST /v1/me/email/confirm {userId, token}` (anonymous; the website or the app), under the account's
+    row lock:
+    - the new address (verified), a new stamp, the request deleted
+    - the Google-link rule above
+    - the change recorded for 7 days (`identity.email_changes`, with a random `revert_stamp`)
+    - `email_changed` to the **old** address, naming the new one, with the revert link (page `/revert-email`)
+    - No session is ended. An address taken in the meantime is `409 email_address_taken`, and the request
+      goes.
+  - `POST /v1/me/email/revert {userId, token}` (anonymous; 7 days). The link is bound to the change's
+    `revert_stamp` and the old address, never to the account's stamp, so a later password change can't
+    kill it. Using it:
+    - restores the old address (verified) and rotates the stamp
+    - removes the password and every Google link
+    - ends every session (`email_reverted`)
+    - deletes the account's change records and any pending request
+    - sends a password-reset link to the restored address, which is then the only way in
+    - An address taken in the meantime is `409 email_address_taken`.
 - **Signed-out verify of an account made through Google without authority** (owner's review item 6). An
   account that is unverified and has an unproven link is verified only from the signed-in app. A website
   verify answers `400 validation_failed` with `token: ["verify_requires_sign_in"]`, and changes nothing
@@ -1680,6 +1718,7 @@ email, adding a password, exporting data and linking Google (§2.4).
 | `POST /v1/me/password` | user + re-auth + verified | `{newPassword}` → 200 `{removedSignInMethods}` (adds or changes the password; §10.2) |
 | `POST /v1/me/email` | user + re-auth + verified | `{newEmail}` → 202 (verification to the new address, notice to the old one) |
 | `POST /v1/me/email/confirm` | anonymous (token) | `{userId, token}` → 204 |
+| `POST /v1/me/email/revert` | anonymous (token) | `{userId, token}` → 204 (ADR-0029; the 7-day "this wasn't me" link) |
 | `GET /v1/sessions` | user | → `[{id, deviceName, platform, appVersion, createdAt, lastSeenAt, current}]` |
 | `DELETE /v1/sessions/{id}` · `DELETE /v1/sessions` | user | → 204 (one session, or all except the current one) |
 | `DELETE /v1/me` | user + re-auth | → 202 (deactivated now, purged after 30 days) |
@@ -1715,8 +1754,8 @@ v1).
 
 **Device headers** (owner, 2A design review): `X-Device-Id` and `X-App-Version` are required on app
 calls. `GET /v1/config` and the health endpoints accept them but never require them (old apps learn they
-must update from `/v1/config`), and neither do `email/verify` and `password/reset`, which the website's
-pages call from a browser. The 426 rule applies wherever `X-App-Version` is sent.
+must update from `/v1/config`), and neither do `email/verify`, `password/reset`, `me/email/confirm` and
+`me/email/revert`, which the website's pages call from a browser. The 426 rule applies wherever `X-App-Version` is sent.
 
 **The client address** (owner, 2A review item 9): every per-IP limit keys IPv4 by the full address (an
 IPv4-mapped IPv6 address counts as IPv4) and IPv6 by its /64 prefix, because an IPv6 client usually
@@ -1726,7 +1765,7 @@ controls a whole /64 and could use a new address for every request.
 |---|---|---|
 | Sign-in | `login`, `google`, `reauth`, `me/google` (POST) | 10/min per IP, plus the per-email progressive delay (§10.2) |
 | Account emails | `register`, `email/resend`, `password/forgot`, `me/email` | 5/h per IP and 3/h per normalized-email hash |
-| Email-link tokens | `email/verify`, `password/reset`, `me/email/confirm` | 10/min per IP (owner, 2A design review) |
+| Email-link tokens | `email/verify`, `password/reset`, `me/email/confirm`, `me/email/revert` | 10/min per IP (owner, 2A design review) |
 | Refresh | `auth/refresh` | 30/min per device, and a ceiling of 120/min per client address over it (owner, 2A review item 4: a new `X-Device-Id` each time can't get round it) |
 | Sync | pull · push | 120/min · 30/min per user |
 | Attachments | presign, complete | 120/min per user |
