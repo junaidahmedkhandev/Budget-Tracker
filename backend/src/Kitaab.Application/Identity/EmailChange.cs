@@ -88,7 +88,8 @@ public sealed class RequestEmailChangeHandler(
 public sealed record ConfirmEmailChangeCommand(Guid UserId, string Token, Caller? SignedIn = null);
 
 /// <summary>
-/// Confirms a pending change (PLAN §10.2), under the account's row lock: the new address (verified), a new
+/// Confirms a pending change (PLAN §10.2), under both addresses' locks and then the account's row lock
+/// (<see cref="IAddressLocks"/>'s order): the new address (verified), a new
 /// stamp, the request deleted, the change recorded for the 7-day revert (ADR-0029), and the email-changed
 /// notice with the revert link to the OLD address. Every Google link of the account loses its inbox proof:
 /// unproven ones are removed, and the rest are marked unproven, because any proof was for the old address
@@ -120,16 +121,28 @@ public sealed class ConfirmEmailChangeHandler(
         try
         {
             await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
+
+            // Lock order (IAddressLocks): read both addresses without a lock, lock them, then lock the row and
+            // check that neither the account's address nor the request changed while this waited.
+            var unlocked = await accounts.FindByIdAsync(command.UserId, cancellationToken).ConfigureAwait(false);
+            var seen = await emailChanges.FindRequestAsync(command.UserId, cancellationToken).ConfigureAwait(false);
+            if (unlocked is null || seen is null)
+            {
+                throw EmailLinkCheck.Invalid();
+            }
+
+            await addressLocks.LockAsync([seen.NewNormalizedEmail, unlocked.NormalizedEmail], cancellationToken).ConfigureAwait(false);
             var account = await accounts.FindByIdForUpdateAsync(command.UserId, cancellationToken).ConfigureAwait(false);
             var pending = await emailChanges.FindRequestAsync(command.UserId, cancellationToken).ConfigureAwait(false);
             if (account is not { DeactivatedAt: null } || pending is null || now >= pending.ExpiresAt
+                || !string.Equals(account.NormalizedEmail, unlocked.NormalizedEmail, StringComparison.Ordinal)
+                || pending.Id != seen.Id || !string.Equals(pending.NewNormalizedEmail, seen.NewNormalizedEmail, StringComparison.Ordinal)
                 || !EmailLinkBinding.Matches(payload.Binding, account.SecurityStamp, pending.NewNormalizedEmail))
             {
                 throw EmailLinkCheck.Invalid();
             }
 
             var request = pending;
-            await addressLocks.LockAsync([request.NewNormalizedEmail, account.NormalizedEmail], cancellationToken).ConfigureAwait(false);
             if (await accounts.FindByEmailAsync(request.NewNormalizedEmail, cancellationToken).ConfigureAwait(false) is not null
                 || await emailChanges.IsReservedForAnotherAsync(request.NewNormalizedEmail, account.Id, now, cancellationToken).ConfigureAwait(false))
             {
@@ -208,28 +221,25 @@ public sealed class RevertEmailChangeHandler(
         try
         {
             await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
+
+            // Lock order (IAddressLocks): find the record and the current address without a lock, lock both
+            // addresses, then lock the row and check that the address and the record are still the same.
+            var unlocked = await accounts.FindByIdAsync(command.UserId, cancellationToken).ConfigureAwait(false);
+            var seen = unlocked is null ? null : await MatchAsync(unlocked.Id, payload, now, cancellationToken).ConfigureAwait(false);
+            if (unlocked is null || seen is null)
+            {
+                throw EmailLinkCheck.Invalid();
+            }
+
+            await addressLocks.LockAsync([seen.OldNormalizedEmail, unlocked.NormalizedEmail], cancellationToken).ConfigureAwait(false);
             var account = await accounts.FindByIdForUpdateAsync(command.UserId, cancellationToken).ConfigureAwait(false);
-            if (account is not { DeactivatedAt: null })
+            var match = account is null ? null : await MatchAsync(account.Id, payload, now, cancellationToken).ConfigureAwait(false);
+            if (account is not { DeactivatedAt: null } || match is null || match.Id != seen.Id
+                || !string.Equals(account.NormalizedEmail, unlocked.NormalizedEmail, StringComparison.Ordinal))
             {
                 throw EmailLinkCheck.Invalid();
             }
 
-            // Every record is checked (constant time each), so the time taken doesn't say which matched.
-            EmailChangeRecord? match = null;
-            foreach (var change in await emailChanges.ListChangesAsync(account.Id, cancellationToken).ConfigureAwait(false))
-            {
-                if (now < change.ExpiresAt && EmailLinkBinding.Matches(payload.Binding, change.RevertStamp, change.OldNormalizedEmail))
-                {
-                    match = change;
-                }
-            }
-
-            if (match is null)
-            {
-                throw EmailLinkCheck.Invalid();
-            }
-
-            await addressLocks.LockAsync([match.OldNormalizedEmail, account.NormalizedEmail], cancellationToken).ConfigureAwait(false);
             var holder = await accounts.FindByEmailAsync(match.OldNormalizedEmail, cancellationToken).ConfigureAwait(false);
             if (holder is not null && holder.Id != account.Id)
             {
@@ -259,5 +269,21 @@ public sealed class RevertEmailChangeHandler(
         {
             throw new ConflictException(AuthCodes.EmailAddressTaken);
         }
+    }
+
+    /// <summary>The unexpired change record the link is bound to, if any.</summary>
+    private async Task<EmailChangeRecord?> MatchAsync(Guid userId, EmailLinkPayload payload, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // Every record is checked (constant time each), so the time taken doesn't say which matched.
+        EmailChangeRecord? match = null;
+        foreach (var change in await emailChanges.ListChangesAsync(userId, cancellationToken).ConfigureAwait(false))
+        {
+            if (now < change.ExpiresAt && EmailLinkBinding.Matches(payload.Binding, change.RevertStamp, change.OldNormalizedEmail))
+            {
+                match = change;
+            }
+        }
+
+        return match;
     }
 }

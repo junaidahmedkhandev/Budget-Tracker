@@ -14,7 +14,8 @@ public sealed record GoogleSignInCommand(string IdToken, DeviceInfo Device, stri
 
 /// <summary>
 /// Google sign-in (PLAN §10.2). The ID token is validated first, with nothing open in the database. Then
-/// one short transaction finds the account by Google's <c>sub</c> (never by the address alone), applies
+/// one short transaction locks Google's address (<see cref="IAddressLocks"/>), finds the account by Google's
+/// <c>sub</c> (never by the address alone), applies
 /// <see cref="GoogleLinking"/>, and signs in. A race on a unique index (the address, the login, or the
 /// one-active-session index) is retried once, then answered 409.
 /// </summary>
@@ -78,6 +79,10 @@ public sealed class GoogleSignInHandler(
         var now = time.GetUtcNow();
         await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
 
+        // The address lock comes first, on every path and before the sub lookup: two first sign-ins with one
+        // Google account then run one after the other, and the second sees the first's link instead of a stale
+        // "not linked" (4b's CI). It also keeps the lock order (addresses, then the account row; IAddressLocks).
+        await addressLocks.LockAsync([normalizedEmail], cancellationToken).ConfigureAwait(false);
         var linkedId = await logins.FindUserAsync(GoogleLinking.Provider, identity.Subject, cancellationToken).ConfigureAwait(false);
         var linked = linkedId is { } id ? await accounts.FindByIdForUpdateAsync(id, cancellationToken).ConfigureAwait(false) : null;
         Account? byEmail = null;
@@ -85,7 +90,6 @@ public sealed class GoogleSignInHandler(
         var reserved = false;
         if (linked is null)
         {
-            await addressLocks.LockAsync([normalizedEmail], cancellationToken).ConfigureAwait(false);
             var found = await accounts.FindByEmailAsync(normalizedEmail, cancellationToken).ConfigureAwait(false);
             reserved = found is null
                        && await emailChanges.IsReservedForAnotherAsync(normalizedEmail, exceptUserId: null, now, cancellationToken).ConfigureAwait(false);

@@ -312,6 +312,14 @@ public interface IEmailChangeStore
 /// <summary>
 /// Serializes the transactions that claim or release an address (register, Google sign-up, the email-change
 /// confirm and revert), so a register can't slip in between a confirm's reservation check and its commit.
+/// <para>
+/// <b>Lock order, everywhere:</b> address locks first, then the account row lock
+/// (<see cref="IAccountStore.FindByIdForUpdateAsync"/>), never the other way round in one transaction, and all
+/// of a transaction's addresses in one call. Two transactions then can't each hold what the other waits for. A
+/// handler that needs the account's own address reads it without a lock, takes the address locks, locks the
+/// row, and treats a changed address (or a changed request or record) as an invalid link. The unit-test fakes
+/// fail a test that takes an address lock after a row lock.
+/// </para>
 /// </summary>
 public interface IAddressLocks
 {
