@@ -10,14 +10,37 @@
     `/v1/me`, password and email changes (with the revert link), entitlements.
   - **2B2** on `phase-2-backend-deletion`, created from `main` after 2B1 merges: `DELETE /v1/me`,
     cancelling a deletion, the deletion email, the purge and the retention jobs.
-- **Next step**: the owner opens the draft PR for `phase-2-backend-account`. Claude then builds 2B1 in the
-  plan's push order, reading CI with `gh` after each push.
+- **Next step**: CI on push 2 (migration and Google sign-in; "2B1 progress" below) on the draft PR for
+  `phase-2-backend-account`, then push 3 (re-auth, `/v1/me`, password). Claude reads CI with `gh` after
+  each push.
 - **GitHub CLI**: installed (2.106.1) and signed in, but not on the PATH of Claude's shells. Claude runs
   it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read CI.
 - **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
   recorded 2026-12-07 from PR #9's CI run summary ("Password hashing"), copied exactly by the owner:
   `One PBKDF2-HMAC-SHA512 hash at 210,000 iterations: median 109 ms of 5 (4 processors, Unix)`.
   This is CI's CPU, not staging's: staging measures again in Phase 4 (PLAN §19 Phase 4).
+
+### 2B1 progress (branch `phase-2-backend-account`)
+
+| Push | Contents | Local checks | CI |
+|---|---|---|---|
+| 1 | The approved plan (`9436f5b`) | invisible-character check and its tests, `ci_changes_test.sh` | docs only |
+| 2 | Migration `AccountAndEntitlements` (every 2B1 table, the `free` plan, the `user_plans` backfill); Google sign-in (`POST /v1/auth/google`), the linking rule, the validator and key cache; the two Google emails (en/ur); plan rows for new accounts; mobile DTOs regenerated | backend: build, format, 732 tests (669 passed, 63 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests | awaited |
+
+Found while building push 2 (recorded in PLAN §10.2):
+- **Google's keys aren't cached by IdentityModel's `ConfigurationManager`**: in 8.19.2, its
+  `RequestRefresh` only starts a background refresh once keys exist, so the approved "refresh on an
+  unknown `kid`, then retry" would retry with the old keys. A small cache of ours on the injected clock
+  does exactly what the plan says. The behaviour is as approved; only the mechanism changed.
+- **`azp`**: Google's pages (read 2026-12-07) don't say what `azp` holds in the Credential Manager flow.
+  The approved strict rule stays (`azp` required and one of our Android clients), and is checked on the
+  phone in 2C.
+- **The startup message** when Google's client IDs are missing is information in Development and
+  Testing (expected until 2C) and a warning elsewhere. As a warning everywhere, it broke
+  `ClientDisconnectTests`, which rightly expects no warnings from a normal host.
+- **The revert link (push 4) is bound to a random stamp kept with each change**, not to the account's
+  security stamp. Otherwise an attacker who changed the address could kill the owner's revert link by
+  then changing the password, which rotates the stamp. The behaviour is as approved.
 
 ### 2B plan (approved by the owner on 2026-12-07)
 
@@ -1166,8 +1189,13 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 **Not added in Phase 2 (2A), though PLAN §4.2 listed it:** Microsoft.Extensions.Http.Resilience. Its only
 2A use was the HIBP call, and catching its timeout and circuit-breaker exceptions would mean naming Polly
 types in our code (PLAN §4.1 allows Polly only indirectly). The HIBP client makes its own two attempts of
-1 s each instead. Google's keys (2B) are cached by JwtBearer's configuration manager. Respawn isn't used
-either: each integration test gets its own database.
+1 s each instead. Respawn isn't used either: each integration test gets its own database.
+
+**2B adds no package.** Google sign-in uses `Microsoft.IdentityModel.Protocols.OpenIdConnect` 8.19.2 (MIT),
+already in the build through JwtBearer, to fetch and parse Google's documents. Its keys are cached by a
+small class of ours (`GoogleSigningKeys`), not by IdentityModel's `ConfigurationManager`, whose
+`RequestRefresh` only refreshes in the background in 8.19.2 (PLAN §10.2). The entitlements cache uses
+`IMemoryCache` from the ASP.NET Core shared framework.
 
 **Rejected in Phase 1:** JsonSchema.Net 9.7.1. Its nuspec license is the Open Source Maintenance Fee EULA
 (`OSMFEULA.txt`), which isn't permissive. The catalog test checks the schema rules itself instead.
@@ -1181,6 +1209,10 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 1.73.0, ISC) and loads fonts from Google Fonts (OFL).
 
 ## Machine-drafted Urdu awaiting native review
+
+- `backend/src/Kitaab.Infrastructure/Email/Templates/ur.json` (Phase 2, 2B1), in the style the owner
+  approved in 2A ("ری سیٹ کریں", "پاس ورڈ بنائیں"): `google_link_reset` (set your password to use Google
+  sign-in) and `google_linked` (Google sign-in was added). Both are in CI's "emails" artifact.
 
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
@@ -1258,6 +1290,12 @@ set the trend between phases, not the verdict. Read over adb on 2026-12-05:
 ## Setup required from the owner
 
 See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under "Resume point" above.
+
+- **Before 2C: the Google dev OAuth clients** (Phase 2 plan): in Google Cloud, a web client (its ID is
+  the server's `Google:WebClientId` and the app's server client ID) and an Android client for the dev
+  package and the debug key's SHA-1 (`Google:AndroidClientIds`). Neither is a secret. Locally they go
+  into `infra/.env` (`GOOGLE_WEB_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID`) or user secrets. Until then,
+  Google sign-in answers 503 `auth_provider_unavailable`.
 
 ## Unverified items
 

@@ -1012,8 +1012,21 @@ create table identity.sessions (id uuid primary key, user_id uuid not null refer
   device_id uuid not null, device_name text not null, platform text not null, app_version text not null,
   created_at timestamptz not null, last_seen_at timestamptz not null, revoked_at timestamptz null,
   revoke_reason text null check (revoke_reason in ('signed_out','replaced','expired',            -- ended normally
-                                                   'user_revoked','refresh_reuse','password_reset','account_deactivated')),
+                                                   'user_revoked','refresh_reuse','password_reset','account_deactivated',
+                                                   'password_changed','reauth_failed','email_reverted')),   -- 2B
+  reauth_failures integer not null default 0,       -- wrong re-auth passwords since the last success (ADR-0028)
   check ((revoked_at is null) = (revoke_reason is null)));
+-- 2B: one pending email change per account; the link is bound to the security stamp and the new address
+create table identity.email_change_requests (id uuid primary key, user_id uuid not null unique references identity.users(id) on delete cascade,
+  new_email text not null, new_normalized_email text not null, created_at timestamptz not null, expires_at timestamptz not null);
+-- 2B: confirmed changes kept 7 days for the old address's revert link, bound to revert_stamp (random per change),
+-- not to the security stamp, so a later password change can't kill the owner's way back (ADR-0029)
+create table identity.email_changes (id uuid primary key, user_id uuid not null references identity.users(id) on delete cascade,
+  old_email text not null, old_normalized_email text not null, revert_stamp text not null,
+  changed_at timestamptz not null, expires_at timestamptz not null);
+-- 2B: each reauthToken's jti once used (single use, ADR-0028); deleted after expiry
+create table identity.used_reauth_tokens (jti uuid primary key, session_id uuid not null references identity.sessions(id) on delete cascade,
+  used_at timestamptz not null, expires_at timestamptz not null);
 -- Only sessions that are active or ended normally let their device skip the login delay (§10.2).
 create unique index ux_sessions_active_device on identity.sessions (user_id, device_id) where revoked_at is null;
 create table identity.refresh_tokens (id uuid primary key, session_id uuid not null references identity.sessions(id) on delete cascade,
@@ -1177,8 +1190,10 @@ create table userdata.budget_alert_log (id uuid primary key, user_id uuid not nu
   budget_id uuid not null, period_start date not null, threshold smallint not null, fired_at timestamptz not null,
   /* SYNC COLUMNS */);
 
--- entitlements
+-- entitlements (2B: migration AccountAndEntitlements seeds 'free' as the only, default plan, with no
+-- feature keys in v1 (owner, 2B plan Q5), and gives every existing account a user_plans row)
 create table entitlements.plans (code text primary key, name text not null, is_default boolean not null default false);
+create unique index ux_plans_default on entitlements.plans (is_default) where is_default;
 create table entitlements.plan_features (plan_code text not null references entitlements.plans(code), feature_key text not null,
   enabled boolean not null, quota integer null, primary key (plan_code, feature_key));
 create table entitlements.user_plans (user_id uuid primary key references identity.users(id) on delete cascade,
@@ -1504,12 +1519,51 @@ most users never meet this.
 **Google sign-in.**
 - The app gets an ID token from `google_sign_in` (Credential Manager). The server validates it against
   Google's OpenID configuration: `iss`, `aud` (our web client ID), `exp`, and `email_verified = true`.
-- Account linking:
-  - **New email**: create the account.
-  - **Existing account with a verified email**: link Google to it and sign in.
-  - **Existing account with an *unverified* email**: no linking (SPEC F2). The server returns
-    `409 auth_link_requires_verification` and emails a password-reset link to that address. Resetting
-    the password verifies the email and revokes old sessions, after which Google can be linked.
+- **Validation in detail** (2B, owner-approved design; `GoogleIdTokens.cs`):
+  - RS256 only, with a key from Google's published key set named by the token's `kid`. `alg: none`, HS256
+    (including HS256 "signed" with the public key) and other algorithms are refused.
+  - `iss` is `https://accounts.google.com` or `accounts.google.com` (Google documents both). `aud` is
+    `Google:WebClientId`. `azp` must be one of `Google:AndroidClientIds`, and a missing `azp` is refused.
+    Google's pages don't say what `azp` holds in the Credential Manager flow, so this is checked on the
+    phone in 2C; if it differs, only this rule changes.
+  - `exp`, `nbf` and `iat` are checked against the injected clock with 30 s of skew.
+  - A `sub` and a valid `email` are required. `email_verified` must be JSON `true` or the string `"true"`:
+    Google's documentation shows both.
+  - Every failure is `401 auth_social_token_invalid`. The reason goes to a metric
+    (`kitaab.google.token_rejected`, labelled with a fixed reason), never with the token.
+- **Keys**: a small cache of our own on the injected clock, not IdentityModel's `ConfigurationManager`.
+  In 8.19.2, `ConfigurationManager.RequestRefresh` only starts a background refresh once keys exist
+  (unless a process-wide AppContext switch is set), so "refresh, then retry" would retry with the old
+  keys (checked in the package's XML docs). The cache still uses IdentityModel to fetch and parse the
+  documents. It works like this:
+  - It refreshes every 12 h.
+  - A token naming an unknown key forces one refresh, at most once every 5 minutes.
+  - A failed refresh keeps the last good keys.
+  - With none since start, the answer is `503 auth_provider_unavailable` with `Retry-After: 30`, and Google
+    is tried again at most every 30 s.
+- **No nonce in v1**: the token is bound to our `aud` and `azp`, lives at most about an hour, travels only
+  in a TLS request body and is never logged (tested). A server nonce (Credential Manager's `setNonce`) is
+  the upgrade path.
+- **Configuration**: `Google:WebClientId` and `Google:AndroidClientIds` are empty until the dev clients
+  exist (before 2C), never filled with made-up values. While they're empty, the endpoint answers 503. Startup
+  logs it as information in Development and Testing, and as a warning elsewhere. Staging and production
+  will require them (Phase 4).
+- Account linking is by Google's `sub` in `identity.user_logins`, never by the address alone (2B):
+  - **The `sub` is already linked**: sign in to that account, even if Google's address now belongs to
+    another account (that one isn't touched). A deactivated account → `401 auth_account_deactivated`.
+  - **New email**: create the account (verified, no password, `password_unconfirmed = false`, the default
+    plan, `isNewAccount = true`, no new-sign-in email for its first session).
+  - **Existing account with a verified email and a confirmed password**: link Google to it and sign in, and
+    send the security email "Google sign-in was added".
+  - **Existing account with an *unverified* email, or `password_unconfirmed = true`**: no linking (SPEC F2;
+    2A review item 10). The server returns `409 auth_link_requires_verification` and emails a
+    password-reset link to that address (3 an hour per address). Resetting the password verifies the
+    email and revokes old sessions, after which Google can be linked.
+  - **Existing account already linked to a different Google account**: `409 auth_provider_conflict`, and
+    nothing is sent. One Google identity per account.
+  - **Existing deactivated account**: `401 auth_account_deactivated`.
+  - A race on the address, the login or the device's session is retried once, then answered
+    `409 auth_sign_in_conflict`.
 
 **Re-authentication.**
 - Needed for: add or change password, change email, delete account, delete book, export data.
@@ -1531,7 +1585,7 @@ email, adding a password, exporting data and linking Google (§2.4).
 | `POST /v1/auth/email/verify` | anonymous | `{userId, token}` → 204 |
 | `POST /v1/auth/email/resend` | anonymous | `{email}` → 202 |
 | `POST /v1/auth/login` | anonymous | `{email, password, device}` → 200 `TokenPair` |
-| `POST /v1/auth/google` | anonymous | `{idToken, device}` → 200 `TokenPair` (`isNewAccount`) / 409 `auth_link_requires_verification` |
+| `POST /v1/auth/google` | anonymous | `{idToken, device, locale?}` → 200 `TokenPair` (`isNewAccount`) / 409 `auth_link_requires_verification`, `auth_provider_conflict` / 503 `auth_provider_unavailable` |
 | `POST /v1/auth/refresh` | refresh token | `{refreshToken, deviceId}` → 200 `TokenPair` |
 | `POST /v1/auth/logout` | user | → 204 (revokes the current session) |
 | `POST /v1/auth/password/forgot` | anonymous | `{email}` → 202 |
@@ -1561,7 +1615,8 @@ email, adding a password, exporting data and linking Google (§2.4).
 | `GET /health/live` · `GET /health/ready` | platform | → 200 / 503 (no details) |
 
 - `device` is `{deviceId, deviceName, platform, appVersion}`.
-- `TokenPair` is `{accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt, user}`.
+- `TokenPair` is `{accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt, user, isNewAccount}`;
+  `isNewAccount` is true only when a Google sign-in created the account (2B).
 - **v1.1 adds:** invites and members, exchange rates (anonymous), push tokens, parser definitions
   (anonymous), the AI gateway, imports, subscription webhooks and Apple sign-in.
 - **Admin** is a CLI, not HTTP (§16.4).
@@ -1607,13 +1662,13 @@ message along with the correlation ID.
 | 403 | `auth_reauth_required`, `auth_email_not_verified`, `book_access_revoked` (ADR-0011), `book_read_only`, `forbidden` |
 | 404 | `book_not_found` (also returned to non-members, so books can't be discovered), `attachment_not_found`, `export_not_found`, `not_found` |
 | 405 / 415 | `method_not_allowed`, `unsupported_media_type` (generic HTTP errors, added in Phase 1) |
-| 409 | `auth_link_requires_verification`, `auth_sign_in_conflict` (two sign-ins on one device at once, and the retry lost too), `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
+| 409 | `auth_link_requires_verification`, `auth_provider_conflict` (the address's account is linked to a different Google account; 2B), `auth_sign_in_conflict` (two sign-ins on one device at once, and the retry lost too), `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
 | 410 | `sync_cursor_expired` |
 | 413 | `payload_too_large`, `sync_batch_too_large` |
 | 422 | `idempotency_key_reused`, `attachment_too_large`, `attachment_type_not_allowed`, `attachment_has_metadata` |
 | 426 | `app_version_unsupported`, `sync_protocol_unsupported` |
 | 429 | `rate_limited`, `export_rate_limited` |
-| 500 / 503 | `internal_error`, `service_maintenance`, `config_unavailable` (`/v1/config` has no good config since the server started) |
+| 500 / 503 | `internal_error`, `service_maintenance`, `config_unavailable` (`/v1/config` has no good config since the server started), `auth_provider_unavailable` (Google's keys can't be had and none were since start, or Google sign-in isn't configured; `Retry-After: 30`; 2B) |
 
 Per-change results inside a `200` push response use the validation codes plus `dependency_rejected`,
 `entity_unknown`, `field_not_writable` and `change_id_reused` (see the sync protocol).
@@ -2617,7 +2672,11 @@ New questions start in each phase's plan.
     padded lines having count 0; SHA-1 is the default mode; a User-Agent isn't required but identifying
     the application is recommended (we send a generic one with no personal data). We'll name HIBP on the
     About page anyway
-  - `google_sign_in` 7.x server client ID flow (2B)
+  - `google_sign_in` 7.x server client ID flow (2B): **server side checked 2026-12-07** (Google's
+    "Verify the Google ID token" and OpenID Connect pages, and Android's Credential Manager pages):
+    `iss` in both forms, `aud` = the web client passed to `setServerClientId`, RS256 keys from the
+    discovery document's `jwks_uri`, and `email_verified` shown both as `true` and `"true"`. Not
+    documented: what `azp` holds in that flow. **The app side and `azp` are checked on the phone in 2C**
 - **Phase 4:**
   - AWSSDK.S3 checksum settings against Spaces
   - Spaces versioning and non-current version expiry
