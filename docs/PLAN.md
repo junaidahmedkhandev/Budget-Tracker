@@ -1686,7 +1686,10 @@ most users never meet this.
     reauthToken (no `reauth+jwt`, no purpose).
   - Missing, expired, another session's or user's, another purpose's, used or tampered → `403
     auth_reauth_required`. The check order is 401 (token, session, account) → 403
-    `auth_email_not_verified` → 403 `auth_reauth_required` → the body's 400s → the work.
+    `auth_email_not_verified` → 403 `auth_reauth_required` → the body's 400s → the work. One exception,
+    from ASP.NET Core: a body that doesn't bind at all (not JSON, a wrong type, or a field the endpoint
+    doesn't have, which the API's JSON settings refuse) is a 400 before any endpoint filter, whatever the
+    reauthToken. It says nothing about the token.
 - **A wrong password** follows sign-in's order and atomic claim on the account's address, **without the
   known-device exemption**: every caller has a session, so the exemption would remove the delay exactly
   in the stolen-session case. During the delay, 429.

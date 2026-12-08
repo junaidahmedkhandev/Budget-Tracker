@@ -27,6 +27,8 @@ re-auth.
   body, and never logged (`SensitiveData` denies `reauthtoken` and `xreauthtoken`).
 - **Errors**: every bad token is `403 auth_reauth_required`. The checks run in this order: 401 (access
   token, session, account) → 403 `auth_email_not_verified` → 403 `auth_reauth_required` → the body's 400s.
+  A body that doesn't bind at all (not JSON, or an unknown field) is ASP.NET Core's 400 before the
+  filters, whatever the token.
 - **Guessing through re-auth**:
   - A wrong password counts toward the same per-address delay as sign-in, with the same atomic claim and
     hashing order, but never with the known-device exemption, which every re-auth caller would have.
