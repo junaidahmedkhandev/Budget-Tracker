@@ -270,13 +270,17 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
 
             // Used: spent once by a request that succeeds, then refused, whatever the second request's body or the
             // account's state (a used token used to reach the handler: 204 for an unlink with nothing linked, 409 for
-            // a link when one exists, 400 for a bad body).
+            // a link when one exists, 400 for a body the handler refuses). A body that doesn't bind at all (not JSON,
+            // or a field the endpoint doesn't have) is ASP.NET Core's 400 before any filter, whatever the token.
             var once = await IdentityHost.ReauthAsync(client, endpoint.Purpose);
             var first = await SendAsync(client, endpoint, once, host);
             first.IsSuccessStatusCode.ShouldBeTrue($"{key}, first use: {await first.Content.ReadAsStringAsync(Cancel)}");
             await RefusedAsync(once, "used");
-            var badBody = await client.SendAsync(IdentityHost.WithReauth(endpoint.Method, endpoint.Path, once, new { newPassword = "short", newEmail = "not an address", idToken = "x" }), Cancel);
-            badBody.StatusCode.ShouldBe(HttpStatusCode.Forbidden, $"{key}, used, with a bad body");
+            if (endpoint.InvalidBody is { } invalid)
+            {
+                var badBody = await client.SendAsync(IdentityHost.WithReauth(endpoint.Method, endpoint.Path, once, invalid), Cancel);
+                badBody.StatusCode.ShouldBe(HttpStatusCode.Forbidden, $"{key}, used, with a body the handler would refuse: {await badBody.Content.ReadAsStringAsync(Cancel)}");
+            }
         }
     }
 
@@ -328,11 +332,12 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         (me.GetProperty("id").GetGuid(), me.GetProperty("email").GetString()).ShouldBe((saraId, saraEmail));
         (await sara.PatchAsJsonAsync("/v1/me", new { locale = "ur" }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await sara.GetAsync("/v1/entitlements", Cancel)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        const string SarasNewPassword = "sara's own new password 5";
         (await sara.SendAsync(
-            IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/password", await IdentityHost.ReauthAsync(sara, "change_password"), new { newPassword = "sara's own new password 5" }), Cancel))
+            IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/password", await IdentityHost.ReauthAsync(sara, "change_password"), new { newPassword = SarasNewPassword }), Cancel))
             .StatusCode.ShouldBe(HttpStatusCode.OK);
         (await sara.SendAsync(
-            IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/email", await IdentityHost.ReauthAsync(sara, "change_email"), new { newEmail = NewEmail("sara.new") }), Cancel))
+            IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/email", await IdentityHost.ReauthAsync(sara, "change_email", SarasNewPassword), new { newEmail = NewEmail("sara.new") }), Cancel))
             .StatusCode.ShouldBe(HttpStatusCode.Accepted);
 
         var aliMe = await (await ali.GetAsync("/v1/me", Cancel)).Content.ReadFromJsonAsync<JsonElement>(Cancel);
@@ -408,22 +413,30 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         answers.Distinct(StringComparer.Ordinal).ShouldHaveSingleItem("every refusal looks the same");
     }
 
-    /// <summary>The endpoints that need a reauthToken, each with a body that succeeds for a verified account with a password.</summary>
+    /// <summary>
+    /// The endpoints that need a reauthToken, each with a body that succeeds for a verified account with a password,
+    /// and a well-formed body its handler would refuse with a 400 (none for the unlink, which has no body).
+    /// </summary>
     private static readonly ReauthEndpoint[] ReauthEndpoints =
     [
-        new(HttpMethod.Post, "/v1/me/password", "change_password", _ => new { newPassword = $"a brand new passphrase {Guid.CreateVersion7():N}" }),
-        new(HttpMethod.Post, "/v1/me/email", "change_email", _ => new { newEmail = NewEmail("new") }),
+        new(HttpMethod.Post, "/v1/me/password", "change_password", _ => new { newPassword = $"a brand new passphrase {Guid.CreateVersion7():N}" }, new { newPassword = "short" }),
+        new(HttpMethod.Post, "/v1/me/email", "change_email", _ => new { newEmail = NewEmail("new") }, new { newEmail = "not an address" }),
         LinkGoogle,
-        new(HttpMethod.Delete, "/v1/me/google", "unlink_google", _ => null),
+        new(HttpMethod.Delete, "/v1/me/google", "unlink_google", _ => null, null),
     ];
 
     private static ReauthEndpoint LinkGoogle =>
-        new(HttpMethod.Post, "/v1/me/google", "link_google", host => new
-        {
-            idToken = host.Google.Mint(TestGoogleIssuer.Claims(host.Time.GetUtcNow(), Guid.CreateVersion7().ToString("N"), $"ali.{Guid.CreateVersion7():N}@gmail.com")),
-        });
+        new(
+            HttpMethod.Post,
+            "/v1/me/google",
+            "link_google",
+            host => new
+            {
+                idToken = host.Google.Mint(TestGoogleIssuer.Claims(host.Time.GetUtcNow(), Guid.CreateVersion7().ToString("N"), $"ali.{Guid.CreateVersion7():N}@gmail.com")),
+            },
+            new { idToken = string.Empty });
 
-    private sealed record ReauthEndpoint(HttpMethod Method, string Path, string Purpose, Func<IdentityHost, object?> Body);
+    private sealed record ReauthEndpoint(HttpMethod Method, string Path, string Purpose, Func<IdentityHost, object?> Body, object? InvalidBody);
 
     private static Task<HttpResponseMessage> SendAsync(HttpClient client, ReauthEndpoint endpoint, string? reauthToken, IdentityHost host) =>
         client.SendAsync(IdentityHost.WithReauth(endpoint.Method, endpoint.Path, reauthToken, endpoint.Body(host)), Cancel);
