@@ -14,13 +14,17 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Sentry;
+using Sentry.AspNetCore;
 
 namespace Kitaab.IntegrationTests.Identity;
 
 /// <summary>
 /// Hangfire on PostgreSQL storage (PLAN §19 Phase 2 item 0), the migration over Phase 1's schema, and no
-/// email, password or token in logs, traces or Sentry across a whole flow (owner's 2A review).
+/// email, password or token in logs, traces or Sentry across a whole flow (owner's 2A review). The flows end
+/// in a real error event, so Sentry's check has something to check. In the Sentry collection: Sentry is one
+/// SDK per process.
 /// </summary>
+[Collection(nameof(Api.SentrySdkUsers))]
 public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer mail)
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -113,11 +117,8 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
         };
         ActivitySource.AddActivityListener(listener);
         var sentry = new CapturingSentryTransport();
-        await using var host = await IdentityHost.StartAsync(postgres, mail, webHost: webHost => webHost.UseSentry(options =>
-        {
-            SentrySetup.Configure(options, "https://public@sentry.invalid/1", "test");
-            options.Transport = sentry;
-        }));
+        await using var host = await IdentityHost.StartAsync(
+            postgres, mail, services: ThrowingPasswordHashing.Decorate, webHost: webHost => webHost.UseSentry(options => SentryForScrubbing(options, sentry)));
         var email = $"secret.person.{Guid.CreateVersion7():N}@example.com";
         const string WrongPassword = "my wrong secret 4242";
         var phone = Guid.CreateVersion7();
@@ -135,15 +136,31 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
         var (userId, resetToken, _) = await IdentityHost.LinkAsync(mail, email, "reset-password");
         await host.Browser().PostAsJsonAsync("/v1/auth/password/reset", new { userId, token = resetToken, newPassword = "the new secret pass 99" }, Cancel);
         await host.App(phone).PostAsJsonAsync("/v1/auth/refresh", new { refreshToken = refresh, deviceId = phone }, Cancel); // reuse, after the reset
+
+        // Last, after the other requests (so their breadcrumbs exist): a reset with a fresh link's token and a new
+        // password in its body that ends in an unhandled exception, so a real error event reaches Sentry and the
+        // check below runs on it. Its message holds the password.
+        const string ProbePassword = "the probe's secret pass 9393";
+        (await host.App(phone).PostAsJsonAsync("/v1/auth/password/forgot", new { email }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await host.DispatchOutboxAsync();
+        var (_, probeResetToken, _) = await IdentityHost.LinkAsync(mail, email, "reset-password");
+        probeResetToken.ShouldNotBe(resetToken, "the newest reset link");
+        ThrowingPasswordHashing.Of(host.Services).Armed = true;
+        (await host.Browser().PostAsJsonAsync("/v1/auth/password/reset", new { userId, token = probeResetToken, newPassword = ProbePassword }, Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         await SentrySdk.FlushAsync(TimeSpan.FromSeconds(5));
 
-        string[] secrets = [email, IdentityHost.Password, WrongPassword, "the new secret pass 99", refresh, access, resetToken, next.GetProperty("refreshToken").GetString()!];
+        string[] secrets =
+        [
+            email, IdentityHost.Password, WrongPassword, "the new secret pass 99", ProbePassword, refresh, access, resetToken, probeResetToken,
+            next.GetProperty("refreshToken").GetString()!,
+        ];
         var logs = host.Logs.Json();
         logs.ShouldNotBeEmpty();
         var traces = string.Join("\n", spans.SelectMany(s => s.TagObjects.Select(t => $"{t.Key}={t.Value}")
             .Append(s.DisplayName).Concat(s.Events.SelectMany(e => e.Tags.Select(t => $"{t.Key}={t.Value}")))));
         traces.ShouldNotBeEmpty();
-        var envelopes = string.Join("\n", sentry.Envelopes);
+        var envelopes = ErrorEventEnvelopes(sentry);
         foreach (var secret in secrets)
         {
             logs.ShouldNotContain(secret, customMessage: "a secret reached the logs");
@@ -153,6 +170,7 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
 
         logs.ShouldNotContain("@example.com");
         traces.ShouldNotContain("@example.com");
+        envelopes.ShouldNotContain("@example.com");
         logs.ShouldContain("/v1/auth/login", customMessage: "the request log names the route");
     }
 
@@ -178,16 +196,14 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
         // The real outbox trigger enqueues Hangfire jobs; with no server they stay in storage, to be inspected below.
         await using var host = await IdentityHost.StartAsync(
             postgres, mail, new Dictionary<string, string?> { ["Jobs:RunServer"] = "false" }, realOutboxTrigger: true,
-            webHost: webHost => webHost.UseSentry(options =>
-            {
-                SentrySetup.Configure(options, "https://public@sentry.invalid/1", "test");
-                options.Transport = sentry;
-            }));
+            services: ThrowingPasswordHashing.Decorate,
+            webHost: webHost => webHost.UseSentry(options => SentryForScrubbing(options, sentry)));
         var device = new { deviceName = "Redmi Note 11", platform = "android", appVersion = IdentityHost.AppVersion };
 
         // A Google sign-up (its address becomes the link's display name).
         var signUpGmail = $"google.person.{Guid.CreateVersion7():N}@gmail.com";
-        var signUpToken = host.Google.Mint(TestGoogleIssuer.Claims(host.Time.GetUtcNow(), Guid.CreateVersion7().ToString("N"), signUpGmail));
+        var signUpSub = Guid.CreateVersion7().ToString("N");
+        var signUpToken = host.Google.Mint(TestGoogleIssuer.Claims(host.Time.GetUtcNow(), signUpSub, signUpGmail));
         var googlePhone = Guid.CreateVersion7();
         var googlePair = await (await host.App(googlePhone).PostAsJsonAsync(
             "/v1/auth/google", new { idToken = signUpToken, device = new { deviceId = googlePhone, device.deviceName, device.platform, device.appVersion } }, Cancel))
@@ -232,12 +248,23 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
         (await host.Browser().PostAsJsonAsync("/v1/me/email/revert", new { userId, token = revertToken }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await host.DispatchOutboxAsync();
         var (_, resetToken, _) = await IdentityHost.LinkAsync(mail, oldEmail, "reset-password");
+
+        // Last, after the other requests (so their breadcrumbs exist): a signed-in request with a valid
+        // X-Reauth-Token and a password body that ends in an unhandled exception, so a real error event reaches
+        // Sentry and the check below runs on it. Its message holds the password.
+        const string ProbePassword = "the probe's secret pass 9393";
+        var probeGoogleToken = host.Google.Mint(TestGoogleIssuer.Claims(host.Time.GetUtcNow(), signUpSub, signUpGmail));
+        var probeReauth = (await (await IdentityHost.ReauthResponseAsync(googleClient, "change_password", password: null, googleIdToken: probeGoogleToken))
+            .Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("reauthToken").GetString()!;
+        ThrowingPasswordHashing.Of(host.Services).Armed = true;
+        (await googleClient.SendAsync(IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/password", probeReauth, new { newPassword = ProbePassword }), Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         await SentrySdk.FlushAsync(TimeSpan.FromSeconds(5));
 
         string[] secrets =
         [
-            signUpToken, linkToken, googleReauthToken, linkReauth, emailReauth, passwordReauth,
-            IdentityHost.Password, WrongReauthPassword, NewPassword, confirmToken, revertToken, resetToken,
+            signUpToken, linkToken, googleReauthToken, probeGoogleToken, linkReauth, emailReauth, passwordReauth, probeReauth,
+            IdentityHost.Password, WrongReauthPassword, NewPassword, ProbePassword, confirmToken, revertToken, resetToken,
             oldEmail, newEmail, signUpGmail, linkedGmail,
         ];
         var logs = host.Logs.Json();
@@ -245,7 +272,7 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
         var traces = string.Join("\n", spans.SelectMany(s => s.TagObjects.Select(t => $"{t.Key}={t.Value}")
             .Append(s.DisplayName).Concat(s.Events.SelectMany(e => e.Tags.Select(t => $"{t.Key}={t.Value}")))));
         traces.ShouldNotBeEmpty();
-        var envelopes = string.Join("\n", sentry.Envelopes);
+        var envelopes = ErrorEventEnvelopes(sentry);
 
         await using var db = host.Database();
         var audit = string.Join("\n", (await db.AuditEvents.AsNoTracking().ToListAsync(Cancel))
@@ -276,10 +303,31 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
             hangfire.ShouldNotContain(secret, customMessage: "a secret reached a Hangfire job");
         }
 
-        foreach (var text in new[] { logs, traces, audit, hangfire })
+        foreach (var text in new[] { logs, traces, envelopes, audit, hangfire })
         {
             text.ShouldNotContain("@example.com");
             text.ShouldNotContain("@gmail.com");
         }
+    }
+
+    /// <summary>
+    /// The API's Sentry options, sending to <paramref name="transport"/>. Breadcrumbs are kept here (production
+    /// keeps none, ADR-0003), so the earlier requests' breadcrumbs ride on the error event and get checked too.
+    /// </summary>
+    private static void SentryForScrubbing(SentryAspNetCoreOptions options, CapturingSentryTransport transport)
+    {
+        SentrySetup.Configure(options, "https://public@sentry.invalid/1", "test");
+        options.Transport = transport;
+        options.MaxBreadcrumbs = 100;
+    }
+
+    /// <summary>Every captured envelope, after checking that the probe's error event is among them.</summary>
+    private static string ErrorEventEnvelopes(CapturingSentryTransport transport)
+    {
+        transport.Envelopes.ShouldNotBeEmpty("the probe's unhandled exception must reach Sentry, or the check below tests nothing");
+        var envelopes = string.Join("\n", transport.Envelopes);
+        envelopes.ShouldContain(nameof(ScrubbingProbeException), customMessage: "the error event of the thrown exception");
+        envelopes.ShouldNotContain("Hashing failed for the password", customMessage: "the exception's message never leaves");
+        return envelopes;
     }
 }
