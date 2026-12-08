@@ -155,4 +155,131 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
         traces.ShouldNotContain("@example.com");
         logs.ShouldContain("/v1/auth/login", customMessage: "the request log names the route");
     }
+
+    [Fact]
+    public async Task No_Google_token_reauthToken_password_link_token_or_address_of_2B1s_flows_reaches_logs_traces_Sentry_audit_or_Hangfire()
+    {
+        var spans = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = _ => true,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity =>
+            {
+                lock (spans)
+                {
+                    spans.Add(activity);
+                }
+            },
+        };
+        ActivitySource.AddActivityListener(listener);
+        var sentry = new CapturingSentryTransport();
+
+        // The real outbox trigger enqueues Hangfire jobs; with no server they stay in storage, to be inspected below.
+        await using var host = await IdentityHost.StartAsync(
+            postgres, mail, new Dictionary<string, string?> { ["Jobs:RunServer"] = "false" }, realOutboxTrigger: true,
+            webHost: webHost => webHost.UseSentry(options =>
+            {
+                SentrySetup.Configure(options, "https://public@sentry.invalid/1", "test");
+                options.Transport = sentry;
+            }));
+        var device = new { deviceName = "Redmi Note 11", platform = "android", appVersion = IdentityHost.AppVersion };
+
+        // A Google sign-up (its address becomes the link's display name).
+        var signUpGmail = $"google.person.{Guid.CreateVersion7():N}@gmail.com";
+        var signUpToken = host.Google.Mint(TestGoogleIssuer.Claims(host.Time.GetUtcNow(), Guid.CreateVersion7().ToString("N"), signUpGmail));
+        var googlePhone = Guid.CreateVersion7();
+        var googlePair = await (await host.App(googlePhone).PostAsJsonAsync(
+            "/v1/auth/google", new { idToken = signUpToken, device = new { deviceId = googlePhone, device.deviceName, device.platform, device.appVersion } }, Cancel))
+            .Content.ReadFromJsonAsync<JsonElement>(Cancel);
+        var googleClient = host.Authorized(googlePhone, googlePair.GetProperty("accessToken").GetString()!);
+        await googleClient.GetAsync("/v1/me", Cancel);
+        await googleClient.GetAsync("/v1/entitlements", Cancel);
+
+        // A password account: a wrong re-auth password, a Google link, a Google re-auth, an email change, a
+        // password change, a reused reauthToken, and the revert.
+        var oldEmail = $"secret.person.{Guid.CreateVersion7():N}@example.com";
+        var newEmail = $"secret.new.{Guid.CreateVersion7():N}@example.com";
+        var linkedGmail = $"linked.person.{Guid.CreateVersion7():N}@gmail.com";
+        var linkedSub = Guid.CreateVersion7().ToString("N");
+        const string WrongReauthPassword = "a wrong reauth secret 7171";
+        const string NewPassword = "the changed secret pass 8282";
+        var phone = Guid.CreateVersion7();
+        var client = host.Authorized(phone, (await host.CreateSignedInConfirmedAccountAsync(mail, oldEmail, phone)).GetProperty("accessToken").GetString()!);
+
+        (await IdentityHost.ReauthResponseAsync(client, "link_google", WrongReauthPassword)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        var linkReauth = await IdentityHost.ReauthAsync(client, "link_google");
+        var linkToken = host.Google.Mint(TestGoogleIssuer.Claims(host.Time.GetUtcNow(), linkedSub, linkedGmail));
+        (await client.SendAsync(IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/google", linkReauth, new { idToken = linkToken }), Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var googleReauthToken = host.Google.Mint(TestGoogleIssuer.Claims(host.Time.GetUtcNow(), linkedSub, linkedGmail));
+        var emailReauth = (await (await IdentityHost.ReauthResponseAsync(client, "change_email", password: null, googleIdToken: googleReauthToken))
+            .Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("reauthToken").GetString()!;
+        (await client.SendAsync(IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/email", emailReauth, new { newEmail }), Cancel)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await host.DispatchOutboxAsync();
+        var (userId, confirmToken, _) = await IdentityHost.LinkAsync(mail, newEmail, "confirm-email");
+        (await host.Browser().PostAsJsonAsync("/v1/me/email/confirm", new { userId, token = confirmToken }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await host.DispatchOutboxAsync();
+        var (_, revertToken, _) = await IdentityHost.LinkAsync(mail, oldEmail, "revert-email");
+
+        var passwordReauth = await IdentityHost.ReauthAsync(client, "change_password");
+        (await client.SendAsync(IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/password", passwordReauth, new { newPassword = NewPassword }), Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.SendAsync(IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/password", passwordReauth, new { newPassword = NewPassword }), Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        (await host.Browser().PostAsJsonAsync("/v1/me/email/revert", new { userId, token = revertToken }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await host.DispatchOutboxAsync();
+        var (_, resetToken, _) = await IdentityHost.LinkAsync(mail, oldEmail, "reset-password");
+        await SentrySdk.FlushAsync(TimeSpan.FromSeconds(5));
+
+        string[] secrets =
+        [
+            signUpToken, linkToken, googleReauthToken, linkReauth, emailReauth, passwordReauth,
+            IdentityHost.Password, WrongReauthPassword, NewPassword, confirmToken, revertToken, resetToken,
+            oldEmail, newEmail, signUpGmail, linkedGmail,
+        ];
+        var logs = host.Logs.Json();
+        logs.ShouldContain("/v1/me/email/revert", customMessage: "the request log names the route");
+        var traces = string.Join("\n", spans.SelectMany(s => s.TagObjects.Select(t => $"{t.Key}={t.Value}")
+            .Append(s.DisplayName).Concat(s.Events.SelectMany(e => e.Tags.Select(t => $"{t.Key}={t.Value}")))));
+        traces.ShouldNotBeEmpty();
+        var envelopes = string.Join("\n", sentry.Envelopes);
+
+        await using var db = host.Database();
+        var audit = string.Join("\n", (await db.AuditEvents.AsNoTracking().ToListAsync(Cancel))
+            .Select(e => $"{e.EventType} {e.ActorType} {e.TargetType} {e.Details} {e.CorrelationId}"));
+        audit.ShouldContain("email_reverted");
+        await using var npgsql = new NpgsqlConnection(host.ConnectionString);
+        await npgsql.OpenAsync(Cancel);
+        await using (var count = new NpgsqlCommand("select count(*) from hangfire.job", npgsql))
+        {
+            ((long)(await count.ExecuteScalarAsync(Cancel))!).ShouldBeGreaterThan(0, "the outbox enqueued its jobs");
+        }
+
+        await using var jobs = new NpgsqlCommand(
+            """
+            select coalesce((select string_agg(j::text, E'\n') from hangfire.job j), '')
+                || coalesce((select string_agg(p::text, E'\n') from hangfire.jobparameter p), '')
+                || coalesce((select string_agg(s::text, E'\n') from hangfire.state s), '')
+            """,
+            npgsql);
+        var hangfire = (string)(await jobs.ExecuteScalarAsync(Cancel))!;
+
+        foreach (var secret in secrets)
+        {
+            logs.ShouldNotContain(secret, customMessage: "a secret reached the logs");
+            traces.ShouldNotContain(secret, customMessage: "a secret reached a trace");
+            envelopes.ShouldNotContain(secret, customMessage: "a secret reached Sentry");
+            audit.ShouldNotContain(secret, customMessage: "a secret reached an audit event");
+            hangfire.ShouldNotContain(secret, customMessage: "a secret reached a Hangfire job");
+        }
+
+        foreach (var text in new[] { logs, traces, audit, hangfire })
+        {
+            text.ShouldNotContain("@example.com");
+            text.ShouldNotContain("@gmail.com");
+        }
+    }
 }
