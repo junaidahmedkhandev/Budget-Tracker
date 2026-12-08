@@ -18,6 +18,9 @@ public sealed class EmailAndSecretsTests
     private static readonly DateTimeOffset At = new(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
     private const string LinkQuery = "#u=0193b2d0-0000-7000-8000-000000000001&t=TOKEN";
 
+    /// <summary>The address an email names (the new address of a change), realistic so the Urdu previews show how it sits in RTL text.</summary>
+    private const string NamedAddress = "ali.new@example.com";
+
     /// <summary>The page each email really links to (Outbox), so the previews show what users get.</summary>
     private static string? LinkFor(EmailMessageType type) => type switch
     {
@@ -60,7 +63,7 @@ public sealed class EmailAndSecretsTests
     public void Every_email_renders_in_both_languages(EmailMessageType type, string language)
     {
         var link = LinkFor(type);
-        var email = EmailTemplates.Render(type, language, "ali@example.com", new EmailValues(link, "Redmi Note 11", "android", At));
+        var email = EmailTemplates.Render(type, language, "ali@example.com", new EmailValues(link, "Redmi Note 11", "android", At, NamedAddress));
 
         email.Subject.ShouldNotBeNullOrWhiteSpace();
         foreach (var part in new[] { email.Subject, email.Text, email.Html })
@@ -79,6 +82,18 @@ public sealed class EmailAndSecretsTests
         {
             email.Html.ShouldContain("<bdi>Redmi Note 11</bdi>");
             email.Text.ShouldContain("2026-12-06 15:00 PKT");
+        }
+
+        // The emails that name the new address of a change show it, isolated in the HTML like the device name, so
+        // an English address keeps its order inside Urdu text.
+        if (type is EmailMessageType.EmailChangeRequested or EmailMessageType.EmailChanged)
+        {
+            email.Text.ShouldContain(NamedAddress);
+            email.Html.ShouldContain($"<bdi>{NamedAddress}</bdi>");
+        }
+        else
+        {
+            email.Text.ShouldNotContain(NamedAddress, customMessage: "a new email that names an address belongs in the branch above");
         }
 
         var previews = Environment.GetEnvironmentVariable("EMAIL_PREVIEW_DIR");
