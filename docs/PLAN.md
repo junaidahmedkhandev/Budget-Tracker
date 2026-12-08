@@ -1677,7 +1677,10 @@ most users never meet this.
   `aud`, `sub`, `sid`, `purpose`, `jti`, `iat`, `nbf`, `exp` (+5 min). It's read with no skew.
   - Bound to the caller's user and session, and to its purpose.
   - Single-use: its `jti` goes into `identity.used_reauth_tokens` in the transaction of the action it
-    authorizes. A parallel second use waits on the row, then gets 403.
+    authorizes. A parallel second use waits on the row, then gets 403. The filter also refuses a `jti`
+    that's already there, so a used token is refused before the body or the work, whatever they are (2B1
+    push 5: a used token had reached the handler, which answered 204 for an unlink with nothing linked,
+    409 for a second link, or 400 for a bad body).
   - Sent only in the `X-Reauth-Token` header (documented in OpenAPI), read by an endpoint filter.
   - Never accepted as an access token (they require `at+jwt`), and an access token is never accepted as a
     reauthToken (no `reauth+jwt`, no purpose).

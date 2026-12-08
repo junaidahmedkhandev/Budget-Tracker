@@ -20,7 +20,9 @@ re-auth.
 - **Bound to the caller's user and session.** A token from another session or account is refused.
 - **Single-use.** The `jti` is inserted into `identity.used_reauth_tokens` in the transaction of the
   action it authorizes (`insert … on conflict do nothing`). A parallel second use waits on the row, then
-  inserts nothing and is refused. Rows go after `exp` (2B2's retention job).
+  inserts nothing and is refused. Rows go after `exp` (2B2's retention job). The endpoint filter also
+  refuses a `jti` that's already there, so a used token is refused before the body or the work (2B1 push
+  5's matrix).
 - **Transport**: only in the `X-Reauth-Token` header, read by an endpoint filter, never in a URL or the
   body, and never logged (`SensitiveData` denies `reauthtoken` and `xreauthtoken`).
 - **Errors**: every bad token is `403 auth_reauth_required`. The checks run in this order: 401 (access
