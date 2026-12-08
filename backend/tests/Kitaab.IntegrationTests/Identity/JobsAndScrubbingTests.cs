@@ -140,7 +140,7 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
         // Last, after the other requests (so their breadcrumbs exist): a reset with a fresh link's token and a new
         // password in its body that ends in an unhandled exception, so a real error event reaches Sentry and the
         // check below runs on it. Its message holds the password.
-        const string ProbePassword = "the probe's secret pass 9393";
+        const string ProbePassword = "the probe secret pass 9393";
         (await host.App(phone).PostAsJsonAsync("/v1/auth/password/forgot", new { email }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
         await host.DispatchOutboxAsync();
         var (_, probeResetToken, _) = await IdentityHost.LinkAsync(mail, email, "reset-password");
@@ -252,7 +252,7 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
         // Last, after the other requests (so their breadcrumbs exist): a signed-in request with a valid
         // X-Reauth-Token and a password body that ends in an unhandled exception, so a real error event reaches
         // Sentry and the check below runs on it. Its message holds the password.
-        const string ProbePassword = "the probe's secret pass 9393";
+        const string ProbePassword = "the probe secret pass 9393";
         var probeGoogleToken = host.Google.Mint(TestGoogleIssuer.Claims(host.Time.GetUtcNow(), signUpSub, signUpGmail));
         var probeReauth = (await (await IdentityHost.ReauthResponseAsync(googleClient, "change_password", password: null, googleIdToken: probeGoogleToken))
             .Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("reauthToken").GetString()!;
