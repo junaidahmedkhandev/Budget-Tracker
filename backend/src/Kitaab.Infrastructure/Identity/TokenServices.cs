@@ -119,6 +119,81 @@ internal sealed class JwtAccessTokenIssuer(JwtKeyRing keys) : IAccessTokenIssuer
     }
 }
 
+/// <summary>
+/// reauthTokens (ADR-0028): ES256 from the same key ring as access tokens, but <c>typ: reauth+jwt</c> with a
+/// <c>purpose</c>, so neither is ever accepted as the other (access tokens require <c>at+jwt</c>; this reader
+/// requires <c>reauth+jwt</c> and a purpose). Claims: iss, aud, sub, sid, purpose, jti, iat, nbf, exp (+5 min).
+/// Read with no skew: the same server issued it on the same clock.
+/// </summary>
+internal sealed class JwtReauthTokens(JwtKeyRing keys, TimeProvider time) : IReauthTokens
+{
+    public const string TokenType = "reauth+jwt";
+    public const string PurposeClaim = "purpose";
+
+    private readonly JsonWebTokenHandler _handler = new() { SetDefaultTimesOnTokenCreation = false };
+
+    public IssuedToken Issue(Guid userId, Guid sessionId, ReauthPurpose purpose, DateTimeOffset now)
+    {
+        var expiresAt = now + Reauth.TokenLifetime;
+        var token = _handler.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = keys.Issuer,
+            Audience = keys.Audience,
+            IssuedAt = now.UtcDateTime,
+            NotBefore = now.UtcDateTime,
+            Expires = expiresAt.UtcDateTime,
+            TokenType = TokenType,
+            SigningCredentials = keys.Signing,
+            Claims = new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                [JwtRegisteredClaimNames.Sub] = userId.ToString("D"),
+                ["sid"] = sessionId.ToString("D"),
+                [PurposeClaim] = Reauth.ToStored(purpose),
+                [JwtRegisteredClaimNames.Jti] = Guid.CreateVersion7(now).ToString("D"),
+            },
+        });
+        return new IssuedToken(token, expiresAt);
+    }
+
+    public async Task<ReauthGrant?> ReadAsync(string token, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        if (token.Length is 0 or > 4096)
+        {
+            return null;
+        }
+
+        var result = await _handler.ValidateTokenAsync(token, new TokenValidationParameters
+        {
+            ValidIssuer = keys.Issuer,
+            ValidAudience = keys.Audience,
+            IssuerSigningKeys = keys.VerificationKeys,
+            CryptoProviderFactory = keys.CryptoProviderFactory,
+            ValidAlgorithms = [JwtKeyRing.Algorithm],
+            ValidTypes = [TokenType],
+            RequireSignedTokens = true,
+            RequireExpirationTime = true,
+            ClockSkew = TimeSpan.Zero,
+            LifetimeValidator = (notBefore, expires, _, _) => IsWithinLifetime(notBefore, expires, time.GetUtcNow()),
+        }).ConfigureAwait(false);
+        if (!result.IsValid || result.SecurityToken is not JsonWebToken jwt)
+        {
+            return null;
+        }
+
+        return Guid.TryParse(jwt.Subject, out var userId)
+               && jwt.TryGetPayloadValue<string>("sid", out var sid) && Guid.TryParse(sid, out var sessionId)
+               && jwt.TryGetPayloadValue<string>(PurposeClaim, out var purposeText) && Reauth.TryParse(purposeText, out var purpose)
+               && Guid.TryParse(jwt.Id, out var jti)
+            ? new ReauthGrant(userId, sessionId, purpose, jti, new DateTimeOffset(jwt.ValidTo, TimeSpan.Zero))
+            : null;
+    }
+
+    private static bool IsWithinLifetime(DateTime? notBefore, DateTime? expires, DateTimeOffset now) =>
+        expires is { } exp && now <= new DateTimeOffset(exp, TimeSpan.Zero)
+        && (notBefore is not { } nbf || now >= new DateTimeOffset(nbf, TimeSpan.Zero));
+}
+
 /// <summary>The refresh grace copy (ADR-0012), Data-Protected under its own purpose.</summary>
 internal sealed class RefreshSuccessorProtector(IDataProtectionProvider provider) : IRefreshSuccessorProtector
 {

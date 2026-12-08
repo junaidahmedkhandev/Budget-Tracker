@@ -99,6 +99,10 @@ services:
       Email__Host: mailpit
       Email__Port: "1025"
       Email__LinkBaseUrl: http://localhost:${API_PORT:-8080}
+      # Google sign-in (PLAN §10.2): empty until the dev OAuth clients exist (before 2C); while empty,
+      # POST /v1/auth/google answers 503 auth_provider_unavailable.
+      Google__WebClientId: ${GOOGLE_WEB_CLIENT_ID:-}
+      Google__AndroidClientIds__0: ${GOOGLE_ANDROID_CLIENT_ID:-}
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     depends_on:

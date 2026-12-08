@@ -9,6 +9,7 @@ class TokenPair {
     required this.refreshToken,
     required this.refreshTokenExpiresAt,
     required this.user,
+    this.isNewAccount = false,
     this.additionalProperties = const {},
   });
 
@@ -21,6 +22,9 @@ class TokenPair {
       json["refreshTokenExpiresAt"] as String,
     ).toUtc(),
     user: SignedInUser.fromJson(json["user"] as Map<String, Object?>),
+    isNewAccount: json.containsKey("isNewAccount")
+        ? json["isNewAccount"] as bool
+        : false,
     additionalProperties: {
       for (final entry in json.entries)
         if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -37,12 +41,15 @@ class TokenPair {
 
   final SignedInUser user;
 
+  final bool isNewAccount;
+
   static const _knownKeys = <String>{
     "accessToken",
     "accessTokenExpiresAt",
     "refreshToken",
     "refreshTokenExpiresAt",
     "user",
+    "isNewAccount",
   };
 
   final Map<String, Object?> additionalProperties;
@@ -57,5 +64,6 @@ class TokenPair {
         .toUtc()
         .toIso8601String(),
     "user": this.user.toJson(),
+    "isNewAccount": this.isNewAccount,
   };
 }

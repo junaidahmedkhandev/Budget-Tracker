@@ -23,14 +23,21 @@ public sealed class KitaabMetrics : IDisposable
     {
         RateLimited = _meter.CreateCounter<long>("kitaab.rate_limited", description: "429 responses, by rate-limit class");
         HibpUnavailable = _meter.CreateCounter<long>("kitaab.hibp.unavailable", description: "Breach checks skipped because HIBP couldn't be reached");
+        GoogleTokenRejected = _meter.CreateCounter<long>("kitaab.google.token_rejected", description: "Google ID tokens refused, by reason");
     }
 
     public Counter<long> RateLimited { get; }
 
     public Counter<long> HibpUnavailable { get; }
 
+    public Counter<long> GoogleTokenRejected { get; }
+
     public void CountRateLimited(string limitClass) =>
         RateLimited.Add(1, new KeyValuePair<string, object?>("class", limitClass));
+
+    /// <summary>One refused Google ID token; the label is a fixed reason (iss, aud, azp, …), never a claim's value.</summary>
+    public void CountGoogleTokenRejected(string reason) =>
+        GoogleTokenRejected.Add(1, new KeyValuePair<string, object?>("reason", reason));
 
     public void Dispose() => _meter.Dispose();
 }

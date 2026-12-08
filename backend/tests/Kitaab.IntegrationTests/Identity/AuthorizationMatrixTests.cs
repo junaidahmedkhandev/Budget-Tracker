@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Kitaab.IntegrationTests.TestServices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -25,6 +27,12 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
 
         /// <summary>A valid access token for an active session.</summary>
         SignedIn,
+
+        /// <summary>Signed in, plus an unused reauthToken for the endpoint's purpose (ADR-0028).</summary>
+        SignedInReauth,
+
+        /// <summary>Signed in with a verified address, plus a reauthToken for the endpoint's purpose.</summary>
+        SignedInVerifiedReauth,
     }
 
     /// <summary>Every /v1 endpoint, by method and route template.</summary>
@@ -35,6 +43,7 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         ["POST /v1/auth/email/verify"] = Access.Anonymous,
         ["POST /v1/auth/email/resend"] = Access.Anonymous,
         ["POST /v1/auth/login"] = Access.Anonymous,
+        ["POST /v1/auth/google"] = Access.Anonymous,
         ["POST /v1/auth/refresh"] = Access.Anonymous,
         ["POST /v1/auth/password/forgot"] = Access.Anonymous,
         ["POST /v1/auth/password/reset"] = Access.Anonymous,
@@ -42,6 +51,16 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         ["GET /v1/sessions/"] = Access.SignedIn,
         ["DELETE /v1/sessions/{sessionId:guid}"] = Access.SignedIn,
         ["DELETE /v1/sessions/"] = Access.SignedIn,
+        ["POST /v1/auth/reauth"] = Access.SignedIn,
+        ["GET /v1/me/"] = Access.SignedIn,
+        ["PATCH /v1/me/"] = Access.SignedIn,
+        ["POST /v1/me/password"] = Access.SignedInVerifiedReauth,
+        ["POST /v1/me/google"] = Access.SignedInVerifiedReauth,
+        ["DELETE /v1/me/google"] = Access.SignedInReauth,
+        ["POST /v1/me/email"] = Access.SignedInVerifiedReauth,
+        ["POST /v1/me/email/confirm"] = Access.Anonymous,
+        ["POST /v1/me/email/revert"] = Access.Anonymous,
+        ["GET /v1/entitlements"] = Access.SignedIn,
     };
 
     [Fact]
@@ -57,8 +76,12 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         endpoints.Select(e => e.Key).Order(StringComparer.Ordinal).ShouldBe(Matrix.Keys.Order(StringComparer.Ordinal));
         foreach (var (key, endpoint) in endpoints)
         {
-            var requiresAuth = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Any();
-            requiresAuth.ShouldBe(Matrix[key] == Access.SignedIn, key);
+            var access = Matrix[key];
+            endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Any().ShouldBe(access != Access.Anonymous, key);
+            (endpoint.Metadata.GetMetadata<Kitaab.Api.Hosting.RequiresVerifiedEmailMetadata>() is not null)
+                .ShouldBe(access == Access.SignedInVerifiedReauth, key);
+            (endpoint.Metadata.GetMetadata<Kitaab.Api.Hosting.RequiresReauthMetadata>() is not null)
+                .ShouldBe(access is Access.SignedInReauth or Access.SignedInVerifiedReauth, key);
         }
     }
 
@@ -116,7 +139,7 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         await using var host = await IdentityHost.StartAsync(postgres, mail);
         var client = host.App(Guid.CreateVersion7());
 
-        foreach (var path in new[] { "/v1/auth/register", "/v1/auth/email/verify", "/v1/auth/email/resend", "/v1/auth/password/forgot", "/v1/auth/password/reset" })
+        foreach (var path in new[] { "/v1/auth/register", "/v1/auth/email/verify", "/v1/auth/email/resend", "/v1/auth/password/forgot", "/v1/auth/password/reset", "/v1/auth/google", "/v1/me/email/confirm", "/v1/me/email/revert" })
         {
             var response = await client.PostAsJsonAsync(path, new { }, Cancel);
             response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, path);
@@ -144,12 +167,333 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         await IdentityFlowTests.ShouldBeProblemAsync(response, HttpStatusCode.NotFound, "not_found");
     }
 
+    // 2B1's endpoints (owner's push 5 list): every signed-in endpoint for a revoked session, a deactivated
+    // account and a reauthToken as the bearer; every reauth endpoint for every bad reauthToken; the verified-only
+    // endpoints for an unverified address; another user's token; and the anonymous email-change links.
+
+    [Fact]
+    public void The_lists_below_cover_every_signed_in_and_every_reauth_row_of_the_matrix()
+    {
+        var someSession = Guid.CreateVersion7();
+        string Key(HttpMethod method, string path) => $"{method} {path.Replace(someSession.ToString("D"), "{sessionId:guid}", StringComparison.Ordinal)}";
+        static string Normal(string key) => key.TrimEnd('/');
+
+        SignedInRequests(someSession).Select(r => Key(r.Method, r.Path)).Order(StringComparer.Ordinal)
+            .ShouldBe(Matrix.Where(row => row.Value != Access.Anonymous).Select(row => Normal(row.Key)).Order(StringComparer.Ordinal));
+        ReauthEndpoints.Select(e => Key(e.Method, e.Path)).Order(StringComparer.Ordinal)
+            .ShouldBe(Matrix.Where(row => row.Value is Access.SignedInReauth or Access.SignedInVerifiedReauth).Select(row => row.Key).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Every_signed_in_endpoint_refuses_a_session_revoked_from_another_device_and_a_deactivated_account()
+    {
+        await using var host = await IdentityHost.StartAsync(postgres, mail);
+        var email = NewEmail();
+        var userId = await host.CreateVerifiedAccountAsync(mail, email);
+        var phone = Guid.CreateVersion7();
+        var tablet = Guid.CreateVersion7();
+        var phoneToken = AccessOf(await host.LoginAsync(phone, email));
+        var tabletToken = AccessOf(await host.LoginAsync(tablet, email));
+
+        (await host.Authorized(tablet, tabletToken).DeleteAsync($"/v1/sessions/{SessionOf(phoneToken)}", Cancel)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        foreach (var (method, path) in SignedInRequests(Guid.CreateVersion7()))
+        {
+            await ExpectAsync(host.App(phone), method, path, phoneToken, "auth_session_revoked");
+        }
+
+        await using (var db = host.Database())
+        {
+            var at = host.Time.GetUtcNow();
+            await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(set => set.SetProperty(u => u.DeactivatedAt, at), Cancel);
+        }
+
+        foreach (var (method, path) in SignedInRequests(Guid.CreateVersion7()))
+        {
+            await ExpectAsync(host.App(tablet), method, path, tabletToken, "auth_account_deactivated");
+        }
+    }
+
+    [Fact]
+    public async Task A_reauthToken_is_never_a_bearer_token()
+    {
+        await using var host = await IdentityHost.StartAsync(postgres, mail);
+        var phone = Guid.CreateVersion7();
+        var client = host.Authorized(phone, AccessOf(await host.CreateSignedInConfirmedAccountAsync(mail, NewEmail(), phone)));
+        var reauthToken = await IdentityHost.ReauthAsync(client, "change_password");
+
+        foreach (var (method, path) in SignedInRequests(Guid.CreateVersion7()))
+        {
+            await ExpectAsync(host.App(phone), method, path, reauthToken, "auth_token_invalid");
+        }
+    }
+
+    [Fact]
+    public async Task Every_reauth_endpoint_refuses_every_bad_reauthToken_with_403_before_the_body_or_the_work()
+    {
+        await using var host = await IdentityHost.StartAsync(postgres, mail);
+
+        foreach (var endpoint in ReauthEndpoints)
+        {
+            // Fresh accounts and sessions for each endpoint: the clock moves 5 minutes for each "expired" case.
+            var key = $"{endpoint.Method} {endpoint.Path}";
+            var otherPhone = Guid.CreateVersion7();
+            var otherUser = host.Authorized(otherPhone, AccessOf(await host.CreateSignedInConfirmedAccountAsync(mail, NewEmail("other"), otherPhone)));
+            var email = NewEmail();
+            var phone = Guid.CreateVersion7();
+            var phoneToken = AccessOf(await host.CreateSignedInConfirmedAccountAsync(mail, email, phone));
+            var client = host.Authorized(phone, phoneToken);
+            var tablet = Guid.CreateVersion7();
+            var tabletClient = host.Authorized(tablet, AccessOf(await host.LoginAsync(tablet, email)));
+            if (endpoint.Purpose == "unlink_google")
+            {
+                (await SendAsync(client, LinkGoogle, await IdentityHost.ReauthAsync(client, "link_google"), host)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            }
+
+            async Task RefusedAsync(string? reauthToken, string because)
+            {
+                var response = await SendAsync(client, endpoint, reauthToken, host);
+                var text = await response.Content.ReadAsStringAsync(Cancel);
+                response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, $"{key}, {because}: {text}");
+                JsonDocument.Parse(text).RootElement.GetProperty("code").GetString().ShouldBe("auth_reauth_required", $"{key}, {because}");
+            }
+
+            await RefusedAsync(null, "missing");
+            await RefusedAsync(await IdentityHost.ReauthAsync(tabletClient, endpoint.Purpose), "another session's");
+            await RefusedAsync(await IdentityHost.ReauthAsync(otherUser, endpoint.Purpose), "another user's");
+            await RefusedAsync(await IdentityHost.ReauthAsync(client, endpoint.Purpose == "change_email" ? "change_password" : "change_email"), "wrong purpose");
+            await RefusedAsync(Tampered(await IdentityHost.ReauthAsync(client, endpoint.Purpose)), "tampered");
+            await RefusedAsync(phoneToken, "an access token");
+
+            var expiring = await IdentityHost.ReauthAsync(client, endpoint.Purpose);
+            host.Time.Advance(TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(1));
+            await RefusedAsync(expiring, "expired");
+
+            // Used: spent once by a request that succeeds, then refused, whatever the second request's body or the
+            // account's state (a used token used to reach the handler: 204 for an unlink with nothing linked, 409 for
+            // a link when one exists, 400 for a body the handler refuses). A body that doesn't bind at all (not JSON,
+            // or a field the endpoint doesn't have) is ASP.NET Core's 400 before any filter, whatever the token.
+            var once = await IdentityHost.ReauthAsync(client, endpoint.Purpose);
+            var first = await SendAsync(client, endpoint, once, host);
+            first.IsSuccessStatusCode.ShouldBeTrue($"{key}, first use: {await first.Content.ReadAsStringAsync(Cancel)}");
+            await RefusedAsync(once, "used");
+            if (endpoint.InvalidBody is { } invalid)
+            {
+                var badBody = await client.SendAsync(IdentityHost.WithReauth(endpoint.Method, endpoint.Path, once, invalid), Cancel);
+                badBody.StatusCode.ShouldBe(HttpStatusCode.Forbidden, $"{key}, used, with a body the handler would refuse: {await badBody.Content.ReadAsStringAsync(Cancel)}");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task The_verified_only_endpoints_refuse_an_unverified_address_before_the_reauthToken()
+    {
+        await using var host = await IdentityHost.StartAsync(postgres, mail);
+        var email = NewEmail("unverified");
+        var phone = Guid.CreateVersion7();
+        (await host.App(phone).PostAsJsonAsync("/v1/auth/register", new { email, password = IdentityHost.Password, locale = "en" }, Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var client = host.Authorized(phone, AccessOf(await host.LoginAsync(phone, email)));
+
+        foreach (var endpoint in ReauthEndpoints)
+        {
+            var key = $"{endpoint.Method} {endpoint.Path}";
+            var withToken = await SendAsync(client, endpoint, await IdentityHost.ReauthAsync(client, endpoint.Purpose), host);
+            var withoutToken = await SendAsync(client, endpoint, null, host);
+            if (Matrix[key] == Access.SignedInVerifiedReauth)
+            {
+                await IdentityFlowTests.ShouldBeProblemAsync(withToken, HttpStatusCode.Forbidden, "auth_email_not_verified");
+                await IdentityFlowTests.ShouldBeProblemAsync(withoutToken, HttpStatusCode.Forbidden, "auth_email_not_verified");
+            }
+            else
+            {
+                // Unlinking doesn't need a verified address (nothing is linked here, so it changes nothing).
+                withToken.StatusCode.ShouldBe(HttpStatusCode.NoContent, key);
+                await IdentityFlowTests.ShouldBeProblemAsync(withoutToken, HttpStatusCode.Forbidden, "auth_reauth_required");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Another_users_token_only_ever_reads_or_changes_its_own_account()
+    {
+        await using var host = await IdentityHost.StartAsync(postgres, mail);
+        var aliEmail = NewEmail("ali");
+        var saraEmail = NewEmail("sara");
+        var aliPhone = Guid.CreateVersion7();
+        var saraPhone = Guid.CreateVersion7();
+        var aliPair = await host.CreateSignedInConfirmedAccountAsync(mail, aliEmail, aliPhone);
+        var saraPair = await host.CreateSignedInConfirmedAccountAsync(mail, saraEmail, saraPhone);
+        var ali = host.Authorized(aliPhone, AccessOf(aliPair));
+        var sara = host.Authorized(saraPhone, AccessOf(saraPair));
+        var aliId = aliPair.GetProperty("user").GetProperty("id").GetGuid();
+        var saraId = saraPair.GetProperty("user").GetProperty("id").GetGuid();
+
+        var me = await (await sara.GetAsync("/v1/me", Cancel)).Content.ReadFromJsonAsync<JsonElement>(Cancel);
+        (me.GetProperty("id").GetGuid(), me.GetProperty("email").GetString()).ShouldBe((saraId, saraEmail));
+        (await sara.PatchAsJsonAsync("/v1/me", new { locale = "ur" }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await sara.GetAsync("/v1/entitlements", Cancel)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        const string SarasNewPassword = "sara's own new password 5";
+        (await sara.SendAsync(
+            IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/password", await IdentityHost.ReauthAsync(sara, "change_password"), new { newPassword = SarasNewPassword }), Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await sara.SendAsync(
+            IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/email", await IdentityHost.ReauthAsync(sara, "change_email", SarasNewPassword), new { newEmail = NewEmail("sara.new") }), Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+
+        var aliMe = await (await ali.GetAsync("/v1/me", Cancel)).Content.ReadFromJsonAsync<JsonElement>(Cancel);
+        (aliMe.GetProperty("email").GetString(), aliMe.GetProperty("locale").GetString()).ShouldBe((aliEmail, "en"));
+        await host.LoginAsync(Guid.CreateVersion7(), aliEmail); // Ali's password is unchanged
+        await using var db = host.Database();
+        (await db.EmailChangeRequests.Select(r => r.UserId).ToListAsync(Cancel)).ShouldBe([saraId]);
+        (await db.Users.AsNoTracking().SingleAsync(u => u.Id == aliId, Cancel)).Email.ShouldBe(aliEmail);
+    }
+
+    [Fact]
+    public async Task The_email_change_links_refuse_every_wrong_token_with_the_same_token_invalid()
+    {
+        await using var host = await IdentityHost.StartAsync(postgres, mail);
+
+        // Ali: one confirmed change (its revert link went to the old address), then a second change, pending.
+        var oldEmail = NewEmail("old");
+        var midEmail = NewEmail("mid");
+        var newEmail = NewEmail("new");
+        var phone = Guid.CreateVersion7();
+        var pair = await host.CreateSignedInConfirmedAccountAsync(mail, oldEmail, phone);
+        var ali = pair.GetProperty("user").GetProperty("id").GetGuid();
+        var client = host.Authorized(phone, AccessOf(pair));
+        await RequestEmailChangeAsync(host, client, midEmail);
+        var (_, usedConfirm, _) = await IdentityHost.LinkAsync(mail, midEmail, "confirm-email");
+        (await host.Browser().PostAsJsonAsync("/v1/me/email/confirm", new { userId = ali, token = usedConfirm }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await host.DispatchOutboxAsync();
+        var (_, revert, _) = await IdentityHost.LinkAsync(mail, oldEmail, "revert-email");
+        await RequestEmailChangeAsync(host, client, newEmail);
+        var (_, confirm, _) = await IdentityHost.LinkAsync(mail, newEmail, "confirm-email");
+
+        // Ali's reset link, and a verify link of another account (Bilal, unverified).
+        (await host.App(Guid.CreateVersion7()).PostAsJsonAsync("/v1/auth/password/forgot", new { email = midEmail }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var bilalEmail = NewEmail("bilal");
+        (await host.App(Guid.CreateVersion7()).PostAsJsonAsync("/v1/auth/register", new { email = bilalEmail, password = IdentityHost.Password, locale = "en" }, Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await host.DispatchOutboxAsync();
+        var (_, reset, _) = await IdentityHost.LinkAsync(mail, midEmail, "reset-password");
+        var (bilal, verify, _) = await IdentityHost.LinkAsync(mail, bilalEmail, "verify-email");
+
+        // Sara: a confirmed change whose revert link expires below.
+        var (sara, _, _) = await EmailChangeFlowTests.ChangeAwayAsync(host, mail, NewEmail("sara.old"));
+        var saraRevert = await RevertTokenOfAsync(host, sara);
+
+        var answers = new List<string>();
+        async Task RefusedAsync(string path, Guid userId, string token, string because) =>
+            answers.Add(await TokenInvalidAsync(await host.Browser().PostAsJsonAsync(path, new { userId, token }, Cancel), $"{path}, {because}"));
+
+        await RefusedAsync("/v1/me/email/confirm", ali, revert, "the revert link's token");
+        await RefusedAsync("/v1/me/email/confirm", ali, reset, "a reset token");
+        await RefusedAsync("/v1/me/email/confirm", bilal, verify, "a verify token");
+        await RefusedAsync("/v1/me/email/confirm", bilal, confirm, "a valid token with another user's ID");
+        await RefusedAsync("/v1/me/email/confirm", ali, usedConfirm, "used");
+        await RefusedAsync("/v1/me/email/revert", ali, confirm, "the confirm link's token");
+        await RefusedAsync("/v1/me/email/revert", ali, reset, "a reset token");
+        await RefusedAsync("/v1/me/email/revert", bilal, verify, "a verify token");
+        await RefusedAsync("/v1/me/email/revert", bilal, revert, "a valid token with another user's ID");
+        await using (var db = host.Database())
+        {
+            (await db.Users.AsNoTracking().SingleAsync(u => u.Id == ali, Cancel)).Email.ShouldBe(midEmail, "no refused link changed anything");
+            (await db.EmailChangeRequests.AsNoTracking().SingleAsync(r => r.UserId == ali, Cancel)).NewEmail.ShouldBe(newEmail);
+        }
+
+        host.Time.Advance(TimeSpan.FromHours(24) + TimeSpan.FromSeconds(1));
+        await RefusedAsync("/v1/me/email/confirm", ali, confirm, "expired");
+
+        (await host.Browser().PostAsJsonAsync("/v1/me/email/revert", new { userId = ali, token = revert }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await RefusedAsync("/v1/me/email/revert", ali, revert, "used");
+
+        host.Time.Advance(TimeSpan.FromDays(7));
+        await RefusedAsync("/v1/me/email/revert", sara, saraRevert, "expired");
+
+        answers.Distinct(StringComparer.Ordinal).ShouldHaveSingleItem("every refusal looks the same");
+    }
+
+    /// <summary>
+    /// The endpoints that need a reauthToken, each with a body that succeeds for a verified account with a password,
+    /// and a well-formed body its handler would refuse with a 400 (none for the unlink, which has no body).
+    /// </summary>
+    private static readonly ReauthEndpoint[] ReauthEndpoints =
+    [
+        new(HttpMethod.Post, "/v1/me/password", "change_password", _ => new { newPassword = $"a brand new passphrase {Guid.CreateVersion7():N}" }, new { newPassword = "short" }),
+        new(HttpMethod.Post, "/v1/me/email", "change_email", _ => new { newEmail = NewEmail("new") }, new { newEmail = "not an address" }),
+        LinkGoogle,
+        new(HttpMethod.Delete, "/v1/me/google", "unlink_google", _ => null, null),
+    ];
+
+    private static ReauthEndpoint LinkGoogle =>
+        new(
+            HttpMethod.Post,
+            "/v1/me/google",
+            "link_google",
+            host => new
+            {
+                idToken = host.Google.Mint(TestGoogleIssuer.Claims(host.Time.GetUtcNow(), Guid.CreateVersion7().ToString("N"), $"ali.{Guid.CreateVersion7():N}@gmail.com")),
+            },
+            new { idToken = string.Empty });
+
+    private sealed record ReauthEndpoint(HttpMethod Method, string Path, string Purpose, Func<IdentityHost, object?> Body, object? InvalidBody);
+
+    private static Task<HttpResponseMessage> SendAsync(HttpClient client, ReauthEndpoint endpoint, string? reauthToken, IdentityHost host) =>
+        client.SendAsync(IdentityHost.WithReauth(endpoint.Method, endpoint.Path, reauthToken, endpoint.Body(host)), Cancel);
+
+    private static async Task RequestEmailChangeAsync(IdentityHost host, HttpClient client, string newEmail)
+    {
+        (await client.SendAsync(
+            IdentityHost.WithReauth(HttpMethod.Post, "/v1/me/email", await IdentityHost.ReauthAsync(client, "change_email"), new { newEmail }), Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await host.DispatchOutboxAsync();
+    }
+
+    private async Task<string> RevertTokenOfAsync(IdentityHost host, Guid userId)
+    {
+        await using var db = host.Database();
+        var oldEmail = (await db.EmailChanges.AsNoTracking().SingleAsync(c => c.UserId == userId, Cancel)).OldEmail;
+        return (await IdentityHost.LinkAsync(mail, oldEmail, "revert-email")).Token;
+    }
+
+    /// <summary>Checks a 400 with <c>token: ["token_invalid"]</c>; returns the body without its per-request IDs.</summary>
+    private static async Task<string> TokenInvalidAsync(HttpResponseMessage response, string because)
+    {
+        var text = await response.Content.ReadAsStringAsync(Cancel);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, $"{because}: {text}");
+        var root = JsonDocument.Parse(text).RootElement;
+        root.GetProperty("code").GetString().ShouldBe("validation_failed", because);
+        root.GetProperty("errors").GetProperty("token")[0].GetString().ShouldBe("token_invalid", because);
+        return string.Join("|", root.EnumerateObject().Where(p => p.Name is not ("correlationId" or "instance" or "traceId")).Select(p => $"{p.Name}={p.Value.GetRawText()}"));
+    }
+
+    /// <summary>The token with one character of its signature changed (a middle one, so the decoded bytes change).</summary>
+    private static string Tampered(string token)
+    {
+        var at = token.LastIndexOf('.') + ((token.Length - token.LastIndexOf('.')) / 2);
+        return string.Concat(token.AsSpan(0, at), token[at] == 'A' ? "B" : "A", token.AsSpan(at + 1));
+    }
+
+    private static string NewEmail(string name = "ali") => $"{name}.{Guid.CreateVersion7():N}@example.com";
+
+    private static string AccessOf(JsonElement pair) => pair.GetProperty("accessToken").GetString()!;
+
+    private static string SessionOf(string accessToken) => new JsonWebToken(accessToken).GetClaim("sid").Value;
+
     private static IEnumerable<(HttpMethod Method, string Path)> SignedInRequests(Guid someSession) =>
     [
         (HttpMethod.Post, "/v1/auth/logout"),
         (HttpMethod.Get, "/v1/sessions"),
         (HttpMethod.Delete, $"/v1/sessions/{someSession}"),
         (HttpMethod.Delete, "/v1/sessions"),
+        (HttpMethod.Post, "/v1/auth/reauth"),
+        (HttpMethod.Get, "/v1/me"),
+        (HttpMethod.Patch, "/v1/me"),
+        (HttpMethod.Post, "/v1/me/password"),
+        (HttpMethod.Post, "/v1/me/google"),
+        (HttpMethod.Delete, "/v1/me/google"),
+        (HttpMethod.Post, "/v1/me/email"),
+        (HttpMethod.Get, "/v1/entitlements"),
     ];
 
     private static async Task ExpectAsync(HttpClient client, HttpMethod method, string path, string? token, string code)

@@ -17,7 +17,8 @@ public sealed record Account(
     string SecurityStamp,
     string Locale,
     DateTimeOffset? DeactivatedAt,
-    bool PasswordUnconfirmed);
+    bool PasswordUnconfirmed,
+    DateTimeOffset CreatedAt = default);
 
 /// <summary>A sign-in on one device (identity.sessions).</summary>
 public sealed record Session(
@@ -74,6 +75,28 @@ public interface IAccountStore
     /// <summary>Replaces the hash after a successful sign-in with weaker parameters (same password).</summary>
     Task RehashPasswordAsync(Guid id, string passwordHash, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Adds or changes the password from a signed-in session (POST /v1/me/password): a new hash and security
+    /// stamp. <see cref="Account.PasswordUnconfirmed"/> and the address's verification stay as they are: only
+    /// an emailed link, or a verify signed in to the account, proves the inbox (PLAN §10.2).
+    /// </summary>
+    Task ChangePasswordAsync(Guid id, string passwordHash, string newSecurityStamp, CancellationToken cancellationToken);
+
+    Task SetLocaleAsync(Guid id, string locale, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A confirmed email change: the new address (verified) and a new stamp, ending every outstanding link.
+    /// <paramref name="confirmPassword"/> also clears <see cref="Account.PasswordUnconfirmed"/> (the confirm was
+    /// signed in to this account).
+    /// </summary>
+    Task ChangeEmailAsync(Guid id, string email, string normalizedEmail, string newSecurityStamp, bool confirmPassword, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The revert (ADR-0029): the old address back (verified), a new stamp, and no password left, so only the
+    /// reset link sent to that address gets anyone in.
+    /// </summary>
+    Task RevertEmailAsync(Guid id, string email, string normalizedEmail, string newSecurityStamp, CancellationToken cancellationToken);
+
     Task RecordSignInAsync(Guid id, DateTimeOffset at, CancellationToken cancellationToken);
 }
 
@@ -103,6 +126,12 @@ public interface ISessionStore
     Task<int> EndAllAsync(Guid userId, Guid? except, SessionEndReason reason, DateTimeOffset at, CancellationToken cancellationToken);
 
     Task TouchAsync(Guid sessionId, DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>Counts one wrong re-auth password on the session, atomically; returns the new count (ADR-0028).</summary>
+    Task<int> RecordReauthFailureAsync(Guid sessionId, CancellationToken cancellationToken);
+
+    /// <summary>Starts the session's wrong re-auth count again after a successful re-auth.</summary>
+    Task ResetReauthFailuresAsync(Guid sessionId, CancellationToken cancellationToken);
 }
 
 public interface IRefreshTokenStore
@@ -243,4 +272,166 @@ public sealed record AuditEvent(
 public interface IAuditLog
 {
     void Add(AuditEvent auditEvent, DateTimeOffset at);
+}
+
+/// <summary>A pending email change (identity.email_change_requests): one per account.</summary>
+public sealed record EmailChangeRequest(
+    Guid Id, Guid UserId, string NewEmail, string NewNormalizedEmail, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
+
+/// <summary>
+/// A confirmed change kept 7 days for its revert link (identity.email_changes, ADR-0029). The link is bound
+/// to <see cref="RevertStamp"/> and the old address, not to the account's security stamp.
+/// </summary>
+public sealed record EmailChangeRecord(
+    Guid Id, Guid UserId, string OldEmail, string OldNormalizedEmail, string RevertStamp, DateTimeOffset ChangedAt, DateTimeOffset ExpiresAt);
+
+public interface IEmailChangeStore
+{
+    Task<EmailChangeRequest?> FindRequestAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Replaces the account's pending request (a newer one wins), in the caller's transaction.</summary>
+    Task ReplaceRequestAsync(EmailChangeRequest request, CancellationToken cancellationToken);
+
+    Task DeleteRequestAsync(Guid userId, CancellationToken cancellationToken);
+
+    void AddChange(EmailChangeRecord change);
+
+    Task<EmailChangeRecord?> FindChangeAsync(Guid changeId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<EmailChangeRecord>> ListChangesAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task DeleteChangesAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// True when an unexpired change record of an account OTHER than <paramref name="exceptUserId"/> has this as
+    /// its old address: the address is reserved for that account's revert (ADR-0029), whatever its state.
+    /// </summary>
+    Task<bool> IsReservedForAnotherAsync(string normalizedEmail, Guid? exceptUserId, DateTimeOffset now, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Serializes the transactions that claim or release an address (register, Google sign-up, the email-change
+/// confirm and revert), so a register can't slip in between a confirm's reservation check and its commit.
+/// <para>
+/// <b>Lock order, everywhere:</b> address locks first, then the account row lock
+/// (<see cref="IAccountStore.FindByIdForUpdateAsync"/>), never the other way round in one transaction, and all
+/// of a transaction's addresses in one call. Two transactions then can't each hold what the other waits for. A
+/// handler that needs the account's own address reads it without a lock, takes the address locks, locks the
+/// row, and treats a changed address (or a changed request or record) as an invalid link. The unit-test fakes
+/// fail a test that takes an address lock after a row lock.
+/// </para>
+/// </summary>
+public interface IAddressLocks
+{
+    /// <summary>
+    /// Locks the normalized addresses until the caller's transaction ends (in a fixed order, so two callers
+    /// never wait on each other in a circle).
+    /// </summary>
+    Task LockAsync(IEnumerable<string> normalizedEmails, CancellationToken cancellationToken);
+}
+
+/// <summary>A valid reauthToken's contents (ADR-0028): who, on which session, for what, and its single-use ID.</summary>
+public sealed record ReauthGrant(Guid UserId, Guid SessionId, ReauthPurpose Purpose, Guid Jti, DateTimeOffset ExpiresAt);
+
+/// <summary>
+/// reauthTokens (ADR-0028): ES256 JWTs with <c>typ: reauth+jwt</c>, from the same keys as access tokens, but
+/// never accepted as one (and an access token is never accepted as a reauthToken).
+/// </summary>
+public interface IReauthTokens
+{
+    IssuedToken Issue(Guid userId, Guid sessionId, ReauthPurpose purpose, DateTimeOffset now);
+
+    /// <summary>The grant, or null when the token is malformed, tampered with, expired, of another type, or for an unknown purpose.</summary>
+    Task<ReauthGrant?> ReadAsync(string token, CancellationToken cancellationToken);
+}
+
+/// <summary>identity.used_reauth_tokens: each reauthToken works once.</summary>
+public interface IUsedReauthTokens
+{
+    /// <summary>
+    /// Records the grant as used, in the caller's transaction; false when it was already used. A concurrent use
+    /// of the same token waits on the row until this transaction ends, then gets false.
+    /// </summary>
+    Task<bool> TryConsumeAsync(ReauthGrant grant, DateTimeOffset usedAt, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// True when the token was already used: a read, so a spent token is refused before the body or the work
+    /// (PLAN §10.2's check order). <see cref="TryConsumeAsync"/> stays the guard against two parallel uses.
+    /// </summary>
+    Task<bool> IsUsedAsync(Guid jti, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The identity a valid Google ID token proves: Google's stable account ID and a verified address, and
+/// <paramref name="HostedDomain"/> (the <c>hd</c> claim, Google Workspace) when present.
+/// </summary>
+public sealed record GoogleIdentity(string Subject, string Email, string? HostedDomain = null);
+
+/// <summary>
+/// Validates a Google ID token (PLAN §10.2): RS256 with Google's published keys, the issuer, our web
+/// client as the audience, one of our Android clients as the authorized party, the lifetime against the
+/// injected clock, and a verified address. Never logs the token.
+/// </summary>
+public interface IGoogleIdTokenValidator
+{
+    /// <summary>
+    /// The token's identity. Throws <see cref="AuthenticationFailedException"/> (<c>auth_social_token_invalid</c>)
+    /// when it's invalid, and <see cref="ServiceUnavailableException"/> (<c>auth_provider_unavailable</c>) when
+    /// Google's keys can't be had or Google sign-in isn't configured.
+    /// </summary>
+    Task<GoogleIdentity> ValidateAsync(string idToken, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// One linked external sign-in, as the account's owner sees it. <paramref name="DisplayName"/> is the
+/// provider account's address when it was linked (Google's email), shown to the owner only.
+/// </summary>
+public sealed record ExternalLogin(string Provider, string? DisplayName, bool InboxProven);
+
+/// <summary>External sign-in providers linked to accounts (identity.user_logins), keyed by the provider's own user ID.</summary>
+public interface IExternalLoginStore
+{
+    /// <summary>The account this provider key is linked to, if any.</summary>
+    Task<Guid?> FindUserAsync(string provider, string providerKey, CancellationToken cancellationToken);
+
+    /// <summary>The account's linked providers, without duplicates.</summary>
+    Task<IReadOnlyList<string>> ListProvidersAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>The account's links.</summary>
+    Task<IReadOnlyList<ExternalLogin>> ListAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>True when the provider key is linked to this account.</summary>
+    Task<bool> IsLinkedAsync(Guid userId, string provider, string providerKey, CancellationToken cancellationToken);
+
+    /// <param name="inboxProven">
+    /// The link's holder proved control of the account's inbox (identity.user_logins.inbox_proven): Google is
+    /// authoritative for the account's address, or a signed-in verify proved it (PLAN §10.2).
+    /// </param>
+    /// <param name="displayName">The provider account's address, shown to the owner (Settings, the password-change answer).</param>
+    void Add(Guid userId, string provider, string providerKey, bool inboxProven, string? displayName = null);
+
+    /// <summary>Removes the account's links to one provider; returns how many.</summary>
+    Task<int> RemoveProviderAsync(Guid userId, string provider, CancellationToken cancellationToken);
+
+    /// <summary>True when the account has a link whose holder hasn't proved the inbox.</summary>
+    Task<bool> HasUnprovenAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Marks every link of the account as inbox-proven (a verify signed in to this account).</summary>
+    Task MarkInboxProvenAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks every link of the account as not inbox-proven: after an email change, any proof was for the old
+    /// address (owner's review of push 3). Returns how many were proven.
+    /// </summary>
+    Task<int> MarkInboxUnprovenAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes the account's links that aren't inbox-proven, and returns them. Run whenever the inbox is
+    /// proven through an emailed link (reset, finish sign-up), and on a password change, so whoever linked
+    /// without that proof is out.
+    /// </summary>
+    Task<IReadOnlyList<ExternalLogin>> RemoveUnprovenAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Removes every external login of the account; returns how many.</summary>
+    Task<int> RemoveAllAsync(Guid userId, CancellationToken cancellationToken);
 }

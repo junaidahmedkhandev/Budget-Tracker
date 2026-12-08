@@ -12,6 +12,9 @@ public sealed class SessionsTests
     [InlineData(SessionEndReason.RefreshReuse, false)]
     [InlineData(SessionEndReason.PasswordReset, false)]
     [InlineData(SessionEndReason.AccountDeactivated, false)]
+    [InlineData(SessionEndReason.PasswordChanged, false)]
+    [InlineData(SessionEndReason.ReauthFailed, false)]
+    [InlineData(SessionEndReason.EmailReverted, false)]
     public void Only_normal_endings_let_a_device_skip_the_login_delay(SessionEndReason reason, bool normal) =>
         Sessions.EndedNormally(reason).ShouldBe(normal);
 
@@ -24,7 +27,8 @@ public sealed class SessionsTests
         }
 
         Sessions.StoredReasons.ShouldBe(
-            ["signed_out", "replaced", "expired", "user_revoked", "refresh_reuse", "password_reset", "account_deactivated"],
+            ["signed_out", "replaced", "expired", "user_revoked", "refresh_reuse", "password_reset", "account_deactivated",
+             "password_changed", "reauth_failed", "email_reverted"],
             ignoreOrder: true);
     }
 

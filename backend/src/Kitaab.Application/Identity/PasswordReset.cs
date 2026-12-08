@@ -41,12 +41,14 @@ public sealed record ResetPasswordCommand(Guid UserId, string Token, string NewP
 
 /// <summary>
 /// Sets the new password (confirming it: the link proves the inbox), verifies the address, rotates the security stamp so the
-/// link is spent, ends every session, clears the login delay for the address, and sends the security email.
+/// link is spent, ends every session, removes the Google links made without proof of the inbox, clears the login delay for
+/// the address, and sends the security email.
 /// </summary>
 public sealed class ResetPasswordHandler(
     IUnitOfWork unitOfWork,
     IAccountStore accounts,
     ISessionStore sessions,
+    IExternalLoginStore logins,
     IEmailLinkTokens linkTokens,
     IPasswordHashing hashing,
     IBreachedPasswords breached,
@@ -77,13 +79,19 @@ public sealed class ResetPasswordHandler(
             linkTokens, accounts, EmailLinkKind.ResetPassword, command.UserId, command.Token, now, lockAccount: true, cancellationToken).ConfigureAwait(false);
         await accounts.SetPasswordAsync(account.Id, hash, SecurityStamps.Create(), confirmEmail: true, cancellationToken).ConfigureAwait(false);
         var ended = await sessions.EndAllAsync(account.Id, except: null, SessionEndReason.PasswordReset, now, cancellationToken).ConfigureAwait(false);
+        // The link proved the inbox: whoever linked Google without that proof is out too (PLAN §10.2).
+        var unlinked = await logins.RemoveUnprovenAsync(account.Id, cancellationToken).ConfigureAwait(false);
         await throttle.ClearAsync(emailHasher.Hash(account.NormalizedEmail), cancellationToken).ConfigureAwait(false);
 
         outbox.Add(new EmailMessage(EmailMessageType.PasswordWasReset, account.Id));
         audit.Add(
             new AuditEvent(
                 AuditEvents.PasswordReset, AuditEvents.ActorUser, account.Id, AuditEvents.TargetUser, account.Id,
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["sessions_ended"] = ended.ToString(System.Globalization.CultureInfo.InvariantCulture) }),
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["sessions_ended"] = ended.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["google_links_removed"] = unlinked.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                }),
             now);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return default;

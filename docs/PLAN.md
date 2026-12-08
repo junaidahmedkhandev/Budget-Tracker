@@ -1012,8 +1012,22 @@ create table identity.sessions (id uuid primary key, user_id uuid not null refer
   device_id uuid not null, device_name text not null, platform text not null, app_version text not null,
   created_at timestamptz not null, last_seen_at timestamptz not null, revoked_at timestamptz null,
   revoke_reason text null check (revoke_reason in ('signed_out','replaced','expired',            -- ended normally
-                                                   'user_revoked','refresh_reuse','password_reset','account_deactivated')),
+                                                   'user_revoked','refresh_reuse','password_reset','account_deactivated',
+                                                   'password_changed','reauth_failed','email_reverted')),   -- 2B
+  reauth_failures integer not null default 0,       -- wrong re-auth passwords since the last success (ADR-0028)
   check ((revoked_at is null) = (revoke_reason is null)));
+-- 2B: identity.user_logins gains inbox_proven boolean not null default false (§10.2 "Inbox proof of links")
+-- 2B: one pending email change per account; the link is bound to the security stamp and the new address
+create table identity.email_change_requests (id uuid primary key, user_id uuid not null unique references identity.users(id) on delete cascade,
+  new_email text not null, new_normalized_email text not null, created_at timestamptz not null, expires_at timestamptz not null);
+-- 2B: confirmed changes kept 7 days for the old address's revert link, bound to revert_stamp (random per change),
+-- not to the security stamp, so a later password change can't kill the owner's way back (ADR-0029)
+create table identity.email_changes (id uuid primary key, user_id uuid not null references identity.users(id) on delete cascade,
+  old_email text not null, old_normalized_email text not null, revert_stamp text not null,
+  changed_at timestamptz not null, expires_at timestamptz not null);
+-- 2B: each reauthToken's jti once used (single use, ADR-0028); deleted after expiry
+create table identity.used_reauth_tokens (jti uuid primary key, session_id uuid not null references identity.sessions(id) on delete cascade,
+  used_at timestamptz not null, expires_at timestamptz not null);
 -- Only sessions that are active or ended normally let their device skip the login delay (§10.2).
 create unique index ux_sessions_active_device on identity.sessions (user_id, device_id) where revoked_at is null;
 create table identity.refresh_tokens (id uuid primary key, session_id uuid not null references identity.sessions(id) on delete cascade,
@@ -1177,8 +1191,10 @@ create table userdata.budget_alert_log (id uuid primary key, user_id uuid not nu
   budget_id uuid not null, period_start date not null, threshold smallint not null, fired_at timestamptz not null,
   /* SYNC COLUMNS */);
 
--- entitlements
+-- entitlements (2B: migration AccountAndEntitlements seeds 'free' as the only, default plan, with no
+-- feature keys in v1 (owner, 2B plan Q5), and gives every existing account a user_plans row)
 create table entitlements.plans (code text primary key, name text not null, is_default boolean not null default false);
+create unique index ux_plans_default on entitlements.plans (is_default) where is_default;
 create table entitlements.plan_features (plan_code text not null references entitlements.plans(code), feature_key text not null,
   enabled boolean not null, quota integer null, primary key (plan_code, feature_key));
 create table entitlements.user_plans (user_id uuid primary key references identity.users(id) on delete cascade,
@@ -1504,16 +1520,206 @@ most users never meet this.
 **Google sign-in.**
 - The app gets an ID token from `google_sign_in` (Credential Manager). The server validates it against
   Google's OpenID configuration: `iss`, `aud` (our web client ID), `exp`, and `email_verified = true`.
-- Account linking:
-  - **New email**: create the account.
-  - **Existing account with a verified email**: link Google to it and sign in.
-  - **Existing account with an *unverified* email**: no linking (SPEC F2). The server returns
-    `409 auth_link_requires_verification` and emails a password-reset link to that address. Resetting
-    the password verifies the email and revokes old sessions, after which Google can be linked.
+- **Validation in detail** (2B, owner-approved design; `GoogleIdTokens.cs`):
+  - RS256 only, with a key from Google's published key set named by the token's `kid`. `alg: none`, HS256
+    (including HS256 "signed" with the public key) and other algorithms are refused.
+  - `iss` is `https://accounts.google.com` or `accounts.google.com` (Google documents both). `aud` is
+    `Google:WebClientId`. `azp` must be one of `Google:AndroidClientIds`, and a missing `azp` is refused.
+    Google's pages don't say what `azp` holds in the Credential Manager flow, so this is checked on the
+    phone in 2C; if it differs, only this rule changes.
+  - `exp`, `nbf` and `iat` are checked against the injected clock with 30 s of skew.
+  - A `sub` and a valid `email` are required. `email_verified` must be JSON `true` or the string `"true"`:
+    Google's documentation shows both.
+  - Every failure is `401 auth_social_token_invalid`. The reason goes to a metric
+    (`kitaab.google.token_rejected`, labelled with a fixed reason), never with the token.
+- **Keys**: a small cache of our own on the injected clock, not IdentityModel's `ConfigurationManager`.
+  In 8.19.2, `ConfigurationManager.RequestRefresh` only starts a background refresh once keys exist
+  (unless a process-wide AppContext switch is set), so "refresh, then retry" would retry with the old
+  keys (checked in the package's XML docs). The cache still uses IdentityModel to fetch and parse the
+  documents. It works like this:
+  - It refreshes every 12 h.
+  - A token naming an unknown key forces one refresh, at most once every 5 minutes.
+  - A failed refresh keeps the last good keys.
+  - With none since start, the answer is `503 auth_provider_unavailable` with `Retry-After: 30`, and Google
+    is tried again at most every 30 s.
+- **No nonce in v1**: the token is bound to our `aud` and `azp`, lives at most about an hour, travels only
+  in a TLS request body and is never logged (tested). A server nonce (Credential Manager's `setNonce`) is
+  the upgrade path.
+- **Configuration**: `Google:WebClientId` and `Google:AndroidClientIds` are empty until the dev clients
+  exist (before 2C), never filled with made-up values. While they're empty, the endpoint answers 503. Startup
+  logs it as information in Development and Testing, and as a warning elsewhere. Staging and production
+  will require them (Phase 4).
+- **Authority** (owner's review of 2B1 push 2, 2026-12-07). Google's "Verify the Google ID token" page:
+  Google is authoritative for an address only for Gmail and for a Google Workspace account (`hd` set).
+  Otherwise `email_verified` may only mean Google verified the address when the Google account was made,
+  and the inbox may have changed hands since. **Google is authoritative** (`GoogleAuthority`) when the
+  domain after the last `@` of the normalized address is exactly `gmail.com` or `googlemail.com`, or when
+  the token's `hd` is a non-empty string equal to that domain. Both comparisons ignore case. Subdomains
+  (`mail.company.com` with `hd: company.com`), look-alikes and a non-string `hd` aren't authoritative.
+- Account linking is by Google's `sub` in `identity.user_logins`, never by the address alone (2B). In
+  order:
 
-**Re-authentication.**
-- Needed for: add or change password, change email, delete account, delete book, export data.
-- `POST /v1/auth/reauth` returns a 5-minute `reauthToken`, a JWT with a `purpose` claim.
+| Situation | Result |
+|---|---|
+| The `sub` is already linked | Sign in to that account, even if Google's address now belongs to another account (that one isn't touched) |
+| …and that account is deactivated | `401 auth_account_deactivated` |
+| No account has the address | Create it: no password, `password_unconfirmed = false`, the default plan, `isNewAccount = true`, no new-sign-in email for its first session. **Verified and the link inbox-proven only when Google is authoritative.** Otherwise unverified, the link unproven, and the `verify_email_in_app` email |
+| **Google isn't authoritative for the address** (an account has it) | **`409 auth_link_requires_sign_in`, nothing sent, whatever that account's state** (deactivated, linked to another Google account, unverified): the answer says nothing about the account to someone who may only have held the address once (owner's review of push 2b). The owner links Google while signed in, after a password re-auth (`POST /v1/me/google`) |
+| Authoritative, and the address's account is deactivated | `401 auth_account_deactivated` |
+| Authoritative, and the address's account is linked to a different Google account | `409 auth_provider_conflict`, nothing sent. One Google identity per account |
+| Authoritative, but the account is unverified or its password unconfirmed | `409 auth_link_requires_verification` and the password-reset email (3 an hour per address; SPEC F2, 2A review item 10). Resetting verifies the address and revokes old sessions, after which Google links |
+| Authoritative, verified, password confirmed | Link (inbox-proven) and sign in; the security email "Google sign-in was added" |
+
+  A race on the address, the login or the device's session is retried once, then answered
+  `409 auth_sign_in_conflict`. Both 409s tell the Google account's holder that an account exists for an
+  address Google once verified for them; that's accepted, as for 2A's `auth_link_requires_verification`.
+- **Inbox proof of links** (`identity.user_logins.inbox_proven`, default false). A link is proven when its
+  holder showed control of the account's inbox:
+
+| How the link was made | `inbox_proven` |
+|---|---|
+| Google sign-up, or the automatic link, where Google is authoritative for the account's address | true |
+| Google sign-up without authority | false |
+| `POST /v1/me/google` (push 3) | true only when the Google account's address **equals** the account's address **and** Google is authoritative for it; otherwise false |
+| A verify **signed in to the same account**, when the account **has no password** (2A's rule, narrowed in push 4) | sets the account's links to true. With a password, the session may have come from the password and proves nothing about a link's holder, so nothing changes |
+| A signed-out (website) verify | changes nothing |
+| **A confirmed email change** (owner's review of push 3) | removes the unproven links and sets **every remaining link to false**: any proof was for the old address. Never sets one to true, not even when the confirm carries the same account's access token (that clears `password_unconfirmed` only) |
+
+  `inbox_proven` means the link's holder proved control of the account's **current** address. Nothing
+  else ever sets it to true: Google sign-in by `sub` never touches the link, `POST /v1/me/google` refuses
+  an account that already has Google, and the automatic link never runs for a linked `sub`.
+
+  **Proving the inbox through an emailed link removes every link of the account that isn't proven**:
+  password reset and finish sign-up, in the same transaction.
+  The reset also ends every session, so whoever linked without the inbox is out of both. A password
+  change from a signed-in session (`/v1/me/password`, push 3) removes them too, because someone who
+  linked their own Google account with a stolen session and the password must not survive the owner
+  changing it. Its response names the removed link; the app warns first (2C).
+
+  **The cost to an honest user** (accepted by the owner, 2026-12-07): after they change their address,
+  their own Google sign-in is removed at their next password reset or password change, even when the new
+  address is that Google account's own Gmail. The password-change answer names it
+  (`removedSignInMethods`), the 2C app warns before the change as for a password change, and Google can
+  be added again from Settings (then proven again if it's the account's own address with authority).
+- **Changing the address** (2B1 push 4; ADR-0029):
+  - `POST /v1/me/email {newEmail}` (signed in, verified, `change_email`) always answers 202.
+    - **The pending request is written in every case** (`identity.email_change_requests`, one per account,
+      24 h; a newer one replaces it). So an older request's link dies whether the new address is free or
+      not, and nothing the caller can see depends on it (owner's review of push 4, finding 2).
+    - A free address gets `email_change_verify` with the confirm link (page `/confirm-email`), bound to the
+      stamp and the new address.
+    - A taken address (an account has it, any state) gets no link, so the request can never be confirmed,
+      and that account's owner gets `email_change_address_taken`.
+    - An address reserved for another account's revert (below) counts as taken, and that account isn't told.
+    - Either way the current address gets `email_change_requested`, naming **the address typed** (the
+      request's): if it wasn't you, reset your password now (that rotates the stamp and cancels the change).
+    - The outbox payload carries IDs only: the request's, and, for the holder's email, the holder's user ID.
+  - `POST /v1/me/email/confirm {userId, token}` (anonymous; the website or the app), under the account's
+    row lock:
+    - the new address (verified), a new stamp, the request deleted
+    - the Google-link rule above
+    - the change recorded for 7 days (`identity.email_changes`, with a random `revert_stamp`)
+    - `email_changed` to the **old** address, naming the new one, with the revert link (page `/revert-email`)
+    - No session is ended. An address taken or reserved by another account in the meantime is `409
+      email_address_taken`, and the request goes.
+  - `POST /v1/me/email/revert {userId, token}` (anonymous; 7 days). The link is bound to the change's
+    `revert_stamp` and the old address, never to the account's stamp, so a later password change can't
+    kill it. Using it:
+    - restores the old address (verified) and rotates the stamp
+    - removes the password and every Google link
+    - ends every session (`email_reverted`)
+    - deletes the account's change records and any pending request
+    - sends a password-reset link to the restored address, which is then the only way in
+    - The old address is reserved, so it can't have been taken (below). `409 email_address_taken` remains
+      only as a guard.
+  - **The old address is reserved for the revert** (owner's review of push 4, finding 1). Without this,
+    whoever changed the address could register the old one (registration creates an account at once), or
+    sign up with Google using it, and the owner's revert would answer 409. While a change record is
+    unexpired, whatever the account's state (2B2's deletion cancel relies on it), its old address belongs
+    to that account:
+    - **Register** with it: the same 202 and timing as any address (the password is checked and hashed
+      first), and nothing is created or sent.
+    - **Google sign-in** where no account has it but it's reserved: `409 auth_link_requires_sign_in`,
+      whatever Google's authority. A `sub` that's already linked signs in first, as always.
+    - **Another account's email change** to it counts as taken (no link; the reserving account isn't
+      told), and its confirm is `409 email_address_taken` if the address became reserved after the request.
+    - The account itself may change back to its own reserved address.
+  - Looked up by `ix_email_changes_old_normalized_email`. Register, Google sign-in (every path), the
+    confirm and the revert take a per-address transaction lock (`pg_advisory_xact_lock` on a hash of the
+    normalized address, in sorted order). That way a register can't slip in between a confirm's check and
+    its commit and take the old address the moment the confirm releases it.
+  - **One lock order**: the address locks first, then the account row lock (`FOR UPDATE`), never the
+    other way round, so two transactions can't deadlock. Google sign-in locks Google's address before it
+    even looks up the `sub`, so two first sign-ins with one Google account run one after the other and the
+    second finds the first's link. The confirm and the revert read the account's address (and the request
+    or change record) without a lock, take the address locks, lock the row, and answer `token_invalid` if
+    the address, the request or the record changed meanwhile.
+- **Signed-out verify of an account made through Google without authority** (owner's review item 6). An
+  account that is unverified and has an unproven link is verified only from the signed-in app. A website
+  verify answers `400 validation_failed` with `token: ["verify_requires_sign_in"]`, and changes nothing
+  (not even the stamp), so the same link still works in the app. Otherwise the inbox's current owner,
+  clicking an email they didn't ask for, would unlock the verified-only actions (changing the email,
+  adding a password, export, linking) for whoever holds that Google account. Its verify email says the
+  link works only in the app (`verify_email_in_app`), and so does `/email/resend` for it.
+- **Accepted risk** (owner, 2026-12-07): an unverified account, including a Google sign-up without
+  authority, can be taken over by whoever controls its inbox, through Forgot password, as in 2A. That's
+  by design: the inbox is the account's recovery. The app's "verify your email" banner (2C) says so: until
+  the address is confirmed, anyone with access to that inbox can reset the password and take the account.
+
+**Re-authentication** (2B1 push 3; ADR-0028).
+- Needed for: add or change password, change email, delete account, link and unlink Google; later, delete
+  book and export data.
+- `POST /v1/auth/reauth {purpose, password}` or `{purpose, googleIdToken}` (exactly one) returns a
+  5-minute `reauthToken`. Purposes: `change_password`, `change_email`, `delete_account`, `link_google`
+  (password only: the Google account isn't linked yet), `unlink_google`. Later phases add `delete_book`
+  and `export`.
+- **The token**: an ES256 JWT from the access-token key ring, header `typ: reauth+jwt`, with claims `iss`,
+  `aud`, `sub`, `sid`, `purpose`, `jti`, `iat`, `nbf`, `exp` (+5 min). It's read with no skew.
+  - Bound to the caller's user and session, and to its purpose.
+  - Single-use: its `jti` goes into `identity.used_reauth_tokens` in the transaction of the action it
+    authorizes. A parallel second use waits on the row, then gets 403. The filter also refuses a `jti`
+    that's already there, so a used token is refused before the body or the work, whatever they are (2B1
+    push 5: a used token had reached the handler, which answered 204 for an unlink with nothing linked,
+    409 for a second link, or 400 for a bad body).
+  - Sent only in the `X-Reauth-Token` header (documented in OpenAPI), read by an endpoint filter.
+  - Never accepted as an access token (they require `at+jwt`), and an access token is never accepted as a
+    reauthToken (no `reauth+jwt`, no purpose).
+  - Missing, expired, another session's or user's, another purpose's, used or tampered → `403
+    auth_reauth_required`. The check order is 401 (token, session, account) → 403
+    `auth_email_not_verified` → 403 `auth_reauth_required` → the body's 400s → the work. One exception,
+    from ASP.NET Core: a body that doesn't bind at all (not JSON, a wrong type, or a field the endpoint
+    doesn't have, which the API's JSON settings refuse) is a 400 before any endpoint filter, whatever the
+    reauthToken. It says nothing about the token.
+- **A wrong password** follows sign-in's order and atomic claim on the account's address, **without the
+  known-device exemption**: every caller has a session, so the exemption would remove the delay exactly
+  in the stolen-session case. During the delay, 429.
+  - Wrong passwords also count on the session (`identity.sessions.reauth_failures`, raised in the write
+    transaction). The fifth ends the session (`reauth_failed`, a revocation, so that device then gets the
+    login delay too) with `401 auth_session_revoked`; before that, `401 auth_invalid_credentials`.
+  - A success clears the session's count and the address's delay.
+  - An account without a password runs the dummy check and counts the same.
+- **Google re-auth** needs the token's `sub` linked to the caller's account, and counts toward neither. No
+  authority rule applies: it never looks anything up by address.
+
+**Changing the password and linking Google while signed in** (2B1 push 3):
+- `POST /v1/me/password` (signed in, verified, `change_password`) adds or changes the password under the
+  registration policy. It hashes before its transaction, then:
+  - sets the hash and a new stamp (every outstanding email link dies)
+  - ends every other session (`password_changed`)
+  - removes the account's Google links that aren't inbox-proven
+  - sends `password_changed` or `password_added`
+  - answers `200 {removedSignInMethods: [{provider, displayName}]}`, so the app can say which Google
+    sign-in went (`displayName` is the Google account's address, stored with the link)
+  - leaves `password_unconfirmed` as it was
+- `POST /v1/me/google {idToken}` (signed in, verified, `link_google`, so a password re-auth) links the
+  Google account. It's refused while the password is unconfirmed (`409 auth_link_requires_verification`
+  and the reset email), and with `409 auth_provider_conflict` when either side is already linked. The
+  link is inbox-proven only for the account's own address with authority. It sends `google_linked`.
+- `DELETE /v1/me/google` (signed in, `unlink_google`, password or Google re-auth) removes Google, only
+  while a password remains (`409 auth_last_sign_in_method` otherwise). It also **ends every other
+  session** (`user_revoked`): it's the "if it wasn't you" step of `google_linked`, and the other Google
+  account may have signed in already. It sends `google_unlinked` and writes an audit event. Without a
+  Google link it changes nothing.
 
 **Sessions.**
 - One active session per (user, device); one signed-in account per device.
@@ -1531,17 +1737,20 @@ email, adding a password, exporting data and linking Google (§2.4).
 | `POST /v1/auth/email/verify` | anonymous | `{userId, token}` → 204 |
 | `POST /v1/auth/email/resend` | anonymous | `{email}` → 202 |
 | `POST /v1/auth/login` | anonymous | `{email, password, device}` → 200 `TokenPair` |
-| `POST /v1/auth/google` | anonymous | `{idToken, device}` → 200 `TokenPair` (`isNewAccount`) / 409 `auth_link_requires_verification` |
+| `POST /v1/auth/google` | anonymous | `{idToken, device, locale?}` → 200 `TokenPair` (`isNewAccount`) / 409 `auth_link_requires_verification`, `auth_provider_conflict` / 503 `auth_provider_unavailable` |
 | `POST /v1/auth/refresh` | refresh token | `{refreshToken, deviceId}` → 200 `TokenPair` |
 | `POST /v1/auth/logout` | user | → 204 (revokes the current session) |
 | `POST /v1/auth/password/forgot` | anonymous | `{email}` → 202 |
 | `POST /v1/auth/password/reset` | anonymous | `{userId, token, newPassword}` → 204 (revokes all sessions) |
-| `POST /v1/auth/reauth` | user | `{password}` or `{googleIdToken}` → 200 `{reauthToken, expiresAt}` |
-| `GET /v1/me` | user | → `{id, email, emailVerified, hasPassword, providers, locale, createdAt}` |
+| `POST /v1/auth/reauth` | user | `{purpose, password}` or `{purpose, googleIdToken}` → 200 `{reauthToken, expiresAt}`; the token goes in `X-Reauth-Token` (§10.2) |
+| `GET /v1/me` | user | → `{id, email, emailVerified, hasPassword, providers: [{provider, displayName}], locale, createdAt}` |
 | `PATCH /v1/me` | user | `{locale}` → 200 |
-| `POST /v1/me/password` | user + re-auth + verified | `{newPassword}` → 204 (adds or changes the password) |
+| `POST /v1/me/google` | user + verified + re-auth `link_google` (password only) | `{idToken}` → 204 (link while signed in, §10.2). 2B1 push 3 |
+| `DELETE /v1/me/google` | user + re-auth `unlink_google` (password or Google) | → 204, a security email and an audit event; 409 when no other sign-in method (a password) would remain. 2B1 push 3 |
+| `POST /v1/me/password` | user + re-auth + verified | `{newPassword}` → 200 `{removedSignInMethods}` (adds or changes the password; §10.2) |
 | `POST /v1/me/email` | user + re-auth + verified | `{newEmail}` → 202 (verification to the new address, notice to the old one) |
 | `POST /v1/me/email/confirm` | anonymous (token) | `{userId, token}` → 204 |
+| `POST /v1/me/email/revert` | anonymous (token) | `{userId, token}` → 204 (ADR-0029; the 7-day "this wasn't me" link) |
 | `GET /v1/sessions` | user | → `[{id, deviceName, platform, appVersion, createdAt, lastSeenAt, current}]` |
 | `DELETE /v1/sessions/{id}` · `DELETE /v1/sessions` | user | → 204 (one session, or all except the current one) |
 | `DELETE /v1/me` | user + re-auth | → 202 (deactivated now, purged after 30 days) |
@@ -1561,7 +1770,8 @@ email, adding a password, exporting data and linking Google (§2.4).
 | `GET /health/live` · `GET /health/ready` | platform | → 200 / 503 (no details) |
 
 - `device` is `{deviceId, deviceName, platform, appVersion}`.
-- `TokenPair` is `{accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt, user}`.
+- `TokenPair` is `{accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt, user, isNewAccount}`;
+  `isNewAccount` is true only when a Google sign-in created the account (2B).
 - **v1.1 adds:** invites and members, exchange rates (anonymous), push tokens, parser definitions
   (anonymous), the AI gateway, imports, subscription webhooks and Apple sign-in.
 - **Admin** is a CLI, not HTTP (§16.4).
@@ -1576,8 +1786,8 @@ v1).
 
 **Device headers** (owner, 2A design review): `X-Device-Id` and `X-App-Version` are required on app
 calls. `GET /v1/config` and the health endpoints accept them but never require them (old apps learn they
-must update from `/v1/config`), and neither do `email/verify` and `password/reset`, which the website's
-pages call from a browser. The 426 rule applies wherever `X-App-Version` is sent.
+must update from `/v1/config`), and neither do `email/verify`, `password/reset`, `me/email/confirm` and
+`me/email/revert`, which the website's pages call from a browser. The 426 rule applies wherever `X-App-Version` is sent.
 
 **The client address** (owner, 2A review item 9): every per-IP limit keys IPv4 by the full address (an
 IPv4-mapped IPv6 address counts as IPv4) and IPv6 by its /64 prefix, because an IPv6 client usually
@@ -1585,9 +1795,9 @@ controls a whole /64 and could use a new address for every request.
 
 | Class | Endpoints | Limit |
 |---|---|---|
-| Sign-in | `login`, `google`, `reauth` | 10/min per IP, plus the per-email progressive delay (§10.2) |
+| Sign-in | `login`, `google`, `reauth`, `me/google` (POST) | 10/min per IP, plus the per-email progressive delay (§10.2) |
 | Account emails | `register`, `email/resend`, `password/forgot`, `me/email` | 5/h per IP and 3/h per normalized-email hash |
-| Email-link tokens | `email/verify`, `password/reset`, `me/email/confirm` | 10/min per IP (owner, 2A design review) |
+| Email-link tokens | `email/verify`, `password/reset`, `me/email/confirm`, `me/email/revert` | 10/min per IP (owner, 2A design review) |
 | Refresh | `auth/refresh` | 30/min per device, and a ceiling of 120/min per client address over it (owner, 2A review item 4: a new `X-Device-Id` each time can't get round it) |
 | Sync | pull · push | 120/min · 30/min per user |
 | Attachments | presign, complete | 120/min per user |
@@ -1602,18 +1812,18 @@ message along with the correlation ID.
 
 | HTTP | Codes |
 |---|---|
-| 400 | `validation_failed` (field codes from §6.11, including the `password_*` codes) |
+| 400 | `validation_failed` (field codes from §6.11, including the `password_*` codes, and `token: ["verify_requires_sign_in"]`, §10.2; re-auth field codes `purpose_invalid`, `reauth_one_credential`, `reauth_password_required`) |
 | 401 | `auth_token_missing`, `auth_token_invalid`, `auth_token_expired`, `auth_invalid_credentials`, `auth_social_token_invalid`, `auth_refresh_invalid`, `auth_refresh_reuse_detected`, `auth_session_revoked`, `auth_account_deactivated` (the device removes that account's data) |
 | 403 | `auth_reauth_required`, `auth_email_not_verified`, `book_access_revoked` (ADR-0011), `book_read_only`, `forbidden` |
 | 404 | `book_not_found` (also returned to non-members, so books can't be discovered), `attachment_not_found`, `export_not_found`, `not_found` |
 | 405 / 415 | `method_not_allowed`, `unsupported_media_type` (generic HTTP errors, added in Phase 1) |
-| 409 | `auth_link_requires_verification`, `auth_sign_in_conflict` (two sign-ins on one device at once, and the retry lost too), `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
+| 409 | `auth_link_requires_verification`, `auth_link_requires_sign_in` (an account has the address, and Google isn't authoritative for it; 2B), `auth_provider_conflict`, `auth_last_sign_in_method` (removing Google would leave no way to sign in; 2B) (the address's account is linked to a different Google account; 2B), `auth_sign_in_conflict` (two sign-ins on one device at once, and the retry lost too), `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
 | 410 | `sync_cursor_expired` |
 | 413 | `payload_too_large`, `sync_batch_too_large` |
 | 422 | `idempotency_key_reused`, `attachment_too_large`, `attachment_type_not_allowed`, `attachment_has_metadata` |
 | 426 | `app_version_unsupported`, `sync_protocol_unsupported` |
 | 429 | `rate_limited`, `export_rate_limited` |
-| 500 / 503 | `internal_error`, `service_maintenance`, `config_unavailable` (`/v1/config` has no good config since the server started) |
+| 500 / 503 | `internal_error`, `service_maintenance`, `config_unavailable` (`/v1/config` has no good config since the server started), `auth_provider_unavailable` (Google's keys can't be had and none were since start, or Google sign-in isn't configured; `Retry-After: 30`; 2B) |
 
 Per-change results inside a `200` push response use the validation codes plus `dependency_rejected`,
 `entity_unknown`, `field_not_writable` and `change_id_reused` (see the sync protocol).
@@ -2617,7 +2827,11 @@ New questions start in each phase's plan.
     padded lines having count 0; SHA-1 is the default mode; a User-Agent isn't required but identifying
     the application is recommended (we send a generic one with no personal data). We'll name HIBP on the
     About page anyway
-  - `google_sign_in` 7.x server client ID flow (2B)
+  - `google_sign_in` 7.x server client ID flow (2B): **server side checked 2026-12-07** (Google's
+    "Verify the Google ID token" and OpenID Connect pages, and Android's Credential Manager pages):
+    `iss` in both forms, `aud` = the web client passed to `setServerClientId`, RS256 keys from the
+    discovery document's `jwks_uri`, and `email_verified` shown both as `true` and `"true"`. Not
+    documented: what `azp` holds in that flow. **The app side and `azp` are checked on the phone in 2C**
 - **Phase 4:**
   - AWSSDK.S3 checksum settings against Spaces
   - Spaces versioning and non-current version expiry

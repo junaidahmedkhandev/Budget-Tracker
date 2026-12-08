@@ -31,7 +31,11 @@ internal static class IdentityModel
             user.Property(u => u.Locale).HasMaxLength(2);
         });
         modelBuilder.Entity<IdentityUserClaim<Guid>>().ToTable("user_claims", Schema);
-        modelBuilder.Entity<IdentityUserLogin<Guid>>().ToTable("user_logins", Schema);
+        modelBuilder.Entity<UserLogin>(login =>
+        {
+            login.ToTable("user_logins", Schema);
+            login.Property(l => l.InboxProven).HasDefaultValue(false);
+        });
         modelBuilder.Entity<IdentityUserToken<Guid>>().ToTable("user_tokens", Schema);
         modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys", Schema);
     }
@@ -76,6 +80,53 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
         builder.HasIndex(t => t.ConsumedAt)
             .HasFilter("successor_protected is not null")
             .HasDatabaseName("ix_refresh_tokens_kept_copies");
+    }
+}
+
+internal sealed class EmailChangeRequestConfiguration : IEntityTypeConfiguration<EmailChangeRequestEntity>
+{
+    public void Configure(EntityTypeBuilder<EmailChangeRequestEntity> builder)
+    {
+        builder.ToTable("email_change_requests", IdentityModel.Schema);
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.NewEmail).HasMaxLength(EmailAddresses.MaxLength);
+        builder.Property(r => r.NewNormalizedEmail).HasMaxLength(EmailAddresses.MaxLength);
+        builder.HasOne<User>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+
+        // One pending change per account: a newer request replaces the older one.
+        builder.HasIndex(r => r.UserId).IsUnique().HasDatabaseName("ux_email_change_requests_user");
+        builder.HasIndex(r => r.ExpiresAt);
+    }
+}
+
+internal sealed class EmailChangeConfiguration : IEntityTypeConfiguration<EmailChangeEntity>
+{
+    public void Configure(EntityTypeBuilder<EmailChangeEntity> builder)
+    {
+        builder.ToTable("email_changes", IdentityModel.Schema);
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.OldEmail).HasMaxLength(EmailAddresses.MaxLength);
+        builder.Property(c => c.OldNormalizedEmail).HasMaxLength(EmailAddresses.MaxLength);
+        builder.Property(c => c.RevertStamp).HasMaxLength(64);
+        builder.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(c => c.UserId);
+        builder.HasIndex(c => c.ExpiresAt);
+
+        // An unexpired change reserves its old address for the account's revert (ADR-0029): looked up on every
+        // register, Google sign-up and email change.
+        builder.HasIndex(c => c.OldNormalizedEmail);
+    }
+}
+
+internal sealed class UsedReauthTokenConfiguration : IEntityTypeConfiguration<UsedReauthTokenEntity>
+{
+    public void Configure(EntityTypeBuilder<UsedReauthTokenEntity> builder)
+    {
+        builder.ToTable("used_reauth_tokens", IdentityModel.Schema);
+        builder.HasKey(t => t.Jti).HasName("pk_used_reauth_tokens");
+        builder.HasOne<SessionEntity>().WithMany().HasForeignKey(t => t.SessionId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(t => t.SessionId);
+        builder.HasIndex(t => t.ExpiresAt);
     }
 }
 

@@ -17,4 +17,22 @@ public static class IdentityErrorCodes
 
     /// <summary>An email-link token that is malformed, expired, already used or for someone else: one code for all.</summary>
     public const string TokenInvalid = "token_invalid";
+
+    /// <summary>An email change to the address the account already has.</summary>
+    public const string EmailUnchanged = "email_unchanged";
+
+    /// <summary>
+    /// A signed-out (website) verify of an account created through Google where Google isn't authoritative
+    /// for the address: it works only in the signed-in app (PLAN §10.2). The link stays usable.
+    /// </summary>
+    public const string VerifyRequiresSignIn = "verify_requires_sign_in";
+
+    /// <summary>A re-auth purpose that doesn't exist.</summary>
+    public const string PurposeInvalid = "purpose_invalid";
+
+    /// <summary>A re-auth must carry exactly one of a password or a Google ID token.</summary>
+    public const string ReauthOneCredential = "reauth_one_credential";
+
+    /// <summary>Linking Google needs a password re-auth: the Google account isn't linked yet.</summary>
+    public const string ReauthPasswordRequired = "reauth_password_required";
 }

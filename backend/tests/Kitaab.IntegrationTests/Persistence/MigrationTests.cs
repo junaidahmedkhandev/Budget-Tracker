@@ -8,8 +8,8 @@ using Npgsql;
 namespace Kitaab.IntegrationTests.Persistence;
 
 /// <summary>
-/// The migrations on PostgreSQL 18 (Phase 1 acceptance item 4). There's no previous phase's schema yet;
-/// from Phase 2 on, the upgrade from it is tested here too.
+/// The migrations on PostgreSQL 18 (Phase 1 acceptance item 4), and each one over the schema before it
+/// with data in it (CLAUDE.md Definition of Done). Phase 1 to 2A is in JobsAndScrubbingTests.
 /// </summary>
 public sealed class MigrationTests(PostgresServer postgres)
 {
@@ -75,6 +75,61 @@ public sealed class MigrationTests(PostgresServer postgres)
         mapped.ShouldContain("identity.login_throttle");
         mapped.ShouldContain("identity.data_protection_keys");
         mapped.ShouldContain("notifications.outbox_messages");
+        mapped.ShouldContain("entitlements.user_plans");
+        mapped.ShouldContain("identity.email_change_requests");
+    }
+
+    [Fact]
+    public async Task AccountAndEntitlements_applies_over_2As_schema_with_its_data_and_gives_every_account_the_free_plan()
+    {
+        var connectionString = await postgres.NewDatabaseAsync(Cancel);
+        var userId = Guid.CreateVersion7();
+        var sessionId = Guid.CreateVersion7();
+        var createdAt = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
+        await using (var db = PostgresServer.CreateContext(connectionString))
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261206125727_IdentityAndOutbox", Cancel);
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                 insert into identity.users (id, email, normalized_email, email_confirmed, security_stamp, phone_number_confirmed,
+                     two_factor_enabled, lockout_enabled, access_failed_count, locale, password_unconfirmed, created_at)
+                 values ({userId}, 'ali@example.com', 'ALI@EXAMPLE.COM', true, 'stamp', false, false, false, 0, 'ur', false, {createdAt})
+                 """,
+                Cancel);
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                 insert into identity.sessions (id, user_id, device_id, device_name, platform, app_version, created_at, last_seen_at)
+                 values ({sessionId}, {userId}, {Guid.CreateVersion7()}, 'Redmi', 'android', '0.2.0', {createdAt}, {createdAt})
+                 """,
+                Cancel);
+        }
+
+        await using (var db = PostgresServer.CreateContext(connectionString))
+        {
+            await db.Database.MigrateAsync(Cancel);
+            (await db.Database.GetPendingMigrationsAsync(Cancel)).ShouldBeEmpty();
+
+            var plan = await db.UserPlans.AsNoTracking().SingleAsync(Cancel);
+            plan.UserId.ShouldBe(userId);
+            plan.PlanCode.ShouldBe("free");
+            plan.Source.ShouldBe("default");
+            plan.StartsAt.ShouldBe(createdAt);
+            (await db.Plans.AsNoTracking().SingleAsync(p => p.IsDefault, Cancel)).Code.ShouldBe("free");
+            (await db.PlanFeatures.CountAsync(Cancel)).ShouldBe(0, "v1 has no feature keys (owner, 2B plan Q5)");
+            (await db.Sessions.AsNoTracking().SingleAsync(Cancel)).ReauthFailures.ShouldBe(0);
+            (await db.Users.AsNoTracking().SingleAsync(Cancel)).Locale.ShouldBe("ur");
+        }
+    }
+
+    [Fact]
+    public async Task Only_one_plan_can_be_the_default()
+    {
+        await using var db = PostgresServer.CreateContext(await postgres.NewMigratedDatabaseAsync(Cancel));
+
+        var error = await Should.ThrowAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
+            $"insert into entitlements.plans (code, name, is_default) values ('second', 'Second', true)", Cancel));
+        error.ConstraintName.ShouldBe("ux_plans_default");
+        await db.Database.ExecuteSqlAsync($"insert into entitlements.plans (code, name, is_default) values ('second', 'Second', false)", Cancel);
     }
 
     private static async Task<List<string>> ModuleTablesAsync(KitaabDbContext db)

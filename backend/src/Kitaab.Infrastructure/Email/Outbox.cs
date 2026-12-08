@@ -113,7 +113,7 @@ internal sealed class EfOutbox(KitaabDbContext db, TimeProvider time, IOutboxDis
         {
             Id = Guid.CreateVersion7(now),
             Type = EmailTemplates.StoredType(message.Type),
-            Payload = JsonSerializer.Serialize(new OutboxPayload(message.UserId, message.SessionId), OutboxPayload.Json),
+            Payload = JsonSerializer.Serialize(new OutboxPayload(message.UserId, message.SessionId, message.EmailChangeId), OutboxPayload.Json),
             CreatedAt = now,
             AvailableAt = now,
         });
@@ -130,7 +130,8 @@ internal sealed class EfOutbox(KitaabDbContext db, TimeProvider time, IOutboxDis
     }
 }
 
-internal sealed record OutboxPayload(Guid UserId, Guid? SessionId)
+/// <summary>IDs only, never an address or a token. Rows written before 2B1 push 4 lack the last one (null).</summary>
+internal sealed record OutboxPayload(Guid UserId, Guid? SessionId, Guid? EmailChangeId = null)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 }
@@ -234,13 +235,35 @@ public sealed partial class OutboxDispatchJob(
             return false;
         }
 
+        // The email-change emails go to the NEW address (the confirm link) or the OLD one (the notice after
+        // the change), in the account's language.
+        if (type is EmailMessageType.EmailChangeVerify or EmailMessageType.EmailChanged)
+        {
+            var (address, changeValues) = type == EmailMessageType.EmailChangeVerify
+                ? await EmailChangeVerifyAsync(payload, cancellationToken).ConfigureAwait(false)
+                : await EmailChangedAsync(payload, cancellationToken).ConfigureAwait(false);
+            if (address is null || changeValues is null)
+            {
+                LogSkipped(logger, row.Id, row.Type);
+                return false;
+            }
+
+            await transport.SendAsync(EmailTemplates.Render(type, recipient.Locale, address, changeValues), cancellationToken).ConfigureAwait(false);
+            LogSent(logger, row.Id, row.Type);
+            return true;
+        }
+
         var values = type switch
         {
-            EmailMessageType.VerifyEmail => await LinkAsync(EmailLinkKind.VerifyEmail, "verify-email", payload.UserId, cancellationToken).ConfigureAwait(false),
-            EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp =>
+            EmailMessageType.EmailChangeRequested => await RequestedAsync(payload, row.CreatedAt, cancellationToken).ConfigureAwait(false),
+            EmailMessageType.EmailChangeAddressTaken => new EmailValues(Time: row.CreatedAt),
+            EmailMessageType.VerifyEmail or EmailMessageType.VerifyEmailInApp =>
+                await LinkAsync(EmailLinkKind.VerifyEmail, "verify-email", payload.UserId, cancellationToken).ConfigureAwait(false),
+            EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp or EmailMessageType.GoogleLinkReset =>
                 await LinkAsync(EmailLinkKind.ResetPassword, "reset-password", payload.UserId, cancellationToken).ConfigureAwait(false),
             EmailMessageType.NewSignIn => await DeviceAsync(payload.SessionId, cancellationToken).ConfigureAwait(false),
-            EmailMessageType.PasswordWasReset => new EmailValues(Time: row.CreatedAt),
+            EmailMessageType.PasswordWasReset or EmailMessageType.GoogleLinked or EmailMessageType.PasswordChanged
+                or EmailMessageType.PasswordAdded or EmailMessageType.GoogleUnlinked => new EmailValues(Time: row.CreatedAt),
             _ => new EmailValues(),
         };
         if (values is null)
@@ -261,6 +284,37 @@ public sealed partial class OutboxDispatchJob(
         return token is null
             ? null
             : new EmailValues(Link: $"{options.Value.LinkBaseUrl.TrimEnd('/')}/{page}#u={userId:D}&t={token}");
+    }
+
+    private string LinkTo(string page, Guid userId, string token) =>
+        // The token goes after '#': browsers never send the fragment to a server (PLAN §10.2).
+        $"{options.Value.LinkBaseUrl.TrimEnd('/')}/{page}#u={userId:D}&t={token}";
+
+    private async Task<(string? Address, EmailValues? Values)> EmailChangeVerifyAsync(OutboxPayload payload, CancellationToken cancellationToken)
+    {
+        var link = payload.EmailChangeId is { } requestId
+            ? await identity.GetEmailChangeLinkAsync(payload.UserId, requestId, cancellationToken).ConfigureAwait(false)
+            : null;
+        return link is null ? (null, null) : (link.NewAddress, new EmailValues(Link: LinkTo("confirm-email", payload.UserId, link.Token)));
+    }
+
+    private async Task<(string? Address, EmailValues? Values)> EmailChangedAsync(OutboxPayload payload, CancellationToken cancellationToken)
+    {
+        var notice = payload.EmailChangeId is { } changeId
+            ? await identity.GetEmailChangedNoticeAsync(payload.UserId, changeId, cancellationToken).ConfigureAwait(false)
+            : null;
+        return notice is null
+            ? (null, null)
+            : (notice.OldAddress, new EmailValues(Link: LinkTo("revert-email", payload.UserId, notice.RevertToken), Address: notice.NewAddress));
+    }
+
+    /// <summary>The notice to the current address names the address typed (the request's), whether or not it's taken.</summary>
+    private async Task<EmailValues?> RequestedAsync(OutboxPayload payload, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var address = payload.EmailChangeId is { } requestId
+            ? await identity.GetPendingAddressAsync(payload.UserId, requestId, cancellationToken).ConfigureAwait(false)
+            : null;
+        return address is null ? null : new EmailValues(Time: at, Address: address);
     }
 
     private async Task<EmailValues?> DeviceAsync(Guid? sessionId, CancellationToken cancellationToken)

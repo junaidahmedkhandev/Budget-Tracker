@@ -5,11 +5,14 @@ using Hangfire;
 using Hangfire.PostgreSql;
 using Kitaab.Application.Abstractions;
 using Kitaab.Application.Admin.RemoteConfig;
+using Kitaab.Application.Entitlements;
+using Kitaab.Application.Entitlements.Contracts;
 using Kitaab.Application.Identity;
 using Kitaab.Application.Identity.Contracts;
 using Kitaab.Application.Notifications.Contracts;
 using Kitaab.Infrastructure.Admin;
 using Kitaab.Infrastructure.Email;
+using Kitaab.Infrastructure.Entitlements;
 using Kitaab.Infrastructure.Hosting;
 using Kitaab.Infrastructure.Identity;
 using Kitaab.Infrastructure.Jobs;
@@ -100,6 +103,7 @@ public static class DependencyInjection
 
         services.AddSingleton<JwtKeyRing>();
         services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
+        services.AddSingleton<IReauthTokens, JwtReauthTokens>();
         services.AddSingleton<PasswordHashing>();
         services.AddSingleton<IPasswordHashing>(provider => provider.GetRequiredService<PasswordHashing>());
         services.AddSingleton<IEmailHasher, EmailHasher>();
@@ -114,6 +118,30 @@ public static class DependencyInjection
                 http.Timeout = TimeSpan.FromSeconds(5);
             })
             .RemoveAllLoggers();
+
+        // Google sign-in (PLAN §10.2). Like HIBP's client: no logging handlers, a short timeout.
+        services.AddOptions<GoogleOptions>()
+            .BindConfiguration(GoogleOptions.Section)
+            .ValidateDataAnnotations()
+            .ValidateWhenStarting();
+        services.AddHttpClient(GoogleSigningKeys.HttpClientName, http =>
+            {
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("Kitaab-API/1.0");
+                http.Timeout = TimeSpan.FromSeconds(5);
+            })
+            .RemoveAllLoggers();
+        services.AddSingleton<GoogleSigningKeys>();
+        services.AddSingleton<IGoogleIdTokenValidator, GoogleIdTokenValidator>();
+        services.AddHostedService<GoogleSignInStartupCheck>();
+        services.AddScoped<IExternalLoginStore, EfExternalLoginStore>();
+        services.AddScoped<IUsedReauthTokens, EfUsedReauthTokens>();
+        services.AddScoped<IEmailChangeStore, EfEmailChangeStore>();
+        services.AddScoped<IAddressLocks, PostgresAddressLocks>();
+
+        services.AddMemoryCache();
+        services.AddScoped<EfEntitlementStore>();
+        services.AddScoped<IEntitlementStore>(provider => provider.GetRequiredService<EfEntitlementStore>());
+        services.AddScoped<IDefaultPlanAssignment>(provider => provider.GetRequiredService<EfEntitlementStore>());
 
         services.AddScoped<IAccountStore, EfAccountStore>();
         services.AddScoped<ISessionStore, EfSessionStore>();

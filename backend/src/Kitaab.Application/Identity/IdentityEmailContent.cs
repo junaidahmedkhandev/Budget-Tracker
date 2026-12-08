@@ -8,8 +8,48 @@ public sealed class IdentityEmailContent(
     IAccountStore accounts,
     ISessionStore sessions,
     IEmailLinkTokens linkTokens,
+    IEmailChangeStore emailChanges,
     TimeProvider time) : IIdentityEmailContent
 {
+    public async Task<EmailChangeLink?> GetEmailChangeLinkAsync(Guid userId, Guid requestId, CancellationToken cancellationToken)
+    {
+        var account = await accounts.FindByIdAsync(userId, cancellationToken).ConfigureAwait(false);
+        var request = await emailChanges.FindRequestAsync(userId, cancellationToken).ConfigureAwait(false);
+        var now = time.GetUtcNow();
+        if (account is not { DeactivatedAt: null } || request is null || request.Id != requestId || now >= request.ExpiresAt)
+        {
+            return null;
+        }
+
+        // Bound to the stamp and the NEW address: a newer request (another address) or any used link makes it fail.
+        var expiresAt = now + EmailLinks.LifetimeOf(EmailLinkKind.ChangeEmail);
+        var token = linkTokens.Create(EmailLinkKind.ChangeEmail, userId, EmailLinkBinding.Of(account.SecurityStamp, request.NewNormalizedEmail), expiresAt);
+        return new EmailChangeLink(request.NewEmail, token);
+    }
+
+    public async Task<string?> GetPendingAddressAsync(Guid userId, Guid requestId, CancellationToken cancellationToken)
+    {
+        var request = await emailChanges.FindRequestAsync(userId, cancellationToken).ConfigureAwait(false);
+        return request is not null && request.Id == requestId ? request.NewEmail : null;
+    }
+
+    public async Task<EmailChangedNotice?> GetEmailChangedNoticeAsync(Guid userId, Guid changeId, CancellationToken cancellationToken)
+    {
+        var account = await accounts.FindByIdAsync(userId, cancellationToken).ConfigureAwait(false);
+        var change = await emailChanges.FindChangeAsync(changeId, cancellationToken).ConfigureAwait(false);
+        var now = time.GetUtcNow();
+        if (account is null || change is null || change.UserId != userId || now >= change.ExpiresAt)
+        {
+            return null;
+        }
+
+        // Bound to the change's own random stamp and the old address, never to the account's stamp: a later
+        // password change can't kill the owner's way back (ADR-0029). It lasts until the change record goes.
+        var token = linkTokens.Create(
+            EmailLinkKind.RevertEmailChange, userId, EmailLinkBinding.Of(change.RevertStamp, change.OldNormalizedEmail), change.ExpiresAt);
+        return new EmailChangedNotice(change.OldEmail, account.Email, token);
+    }
+
     public async Task<EmailRecipient?> GetRecipientAsync(Guid userId, CancellationToken cancellationToken)
     {
         var account = await accounts.FindByIdAsync(userId, cancellationToken).ConfigureAwait(false);

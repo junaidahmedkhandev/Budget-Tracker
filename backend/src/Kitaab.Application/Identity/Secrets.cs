@@ -58,4 +58,15 @@ public static class AuditEvents
     public const string SessionRevoked = "session_revoked";
     public const string PasswordResetRequested = "password_reset_requested";
     public const string PasswordReset = "password_reset";
+    public const string GoogleLinked = "google_linked";
+    public const string GoogleLinkRefused = "google_link_refused";
+    public const string GoogleUnlinked = "google_unlinked";
+    public const string ReauthSucceeded = "reauth_succeeded";
+    public const string ReauthFailed = "reauth_failed";
+    public const string PasswordChanged = "password_changed";
+    public const string PasswordAdded = "password_added";
+    public const string LocaleChanged = "locale_changed";
+    public const string EmailChangeRequested = "email_change_requested";
+    public const string EmailChanged = "email_changed";
+    public const string EmailReverted = "email_reverted";
 }

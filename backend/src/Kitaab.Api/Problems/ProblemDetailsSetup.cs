@@ -85,12 +85,21 @@ public sealed partial class UnhandledExceptionHandler(
             BadHttpRequestException bad => (bad.StatusCode, ProblemCodes.ForStatus(bad.StatusCode)),
             DomainRuleException => (StatusCodes.Status400BadRequest, ProblemCodes.ValidationFailed),
             AuthenticationFailedException failed => (StatusCodes.Status401Unauthorized, failed.Code),
+            ForbiddenException forbidden => (StatusCodes.Status403Forbidden, forbidden.Code),
             ConflictException conflict => (StatusCodes.Status409Conflict, conflict.Code),
+            ServiceUnavailableException unavailable => (StatusCodes.Status503ServiceUnavailable, unavailable.Code),
             NotFoundException notFound => (StatusCodes.Status404NotFound, notFound.Code),
             _ => (StatusCodes.Status500InternalServerError, ProblemCodes.InternalError),
         };
 
-        if (status >= StatusCodes.Status500InternalServerError)
+        if (exception is ServiceUnavailableException down)
+        {
+            // An expected outage of a service we depend on (Google's keys): the client retries later.
+            ForgetException(httpContext);
+            httpContext.Response.Headers.RetryAfter =
+                Math.Max(1, (int)Math.Ceiling(down.RetryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        else if (status >= StatusCodes.Status500InternalServerError)
         {
             LogUnhandled(logger, exception);
         }

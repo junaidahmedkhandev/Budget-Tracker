@@ -23,6 +23,8 @@ public sealed class IdentityFakes : IUnitOfWork
         RefreshTokens = new FakeRefreshTokens(this);
         Hashing = new FakeHashing(this);
         Throttle = new FakeThrottle(this);
+        UsedReauth = new FakeUsedReauthTokens(this);
+        AddressLocks = new FakeAddressLocks(this);
     }
 
     public FakeTimeProvider Time { get; } = new(Start);
@@ -53,10 +55,27 @@ public sealed class IdentityFakes : IUnitOfWork
 
     public FakeAudit Audit { get; } = new();
 
+    public FakeExternalLogins Logins { get; } = new();
+
+    public FakeEntitlements Entitlements { get; } = new();
+
+    public FakeGoogle Google { get; } = new();
+
+    public FakeReauthTokens ReauthTokens { get; } = new();
+
+    public FakeEmailChanges EmailChanges { get; } = new();
+
+    public FakeAddressLocks AddressLocks { get; }
+
+    public FakeUsedReauthTokens UsedReauth { get; }
+
     public int Commits { get; private set; }
 
     /// <summary>True while a transaction is open (the hashing fake refuses to run then: owner's 2A review item 3).</summary>
     public bool TransactionOpen { get; private set; }
+
+    /// <summary>True once the open transaction has locked an account row (address locks must come first: IAddressLocks).</summary>
+    public bool RowLockHeld { get; internal set; }
 
     /// <summary>Failures the next commits throw, in order (to simulate a lost race on a unique index).</summary>
     public Queue<Exception> CommitFailures { get; } = new();
@@ -75,6 +94,12 @@ public sealed class IdentityFakes : IUnitOfWork
         var throttle = Throttle.Rows.ToDictionary();
         var outbox = Outbox.Messages.ToList();
         var audit = Audit.Events.ToList();
+        var logins = Logins.Rows.ToList();
+        var plans = Entitlements.Assigned.ToList();
+        var used = UsedReauth.Used.ToList();
+        var requests = EmailChanges.Requests.ToDictionary();
+        var changes = EmailChanges.Changes.ToList();
+        var reauthFailures = Sessions.ReauthFailures.ToDictionary();
         _rollback = () =>
         {
             Restore(Accounts.Rows, accounts);
@@ -85,13 +110,59 @@ public sealed class IdentityFakes : IUnitOfWork
             Outbox.Messages.AddRange(outbox);
             Audit.Events.Clear();
             Audit.Events.AddRange(audit);
+            Logins.Rows.Clear();
+            Logins.Rows.AddRange(logins);
+            Entitlements.Assigned.Clear();
+            Entitlements.Assigned.AddRange(plans);
+            UsedReauth.Used.Clear();
+            UsedReauth.Used.UnionWith(used);
+            Restore(Sessions.ReauthFailures, reauthFailures);
+            Restore(EmailChanges.Requests, requests);
+            EmailChanges.Changes.Clear();
+            EmailChanges.Changes.AddRange(changes);
         };
         TransactionOpen = true;
+        RowLockHeld = false;
         return Task.FromResult<IUnitOfWorkTransaction>(new Transaction(this));
     }
 
     public RegisterHandler Register() =>
-        new(this, Accounts, Hashing, Breached, EmailHasher, EmailLimiter, Outbox, Audit, Time);
+        new(this, Accounts, EmailChanges, AddressLocks, Hashing, Breached, EmailHasher, EmailLimiter, Outbox, Audit, Entitlements, Time);
+
+    public GoogleSignInHandler GoogleSignIn() =>
+        new(this, Accounts, EmailChanges, AddressLocks, Logins, Sessions, RefreshTokens, Google, EmailHasher, EmailLimiter, AccessTokens, Entitlements, Outbox, Audit, Time);
+
+    public VerifyEmailHandler VerifyEmail() => new(this, Accounts, Logins, LinkTokens, Audit, Time);
+
+    public ResetPasswordHandler ResetPassword() =>
+        new(this, Accounts, Sessions, Logins, LinkTokens, Hashing, Breached, EmailHasher, Throttle, Outbox, Audit, Time);
+
+    public ResendVerificationHandler ResendVerification() => new(this, Accounts, Logins, EmailHasher, EmailLimiter, Outbox);
+
+    public ReauthHandler Reauth() =>
+        new(this, Accounts, Sessions, Logins, Hashing, EmailHasher, Throttle, Google, ReauthTokens, Audit, Time);
+
+    public ChangePasswordHandler ChangePassword() =>
+        new(this, Accounts, Sessions, Logins, UsedReauth, Hashing, Breached, Outbox, Audit, Time);
+
+    public LinkGoogleHandler LinkGoogle() =>
+        new(this, Accounts, Logins, UsedReauth, Google, EmailHasher, EmailLimiter, Outbox, Audit, Time);
+
+    public UnlinkGoogleHandler UnlinkGoogle() => new(this, Accounts, Sessions, Logins, UsedReauth, Outbox, Audit, Time);
+
+    public GetMeHandler GetMe() => new(Accounts, Logins);
+
+    public UpdateMeHandler UpdateMe() => new(this, Accounts, Logins, Audit, Time);
+
+    public IdentityEmailContent EmailContent() => new(Accounts, Sessions, LinkTokens, EmailChanges, Time);
+
+    public RequestEmailChangeHandler RequestEmailChange() =>
+        new(this, Accounts, EmailChanges, UsedReauth, EmailHasher, EmailLimiter, Outbox, Audit, Time);
+
+    public ConfirmEmailChangeHandler ConfirmEmailChange() => new(this, Accounts, EmailChanges, AddressLocks, Logins, LinkTokens, Outbox, Audit, Time);
+
+    public RevertEmailChangeHandler RevertEmailChange() =>
+        new(this, Accounts, Sessions, EmailChanges, AddressLocks, Logins, LinkTokens, Outbox, Audit, Time);
 
     public LoginHandler Login() =>
         new(this, Accounts, Sessions, RefreshTokens, Hashing, EmailHasher, Throttle, AccessTokens, Outbox, Audit, Time);
@@ -149,6 +220,7 @@ public sealed class IdentityFakes : IUnitOfWork
             }
 
             owner.TransactionOpen = false;
+            owner.RowLockHeld = false;
             return ValueTask.CompletedTask;
         }
     }
@@ -171,6 +243,7 @@ public sealed class FakeAccounts(IdentityFakes db) : IAccountStore
     public Task<Account?> FindByIdForUpdateAsync(Guid id, CancellationToken cancellationToken)
     {
         db.TransactionOpen.ShouldBeTrue("a row lock needs a transaction");
+        db.RowLockHeld = true;
         Locks++;
         return Task.FromResult(Rows.GetValueOrDefault(id));
     }
@@ -199,6 +272,45 @@ public sealed class FakeAccounts(IdentityFakes db) : IAccountStore
     {
         SignIns[id] = at;
         _ = db;
+        return Task.CompletedTask;
+    }
+
+    public Task ChangePasswordAsync(Guid id, string passwordHash, string newSecurityStamp, CancellationToken cancellationToken)
+    {
+        Rows[id] = Rows[id] with { PasswordHash = passwordHash, SecurityStamp = newSecurityStamp };
+        return Task.CompletedTask;
+    }
+
+    public Task SetLocaleAsync(Guid id, string locale, CancellationToken cancellationToken)
+    {
+        Rows[id] = Rows[id] with { Locale = locale };
+        return Task.CompletedTask;
+    }
+
+    public Task ChangeEmailAsync(Guid id, string email, string normalizedEmail, string newSecurityStamp, bool confirmPassword, CancellationToken cancellationToken)
+    {
+        Rows[id] = Rows[id] with
+        {
+            Email = email,
+            NormalizedEmail = normalizedEmail,
+            EmailConfirmed = true,
+            SecurityStamp = newSecurityStamp,
+            PasswordUnconfirmed = Rows[id].PasswordUnconfirmed && !confirmPassword,
+        };
+        return Task.CompletedTask;
+    }
+
+    public Task RevertEmailAsync(Guid id, string email, string normalizedEmail, string newSecurityStamp, CancellationToken cancellationToken)
+    {
+        Rows[id] = Rows[id] with
+        {
+            Email = email,
+            NormalizedEmail = normalizedEmail,
+            EmailConfirmed = true,
+            SecurityStamp = newSecurityStamp,
+            PasswordHash = null,
+            PasswordUnconfirmed = false,
+        };
         return Task.CompletedTask;
     }
 }
@@ -250,6 +362,21 @@ public sealed class FakeSessions(IdentityFakes db) : ISessionStore
     public Task TouchAsync(Guid sessionId, DateTimeOffset at, CancellationToken cancellationToken)
     {
         Rows[sessionId] = Rows[sessionId] with { LastSeenAt = at };
+        return Task.CompletedTask;
+    }
+
+    public Dictionary<Guid, int> ReauthFailures { get; } = [];
+
+    public Task<int> RecordReauthFailureAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        db.TransactionOpen.ShouldBeTrue("the count is raised inside the write transaction");
+        ReauthFailures[sessionId] = ReauthFailures.GetValueOrDefault(sessionId) + 1;
+        return Task.FromResult(ReauthFailures[sessionId]);
+    }
+
+    public Task ResetReauthFailuresAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        ReauthFailures.Remove(sessionId);
         return Task.CompletedTask;
     }
 }
@@ -512,4 +639,207 @@ public sealed class FakeAudit : IAuditLog
     public void Add(AuditEvent auditEvent, DateTimeOffset at) => Events.Add(auditEvent);
 
     public IEnumerable<string> Types => Events.Select(e => e.EventType);
+}
+
+/// <summary>One row of identity.user_logins.</summary>
+public sealed record FakeLogin(Guid UserId, string Provider, string Key, bool InboxProven, string? DisplayName = null);
+
+public sealed class FakeExternalLogins : IExternalLoginStore
+{
+    public List<FakeLogin> Rows { get; } = [];
+
+    public Task<Guid?> FindUserAsync(string provider, string providerKey, CancellationToken cancellationToken) =>
+        Task.FromResult(Rows.Where(r => r.Provider == provider && r.Key == providerKey).Select(r => (Guid?)r.UserId).SingleOrDefault());
+
+    public Task<IReadOnlyList<string>> ListProvidersAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>(Rows.Where(r => r.UserId == userId).Select(r => r.Provider).Distinct().ToList());
+
+    public Task<bool> IsLinkedAsync(Guid userId, string provider, string providerKey, CancellationToken cancellationToken) =>
+        Task.FromResult(Rows.Any(r => r.UserId == userId && r.Provider == provider && r.Key == providerKey));
+
+    public Task<IReadOnlyList<ExternalLogin>> ListAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ExternalLogin>>(Rows.Where(r => r.UserId == userId).Select(ToLogin).ToList());
+
+    public void Add(Guid userId, string provider, string providerKey, bool inboxProven, string? displayName = null) =>
+        Rows.Add(new FakeLogin(userId, provider, providerKey, inboxProven, displayName));
+
+    public Task<int> RemoveProviderAsync(Guid userId, string provider, CancellationToken cancellationToken) =>
+        Task.FromResult(Rows.RemoveAll(r => r.UserId == userId && r.Provider == provider));
+
+    private static ExternalLogin ToLogin(FakeLogin row) => new(row.Provider, row.DisplayName, row.InboxProven);
+
+    public Task<bool> HasUnprovenAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Rows.Any(r => r.UserId == userId && !r.InboxProven));
+
+    public Task MarkInboxProvenAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        for (var i = 0; i < Rows.Count; i++)
+        {
+            if (Rows[i].UserId == userId)
+            {
+                Rows[i] = Rows[i] with { InboxProven = true };
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<int> MarkInboxUnprovenAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var count = 0;
+        for (var i = 0; i < Rows.Count; i++)
+        {
+            if (Rows[i].UserId == userId && Rows[i].InboxProven)
+            {
+                Rows[i] = Rows[i] with { InboxProven = false };
+                count++;
+            }
+        }
+
+        return Task.FromResult(count);
+    }
+
+    public Task<IReadOnlyList<ExternalLogin>> RemoveUnprovenAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var removed = Rows.Where(r => r.UserId == userId && !r.InboxProven).Select(ToLogin).ToList();
+        Rows.RemoveAll(r => r.UserId == userId && !r.InboxProven);
+        return Task.FromResult<IReadOnlyList<ExternalLogin>>(removed);
+    }
+
+    public Task<int> RemoveAllAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Rows.RemoveAll(r => r.UserId == userId));
+}
+
+public sealed class FakeEntitlements : Kitaab.Application.Entitlements.IEntitlementStore, Kitaab.Application.Entitlements.Contracts.IDefaultPlanAssignment
+{
+    public List<Guid> Assigned { get; } = [];
+
+    public void AssignDefault(Guid userId, DateTimeOffset at) => Assigned.Add(userId);
+
+    public Task<string?> FindPlanAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult(Assigned.Contains(userId) ? "free" : null);
+
+    public Task<Kitaab.Application.Entitlements.EntitlementsDto> GetPlanAsync(string? planCode, CancellationToken cancellationToken) =>
+        Task.FromResult(new Kitaab.Application.Entitlements.EntitlementsDto(planCode ?? "free", new Dictionary<string, bool>(), new Dictionary<string, int>()));
+}
+
+/// <summary>A Google validator that accepts "google:{sub}:{email}" or "google:{sub}:{email}:{hd}" and rejects everything else as Google would.</summary>
+public sealed class FakeGoogle : IGoogleIdTokenValidator
+{
+    public bool Down { get; set; }
+
+    public int Validations { get; private set; }
+
+    public static string Token(string subject, string email, string? hostedDomain = null) =>
+        hostedDomain is null ? $"google:{subject}:{email}" : $"google:{subject}:{email}:{hostedDomain}";
+
+    public Task<GoogleIdentity> ValidateAsync(string idToken, CancellationToken cancellationToken)
+    {
+        Validations++;
+        if (Down)
+        {
+            throw new ServiceUnavailableException(AuthCodes.ProviderUnavailable, TimeSpan.FromSeconds(30));
+        }
+
+        var parts = idToken.Split(':');
+        return parts switch
+        {
+            ["google", var subject, var email] => Task.FromResult(new GoogleIdentity(subject, email)),
+            ["google", var subject, var email, var hd] => Task.FromResult(new GoogleIdentity(subject, email, hd)),
+            _ => throw new AuthenticationFailedException(AuthCodes.SocialTokenInvalid),
+        };
+    }
+}
+
+/// <summary>reauthTokens as "reauth-{n}"; each one's grant is kept so tests can expire or tamper with it.</summary>
+public sealed class FakeReauthTokens : IReauthTokens
+{
+    public Dictionary<string, ReauthGrant> Issued { get; } = new(StringComparer.Ordinal);
+
+    public IssuedToken Issue(Guid userId, Guid sessionId, ReauthPurpose purpose, DateTimeOffset now)
+    {
+        var token = "reauth-" + Issued.Count;
+        var expiresAt = now + Reauth.TokenLifetime;
+        Issued[token] = new ReauthGrant(userId, sessionId, purpose, Guid.CreateVersion7(now), expiresAt);
+        return new IssuedToken(token, expiresAt);
+    }
+
+    public Task<ReauthGrant?> ReadAsync(string token, CancellationToken cancellationToken) =>
+        Task.FromResult(Issued.TryGetValue(token, out var grant) ? grant : null);
+}
+
+/// <summary>Used jtis; a use is only recorded inside a transaction, and is undone if it rolls back.</summary>
+public sealed class FakeUsedReauthTokens(IdentityFakes db) : IUsedReauthTokens
+{
+    public HashSet<Guid> Used { get; } = [];
+
+    public Task<bool> TryConsumeAsync(ReauthGrant grant, DateTimeOffset usedAt, CancellationToken cancellationToken)
+    {
+        db.TransactionOpen.ShouldBeTrue("a reauthToken is spent in the transaction of the action it authorizes");
+        return Task.FromResult(Used.Add(grant.Jti));
+    }
+
+    public Task<bool> IsUsedAsync(Guid jti, CancellationToken cancellationToken) => Task.FromResult(Used.Contains(jti));
+}
+
+public sealed class FakeEmailChanges : IEmailChangeStore
+{
+    public Dictionary<Guid, EmailChangeRequest> Requests { get; } = [];
+
+    public List<EmailChangeRecord> Changes { get; } = [];
+
+    public Task<EmailChangeRequest?> FindRequestAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Requests.GetValueOrDefault(userId));
+
+    public Task ReplaceRequestAsync(EmailChangeRequest request, CancellationToken cancellationToken)
+    {
+        Requests[request.UserId] = request;
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteRequestAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        Requests.Remove(userId);
+        return Task.CompletedTask;
+    }
+
+    public void AddChange(EmailChangeRecord change) => Changes.Add(change);
+
+    public Task<EmailChangeRecord?> FindChangeAsync(Guid changeId, CancellationToken cancellationToken) =>
+        Task.FromResult(Changes.SingleOrDefault(c => c.Id == changeId));
+
+    public Task<IReadOnlyList<EmailChangeRecord>> ListChangesAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<EmailChangeRecord>>(Changes.Where(c => c.UserId == userId).ToList());
+
+    public Task DeleteChangesAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        Changes.RemoveAll(c => c.UserId == userId);
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> IsReservedForAnotherAsync(string normalizedEmail, Guid? exceptUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult(Changes.Any(c => c.OldNormalizedEmail == normalizedEmail && c.ExpiresAt > now && c.UserId != exceptUserId));
+}
+
+/// <summary>
+/// Records the addresses locked. A lock only makes sense inside a transaction, and must come before the
+/// transaction's account row lock (the one lock order, IAddressLocks): a handler that takes it after fails its test.
+/// </summary>
+public sealed class FakeAddressLocks(IdentityFakes db) : IAddressLocks
+{
+    public List<string> Locked { get; } = [];
+
+    /// <summary>Runs once while the next lock is waited for (to make a concurrent request's write appear, as the database would).</summary>
+    public Action? WhileWaiting { get; set; }
+
+    public Task LockAsync(IEnumerable<string> normalizedEmails, CancellationToken cancellationToken)
+    {
+        db.TransactionOpen.ShouldBeTrue("an address lock lasts until the transaction ends");
+        db.RowLockHeld.ShouldBeFalse("address locks come before the account row lock (IAddressLocks), or two transactions can deadlock");
+        Locked.AddRange(normalizedEmails);
+        var waiting = WhileWaiting;
+        WhileWaiting = null;
+        waiting?.Invoke();
+        return Task.CompletedTask;
+    }
 }

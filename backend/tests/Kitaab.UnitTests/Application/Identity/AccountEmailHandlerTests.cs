@@ -17,7 +17,7 @@ public sealed class AccountEmailHandlerTests
         _db.Register().HandleAsync(new RegisterCommand(email, password, locale), CancellationToken.None);
 
     private Task<Done> ResendAsync(string email) =>
-        new ResendVerificationHandler(_db, _db.Accounts, _db.EmailHasher, _db.EmailLimiter, _db.Outbox)
+        _db.ResendVerification()
             .HandleAsync(new ResendVerificationCommand(email), CancellationToken.None);
 
     private Task<Done> ForgotAsync(string email) =>
@@ -25,14 +25,14 @@ public sealed class AccountEmailHandlerTests
             .HandleAsync(new ForgotPasswordCommand(email), CancellationToken.None);
 
     private Task<Done> VerifyAsync(Guid userId, string token) =>
-        new VerifyEmailHandler(_db, _db.Accounts, _db.LinkTokens, _db.Audit, _db.Time)
+        _db.VerifyEmail()
             .HandleAsync(new VerifyEmailCommand(userId, token), CancellationToken.None);
 
     private Task<Done> ResetAsync(Guid userId, string token, string password = "a new long passphrase") =>
-        new ResetPasswordHandler(_db, _db.Accounts, _db.Sessions, _db.LinkTokens, _db.Hashing, _db.Breached, _db.EmailHasher, _db.Throttle, _db.Outbox, _db.Audit, _db.Time)
+        _db.ResetPassword()
             .HandleAsync(new ResetPasswordCommand(userId, token, password), CancellationToken.None);
 
-    private IdentityEmailContent EmailContent() => new(_db.Accounts, _db.Sessions, _db.LinkTokens, _db.Time);
+    private IdentityEmailContent EmailContent() => _db.EmailContent();
 
     private async Task<string> LinkAsync(EmailLinkKind kind, Guid userId) =>
         (await EmailContent().CreateLinkTokenAsync(kind, userId, CancellationToken.None))!;

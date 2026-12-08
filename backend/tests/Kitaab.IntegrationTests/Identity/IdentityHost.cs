@@ -31,11 +31,12 @@ internal sealed class IdentityHost : IAsyncDisposable
 
     private readonly ApiFactory _factory;
 
-    private IdentityHost(ApiFactory factory, FakeTimeProvider time, FakeHibp hibp, CollectingLogSink logs, string connectionString)
+    private IdentityHost(ApiFactory factory, FakeTimeProvider time, FakeHibp hibp, TestGoogleIssuer google, CollectingLogSink logs, string connectionString)
     {
         _factory = factory;
         Time = time;
         Hibp = hibp;
+        Google = google;
         Logs = logs;
         ConnectionString = connectionString;
     }
@@ -43,6 +44,9 @@ internal sealed class IdentityHost : IAsyncDisposable
     public FakeTimeProvider Time { get; }
 
     public FakeHibp Hibp { get; }
+
+    /// <summary>Google, as far as the API can tell: a test issuer with its own keys (tests never call Google).</summary>
+    public TestGoogleIssuer Google { get; }
 
     /// <summary>Every log event the API wrote, after the scrubbing pipeline.</summary>
     public CollectingLogSink Logs { get; }
@@ -75,6 +79,9 @@ internal sealed class IdentityHost : IAsyncDisposable
             ["RateLimits:EmailLinkTokensPerIpPerMinute"] = "1000",
             ["RateLimits:RefreshPerDevicePerMinute"] = "1000",
             ["Identity:AccountEmailsPerAddressPerHour"] = "100",
+            ["Google:MetadataAddress"] = TestGoogleIssuer.MetadataAddress,
+            ["Google:WebClientId"] = TestGoogleIssuer.WebClientId,
+            ["Google:AndroidClientIds:0"] = TestGoogleIssuer.AndroidClientId,
         };
         foreach (var (key, value) in extraSettings ?? new Dictionary<string, string?>())
         {
@@ -88,6 +95,7 @@ internal sealed class IdentityHost : IAsyncDisposable
         var now = TimeProvider.System.GetUtcNow();
         var time = new FakeTimeProvider(new DateTimeOffset(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero));
         var hibp = new FakeHibp();
+        var google = new TestGoogleIssuer();
         var logs = new CollectingLogSink();
         var factory = ApiFactory.OnRealServices(
             settings,
@@ -96,6 +104,7 @@ internal sealed class IdentityHost : IAsyncDisposable
                 collection.Replace(ServiceDescriptor.Singleton<TimeProvider>(time));
                 collection.AddSingleton<ILogEventSink>(logs);
                 collection.AddHttpClient<IBreachedPasswords, HibpBreachedPasswords>().ConfigurePrimaryHttpMessageHandler(() => hibp);
+                collection.AddHttpClient(GoogleSigningKeys.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => google);
                 if (!realOutboxTrigger)
                 {
                     collection.Replace(ServiceDescriptor.Singleton<IOutboxDispatchTrigger, ManualOutboxTrigger>());
@@ -105,7 +114,7 @@ internal sealed class IdentityHost : IAsyncDisposable
             },
             webHost);
         _ = factory.Server; // starts the host
-        return new IdentityHost(factory, time, hibp, logs, connectionString);
+        return new IdentityHost(factory, time, hibp, google, logs, connectionString);
     }
 
     /// <summary>A client for one device, with the app's headers.</summary>
@@ -144,6 +153,47 @@ internal sealed class IdentityHost : IAsyncDisposable
         return link.UserId;
     }
 
+    /// <summary>
+    /// Signs up, signs in on <paramref name="deviceId"/>, and verifies through the emailed link opened in the
+    /// signed-in app, so the address is verified and the password confirmed (2A's rule). Returns the pair.
+    /// </summary>
+    public async Task<JsonElement> CreateSignedInConfirmedAccountAsync(MailServer mail, string email, Guid deviceId)
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        (await App(deviceId).PostAsJsonAsync("/v1/auth/register", new { email, password = Password, locale = "en" }, cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var pair = await LoginAsync(deviceId, email);
+        await DispatchOutboxAsync();
+        var link = await LinkAsync(mail, email, "verify-email");
+        (await Authorized(deviceId, pair.GetProperty("accessToken").GetString()!).PostAsJsonAsync("/v1/auth/email/verify", new { userId = link.UserId, token = link.Token }, cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        return pair;
+    }
+
+    /// <summary>POST /v1/auth/reauth from a signed-in client; returns the response.</summary>
+    public static Task<HttpResponseMessage> ReauthResponseAsync(HttpClient signedIn, string purpose, string? password = Password, string? googleIdToken = null) =>
+        signedIn.PostAsJsonAsync("/v1/auth/reauth", new { purpose, password, googleIdToken }, TestContext.Current.CancellationToken);
+
+    /// <summary>A reauthToken for <paramref name="purpose"/> (the password re-auth must succeed).</summary>
+    public static async Task<string> ReauthAsync(HttpClient signedIn, string purpose, string password = Password)
+    {
+        var response = await ReauthResponseAsync(signedIn, purpose, password);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("reauthToken").GetString()!;
+    }
+
+    /// <summary>A request carrying a reauthToken in the X-Reauth-Token header.</summary>
+    public static HttpRequestMessage WithReauth(HttpMethod method, string path, string? reauthToken, object? body = null)
+    {
+        var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
+        if (reauthToken is not null)
+        {
+            request.Headers.Add("X-Reauth-Token", reauthToken);
+        }
+
+        return request;
+    }
+
     public async Task<JsonElement> LoginAsync(Guid deviceId, string email, string password = Password)
     {
         var response = await LoginResponseAsync(deviceId, email, password);
@@ -155,6 +205,18 @@ internal sealed class IdentityHost : IAsyncDisposable
         App(deviceId).PostAsJsonAsync(
             "/v1/auth/login",
             new { email, password, device = new { deviceId, deviceName = "Redmi Note 11", platform = "android", appVersion = AppVersion } },
+            TestContext.Current.CancellationToken);
+
+    /// <summary>POST /v1/auth/google from one device with a token from the test issuer (valid unless <paramref name="claims"/> say otherwise).</summary>
+    public Task<HttpResponseMessage> GoogleSignInAsync(Guid deviceId, string sub, string email, string? locale = null, System.Text.Json.Nodes.JsonObject? claims = null) =>
+        App(deviceId).PostAsJsonAsync(
+            "/v1/auth/google",
+            new
+            {
+                idToken = Google.Mint(claims ?? TestGoogleIssuer.Claims(Time.GetUtcNow(), sub, email)),
+                device = new { deviceId, deviceName = "Redmi Note 11", platform = "android", appVersion = AppVersion },
+                locale,
+            },
             TestContext.Current.CancellationToken);
 
     public HttpClient Authorized(Guid deviceId, string accessToken)

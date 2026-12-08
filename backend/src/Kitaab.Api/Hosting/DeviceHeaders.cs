@@ -25,7 +25,7 @@ public sealed class DeviceHeaders(RequestDelegate next)
     /// <summary>The paths where the headers are accepted but never required.</summary>
     public static readonly IReadOnlySet<string> Optional = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "/v1/config", "/v1/auth/email/verify", "/v1/auth/password/reset",
+        "/v1/config", "/v1/auth/email/verify", "/v1/auth/password/reset", "/v1/me/email/confirm", "/v1/me/email/revert",
     };
 
     public async Task InvokeAsync(HttpContext context)
