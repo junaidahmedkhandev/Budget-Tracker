@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Hangfire;
 using Kitaab.Api.Admin.Cli;
 using Kitaab.Api.Endpoints.Admin;
+using Kitaab.Api.Endpoints.Entitlements;
 using Kitaab.Api.Endpoints.Identity;
 using Kitaab.Api.Hosting;
 using Kitaab.Api.Problems;
@@ -133,6 +134,7 @@ app.MapRemoteConfigEndpoints();
 app.MapAuthEndpoints();
 app.MapSessionEndpoints();
 app.MapMeEndpoints();
+app.MapEntitlementEndpoints();
 
 if (app.Environment.IsDevelopment())
 {

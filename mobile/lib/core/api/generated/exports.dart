@@ -6,6 +6,7 @@ export 'models/change_password_result.dart';
 export 'models/device_request.dart';
 export 'models/email_link_request.dart';
 export 'models/email_request.dart';
+export 'models/entitlements_dto.dart';
 export 'models/google_sign_in_request.dart';
 export 'models/http_validation_problem_details.dart';
 export 'models/link_google_request.dart';

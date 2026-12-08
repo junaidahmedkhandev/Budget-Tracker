@@ -65,6 +65,37 @@
         }
       }
     },
+    "/v1/entitlements": {
+      "get": {
+        "tags": [
+          "Entitlements"
+        ],
+        "summary": "The caller's plan, with its features and quotas as keyed maps (v1: the free plan, no keys)",
+        "operationId": "GetEntitlements",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntitlementsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/register": {
       "post": {
         "tags": [
@@ -1309,6 +1340,32 @@
         },
         "additionalProperties": false
       },
+      "EntitlementsDto": {
+        "required": [
+          "plan",
+          "features",
+          "quotas"
+        ],
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string"
+          },
+          "features": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "quotas": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
       "GoogleSignInRequest": {
         "required": [
           "idToken",
@@ -1867,6 +1924,9 @@
   "tags": [
     {
       "name": "Config"
+    },
+    {
+      "name": "Entitlements"
     },
     {
       "name": "Auth"
