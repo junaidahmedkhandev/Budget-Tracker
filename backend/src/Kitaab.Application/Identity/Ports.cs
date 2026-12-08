@@ -353,6 +353,12 @@ public interface IUsedReauthTokens
     /// of the same token waits on the row until this transaction ends, then gets false.
     /// </summary>
     Task<bool> TryConsumeAsync(ReauthGrant grant, DateTimeOffset usedAt, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// True when the token was already used: a read, so a spent token is refused before the body or the work
+    /// (PLAN §10.2's check order). <see cref="TryConsumeAsync"/> stays the guard against two parallel uses.
+    /// </summary>
+    Task<bool> IsUsedAsync(Guid jti, CancellationToken cancellationToken);
 }
 
 /// <summary>

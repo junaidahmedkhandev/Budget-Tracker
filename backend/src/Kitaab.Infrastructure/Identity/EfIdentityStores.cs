@@ -448,6 +448,9 @@ internal sealed class EfUsedReauthTokens(KitaabDbContext db) : IUsedReauthTokens
             cancellationToken).ConfigureAwait(false);
         return inserted == 1;
     }
+
+    public Task<bool> IsUsedAsync(Guid jti, CancellationToken cancellationToken) =>
+        db.UsedReauthTokens.AsNoTracking().AnyAsync(t => t.Jti == jti, cancellationToken);
 }
 
 /// <summary>identity.audit_events, written in the caller's transaction with the request's correlation ID.</summary>

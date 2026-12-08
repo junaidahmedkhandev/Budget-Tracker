@@ -15,7 +15,7 @@ public sealed record RequiresReauthMetadata(ReauthPurpose Purpose);
 /// The verified-email and re-authentication checks (PLAN §10.2, ADR-0028), as endpoint filters that run after
 /// authentication and before the handler: 401 (token, session, account) comes first, then 403
 /// <c>auth_email_not_verified</c>, then 403 <c>auth_reauth_required</c>, then the body's 400s. The reauthToken
-/// is only checked here (signature, type, expiry, user, session, purpose); the handler spends it in its own
+/// is only checked here (signature, type, expiry, user, session, purpose, not yet used); the handler spends it in its own
 /// transaction (<see cref="ReauthUse"/>). It travels in a header, never in a URL or the body, and is read
 /// here rather than bound as a handler parameter.
 /// </summary>
@@ -87,7 +87,8 @@ public static class Reauthentication
         var grant = string.IsNullOrEmpty(token)
             ? null
             : await http.RequestServices.GetRequiredService<IReauthTokens>().ReadAsync(token, http.RequestAborted).ConfigureAwait(false);
-        if (grant is null || grant.UserId != caller.UserId || grant.SessionId != caller.SessionId || grant.Purpose != purpose)
+        if (grant is null || grant.UserId != caller.UserId || grant.SessionId != caller.SessionId || grant.Purpose != purpose
+            || await http.RequestServices.GetRequiredService<IUsedReauthTokens>().IsUsedAsync(grant.Jti, http.RequestAborted).ConfigureAwait(false))
         {
             throw new ForbiddenException(AuthCodes.ReauthRequired);
         }

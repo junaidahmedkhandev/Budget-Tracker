@@ -778,6 +778,8 @@ public sealed class FakeUsedReauthTokens(IdentityFakes db) : IUsedReauthTokens
         db.TransactionOpen.ShouldBeTrue("a reauthToken is spent in the transaction of the action it authorizes");
         return Task.FromResult(Used.Add(grant.Jti));
     }
+
+    public Task<bool> IsUsedAsync(Guid jti, CancellationToken cancellationToken) => Task.FromResult(Used.Contains(jti));
 }
 
 public sealed class FakeEmailChanges : IEmailChangeStore
