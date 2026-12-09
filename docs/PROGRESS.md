@@ -25,14 +25,13 @@
 | Push | Contents | Local checks | CI |
 |---|---|---|---|
 | 1 | The approved 2B2 plan (below); push 5d's CI, the merge of PR #10 and `main`'s CI recorded; the 5d row's wording corrected to name the JSON escape for an apostrophe | the invisible-character check and its tests, `ci_changes_test.sh` | docs only (no PR yet, so no CI ran) |
-| 2 | First commit: the owner's two corrections to the plan (register's own budget; per-account scan needles). Then: migration `AccountPurge` (only indexes: `ix_users_purge_after` on (purge_after, id), `ix_refresh_tokens_expires_at`, `ix_outbox_processed`, `ix_audit_occurred_at`, `ix_audit_target`, and the expression indexes `ix_audit_details_user_id` and `ix_outbox_user` in its SQL); `DELETE /v1/me`; `POST /v1/auth/account/restore` (the `RestoreAccount` link kind and its own token path); the revert on a deactivated account cancelling the deletion; the dispatcher's per-type recipient rule; item 7 (register and forgot resend the deletion email; register's own silent budget); the emails `account_deletion_scheduled` (an optional device paragraph), `account_restored`, `account_deletion_cancelled` (en/ur); the `AuditEvent` rule for `user_id`; the matrix rows for both endpoints (DELETE /v1/me in the full matrix already); mobile DTOs regenerated | backend: build, format, 948 tests (834 passed, 114 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | see below |
+| 2 | First commit: the owner's two corrections to the plan (register's own budget, since put back in 2b; per-account scan needles). Then: migration `AccountPurge` (only indexes: `ix_users_purge_after` on (purge_after, id), `ix_refresh_tokens_expires_at`, `ix_outbox_processed`, `ix_audit_occurred_at`, `ix_audit_target`, and the expression indexes `ix_audit_details_user_id` and `ix_outbox_user` in its SQL); `DELETE /v1/me`; `POST /v1/auth/account/restore` (the `RestoreAccount` link kind and its own token path); the revert on a deactivated account cancelling the deletion; the dispatcher's per-type recipient rule; item 7 (register and forgot resend the deletion email; push 2 also gave register a separate budget, removed in 2b); the emails `account_deletion_scheduled` (an optional device paragraph), `account_restored`, `account_deletion_cancelled` (en/ur); the `AuditEvent` rule for `user_id`; the matrix rows for both endpoints (DELETE /v1/me in the full matrix already); mobile DTOs regenerated | backend: build, format, 948 tests (834 passed, 114 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | no CI: no PR was open yet |
+| 2b | The reviewer's correction: register's limit goes back to `main`'s rule exactly (the shared `IEmailRateLimiter`, after the password policy and HIBP, before the hash and the lookup, once per request); `IRegisterEmailBudget`, `RegisterEmailBudget`, the `RegisterEmailsPerAddressPerHour` option, its DI line and test-host setting, `FakeRegisterBudget` and the `sendEmail` flag removed; register's emails queued on every path again; item 7 kept; `main`'s versions of `The_per_address_limit_applies_to_new_and_existing_addresses_alike` and `One_email_normalization_…` restored; the two register-budget integration tests deleted; new unit tests for the uniform limit | backend: build, format, 941 tests (833 passed, 108 skipped: Docker), the coverage gate; the invisible-character check and both script suites; `openapi.json` unchanged | see the next report |
 
-**Decisions and changed tests in push 2** (for the owner's review):
-- **Existing tests changed to the owner's new rules**, none weakened: register no longer takes the shared
-  per-address limit, so the unit test that expected register to answer 429 now checks it never does (and that
-  forgot and resend still do), and `One_email_normalization_…` now gets 2 forgot calls before the 429 (the
-  account's own registration no longer uses one). The forgot and register tests for a deactivated account now
-  expect the fresh deletion email (item 7).
+**Decisions and changed tests in push 2** (for the owner's review; the register-limit part was undone in 2b):
+- **Existing tests changed to new rules**, none weakened: the forgot and register tests for a deactivated
+  account now expect the fresh deletion email (item 7). Push 2 had also changed two limit tests for register's
+  separate budget; 2b restored `main`'s versions.
 - **The matrix and a successful delete**: a delete ends every session, so the "used reauthToken" case for
   `DELETE /v1/me` records the token's `jti` directly (as a parallel request that won would) and checks the 403
   and that nothing was deleted. In the verified-only test, the request without a token now goes first and the
@@ -142,29 +141,20 @@ days with one email, maybe in spam, as their only way back.
   `account_deletion_scheduled` (a new "Keep my account" link) to its current address. Always 202, with
   the same timing as today. `/email/resend` stays silent. An address reserved by another account's change
   record stays silent (2B1's rule).
-- **Limits** (owner's correction, 2026-12-09; replaces the shared budget written in push 1):
-  - Forgot keeps its per-address limit (`IEmailRateLimiter`, 3 an hour) before the lookup.
-  - **Register gets its own per-address budget**: 3 an hour, keyed by the address's HMAC, in a separate
-    partition not shared with forgot, resend, email change or Google. Sharing it would leak: register would
-    use it up only when the address has an account, so someone could register once and count how many
-    forgot calls succeed before the 429 (3 or 2).
-  - It's taken **once per register request**, after the input checks and before the lookup, whatever the
-    address (new, active, deactivated or reserved), with a try-acquire that never throws. Not again on the
-    retry after a unique violation in `RegisterAsync`.
-  - **Not granted**: register queues no email on any path (`verify_email`, `already_registered`,
-    `finish_sign_up`, `account_deletion_scheduled`). Everything else stays the same: the password checks,
-    the hash, creating a new account, the audit event, the 202 and the timing. An account created then gets
-    its verify email through `/email/resend`.
-  - It never causes a 429. The per-IP limit stays as today.
-  - Tests: after several registers on one address, forgot on it still gets its full 3 before a 429, whether
-    the address was new, active, deactivated or reserved; register past its budget queues nothing on every
-    path and answers 202.
+- **Limits** (the reviewer's correction, 2026-12-09, push 2b): Register and forgot keep the shared per-address
+  limit (3 an hour, `IEmailRateLimiter`), taken for every address before the lookup, as since 2A, so its 429
+  says nothing about the address. Item 7 changes no limit. (Push 1 and push 2 had given register a separate,
+  silent budget because an earlier instruction misread `main` as register not taking the shared limit; on
+  `main` (`Register.cs:58` at `a25e9c2`) it already did. Push 2b put `main`'s rule back exactly.)
+  - Tests (unit): register takes the shared limit exactly once for a new, an active, a deactivated and a
+    reserved address, before the lookup and the hash, and not again on the race retry; with the limiter full,
+    it answers 429 for all four alike, before any hash, account or email.
 - A resent email has no session behind it, so it leaves out the "deleted from this device" line (tested in
   both languages).
 - Tests: someone registers A and deletes; the owner registers A, gets the email and restores (verified,
   `password_unconfirmed` false, the first person's password 401). Forgot on a deactivated account sends
   it; a reserved address sends nothing. The "same 202 and timing" checks include the deactivated case. The
-  register-budget tests are listed under Limits.
+  limit tests are listed under Limits.
 
 **8. The matrix and scrubbing.** `DELETE /v1/me` (`delete_account`) gets the full matrix (anonymous, another
 user including B's reauthToken with A's access token, a revoked session, a deactivated account, every bad
@@ -231,8 +221,9 @@ listed below for review; `/restore-account` joins 2F's pages):
 - PLAN §7: retention rows for `email_change_requests`, `email_changes` (7 days) and `used_reauth_tokens`
   (after expiry).
 - PLAN §10.2: the deactivated-account rules, including item 7. §10.4: the restore in the email-link class
-  and the device-header exemptions, and register's own per-address budget (3 an hour, silent, its own
-  partition).
+  and the device-header exemptions (register's limit is unchanged: Register and forgot keep the shared
+  per-address limit (3 an hour, `IEmailRateLimiter`), taken for every address before the lookup, as since 2A,
+  so its 429 says nothing about the address. Item 7 changes no limit).
 - ADR-0029: the "Keep my account" link lasts until `purge_after`; the revert cancels a deletion;
   `email_changed` reaches a deactivated account; item 7.
 - ADR-0020: `details` pseudonymized; no user ID in job arguments.
@@ -247,9 +238,14 @@ every `git add`, and the script tests; CI read with `gh`, reported, then the own
 4. The matrix, the refusal and scrubbing tests, and the docs.
 
 **Risks**: CI is the first to run the Docker tests (pushes per part). The whole-row `::text` scan is slow on
-big tables, which only matters in a test database. Register's own budget must keep the same timing: it's
-taken once per request, whatever the address, before the lookup, and only decides whether an email is
-queued.
+big tables, which only matters in a test database. Register and forgot keep the shared per-address limit
+(3 an hour, `IEmailRateLimiter`), taken for every address before the lookup, as since 2A, so its 429 says
+nothing about the address. Item 7 changes no limit (the reviewer's correction: an earlier instruction misread
+`main`).
+
+**For push 3** (reviewer, 2026-12-09): the purge's queries use exactly `details ->> 'user_id' = '<id>'` and
+`payload ->> 'userId' = '<id>'`, the same expressions as the partial indexes `ix_audit_details_user_id` and
+`ix_outbox_user`, with no cast on the column side, or PostgreSQL won't use those indexes.
 
 ### 2B1 progress (branch `phase-2-backend-account`)
 
