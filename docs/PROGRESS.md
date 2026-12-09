@@ -13,6 +13,10 @@
     under "2B2 plan" below**; it changes parts of the 2B plan's deletion section.
 - **Next step**: the push after the last row of "2B2 progress". After each push Claude reads CI with `gh`,
   reports, and stops for the owner's review.
+- **At the start of every push** (owner, 2026-12-09): read the MCR digest of
+  `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. While it's `ec3eec86…`, the image scan fails
+  on CVE-2026-136270 (`libc6`; see "CI #30 on push 2c"). When it changes, pin the new digest (and the SDK image's,
+  if that changed) in its own `build(deps)` commit, and say in the report whether it changed.
 - **GitHub CLI**: installed (2.106.1) and signed in, but not on the PATH of Claude's shells. Claude runs
   it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read CI.
 - **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
@@ -27,7 +31,8 @@
 | 1 | The approved 2B2 plan (below); push 5d's CI, the merge of PR #10 and `main`'s CI recorded; the 5d row's wording corrected to name the JSON escape for an apostrophe | the invisible-character check and its tests, `ci_changes_test.sh` | docs only (no PR yet, so no CI ran) |
 | 2 | First commit: the owner's two corrections to the plan (register's own budget, since put back in 2b; per-account scan needles). Then: migration `AccountPurge` (only indexes: `ix_users_purge_after` on (purge_after, id), `ix_refresh_tokens_expires_at`, `ix_outbox_processed`, `ix_audit_occurred_at`, `ix_audit_target`, and the expression indexes `ix_audit_details_user_id` and `ix_outbox_user` in its SQL); `DELETE /v1/me`; `POST /v1/auth/account/restore` (the `RestoreAccount` link kind and its own token path); the revert on a deactivated account cancelling the deletion; the dispatcher's per-type recipient rule; item 7 (register and forgot resend the deletion email; push 2 also gave register a separate budget, removed in 2b); the emails `account_deletion_scheduled` (an optional device paragraph), `account_restored`, `account_deletion_cancelled` (en/ur); the `AuditEvent` rule for `user_id`; the matrix rows for both endpoints (DELETE /v1/me in the full matrix already); mobile DTOs regenerated | backend: build, format, 948 tests (834 passed, 114 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | no CI: no PR was open yet |
 | 2b | The reviewer's correction: register's limit goes back to `main`'s rule exactly (the shared `IEmailRateLimiter`, after the password policy and HIBP, before the hash and the lookup, once per request); `IRegisterEmailBudget`, `RegisterEmailBudget`, the `RegisterEmailsPerAddressPerHour` option, its DI line and test-host setting, `FakeRegisterBudget` and the `sendEmail` flag removed; register's emails queued on every path again; item 7 kept; `main`'s versions of `The_per_address_limit_applies_to_new_and_existing_addresses_alike` and `One_email_normalization_…` restored; the two register-budget integration tests deleted; new unit tests for the uniform limit | backend: build, format, 941 tests (833 passed, 108 skipped: Docker), the coverage gate; the invisible-character check and both script suites; `openapi.json` unchanged | PR #11 (`79a82dc`, covering pushes 2 and 2b): **security #47 green; CI #29 failed** only in "Scan the image" (see below); every test passed: unit 599, architecture 10, integration 332, none skipped; the five mobile jobs and the OpenAPI check green. The failed scan skipped "docker compose up, with the migrations and the API" |
-| 2c | The owner's decision A: the base images move to .NET 10.0.16 (`build(deps)`, `2907efa`): `aspnet:10.0.16-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e` and `sdk:10.0.405-noble@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd` (multi-arch index digests, read from MCR and checked against the manifest bodies right before the commit); PLAN §4's table and the dependency list updated | Docker isn't available here, so CI is the check; the invisible-character check | see the next report |
+| 2c | The owner's decision A: the base images move to .NET 10.0.16 (`build(deps)`, `2907efa`): `aspnet:10.0.16-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e` and `sdk:10.0.405-noble@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd` (multi-arch index digests, read from MCR and checked against the manifest bodies right before the commit); PLAN §4's table and the dependency list updated | Docker isn't available here, so CI is the check; the invisible-character check | PR #11 (`539f506`): **security #48 green; CI #30 failed** only in "Scan the image": the same `libc6` 2.39-0ubuntu8.12 in the 10.0.16 image (the log confirms the scanned image was built from `aspnet:10.0.16-…@sha256:ec3eec86…` and `sdk:10.0.405-…@sha256:aff8e563…`, runtime 10.0.16); every test passed: unit 599, architecture 10, integration 332, none skipped; the five mobile jobs and the OpenAPI check green. "docker compose up, with the migrations and the API" and "The migration bundle is safe to run again" were skipped again |
+| 2d | The owner's decision: wait for Microsoft's rebuild, and reorder the scan. In `backend.yml`, "Install Trivy 0.77.0" and "Scan the image (high and critical, with a fix available)" move, unchanged (same version, checksum, command, flags and severities, no `if:`), to after "The migration bundle is safe to run again" and before "Compose logs", with a comment: a finding no longer skips the compose acceptance, and it still fails the job. At the start of 2d the MCR digests were unchanged (`aspnet:10.0.16-noble-chiseled-extra` still `ec3eec86…`, `sdk:10.0.405-noble` still `aff8e563…`), so no `build(deps)` commit | the invisible-character check and both script suites | see the next report |
 
 **CI #29 on push 2b** (`79a82dc`, 2026-12-09): the only failure is the image scan. Trivy found one HIGH
 finding with a fix available: **CVE-2026-136270 in `libc6` 2.39-0ubuntu8.12** in
@@ -50,6 +55,23 @@ after it, "docker compose up, with the migrations and the API", was skipped: it 
   release notes tie no fix to them, and `dotnet list package --vulnerable` reports none. The SDK's NuGet fix
   (CVE-2026-136567) comes with SDK 10.0.405, in the API image's build stage; a development machine and the CI runners get it
   when their own SDK is 10.0.405 or later.
+
+**CI #30 on push 2c** (`539f506`, 2026-12-09) and **the owner's decision**:
+- **Cause** (owner's check): Ubuntu fixed CVE-2026-136270 in **USN-9730-1 on 8 December 2026** with `libc6`
+  2.39-0ubuntu8.13, the same day .NET 10.0.16 shipped, so Microsoft's 10.0.16 images were built just before the
+  fix and still carry 2.39-0ubuntu8.12.
+- **Impact**, as Ubuntu describes it: a local privilege escalation through AT_SECURE (setuid) programs. It
+  matters little here: the chiseled image has no shell and runs as a non-root user, and nothing is deployed
+  until Phase 4.
+- **Decision**: wait for Microsoft to rebuild the image. No ignore, no change to the scan, no packages added to
+  the chiseled image. The NuGet packages stay with Dependabot.
+- **The scan moves last** (push 2d), so a finding no longer skips "docker compose up, with the migrations and the
+  API" and "The migration bundle is safe to run again". It still fails the job, so CI stays red until the
+  rebuild.
+- **Standing check** (owner): at the start of every push, read the MCR digest of
+  `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. When it's no longer `ec3eec86…`, pin the new
+  digest (and the SDK image's current digest, if that changed too) in its own `build(deps)` commit, and say in
+  the report whether it changed.
 
 **Decisions and changed tests in push 2** (for the owner's review; the register-limit part was undone in 2b):
 - **Existing tests changed to new rules**, none weakened: the forgot and register tests for a deactivated
