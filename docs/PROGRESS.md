@@ -80,9 +80,11 @@ account under the attacker's address, which Forgot password could then take back
   `information_schema.tables` (so later schemas are covered), with `x::text ilike any(@needles)` over the
   whole row. It runs in a host with Hangfire on, after the dispatches went through Hangfire and the purge
   job was triggered through Hangfire, so `hangfire` holds real job rows.
-  - **Needles**, each unique to the test (owner's change 3): the user ID in `D` and `N` formats, the current
-    and every old address, the Google address (`user_logins.provider_display_name`), the device name and
-    the device ID (which stays the same across accounts on a phone).
+  - **Needles**, each unique to the purged account (owner's change 3, corrected 2026-12-09): the user ID in
+    `D` and `N` formats, the current and every old address, the Google address
+    (`user_logins.provider_display_name`), the device name and the device ID (which stays the same across
+    accounts on a phone). The purged user gets its own device ID, never shared with another user in the
+    same test, so the scan can't match another account's session by chance.
   - **The login-throttle row for every address** (current and old) is checked gone by its HMAC: a text
     search can't find a hashed address.
   - **The purge's own logs and traces** are checked for the user ID and every address (owner's change 4).
@@ -119,17 +121,29 @@ days with one email, maybe in spam, as their only way back.
   `account_deletion_scheduled` (a new "Keep my account" link) to its current address. Always 202, with
   the same timing as today. `/email/resend` stays silent. An address reserved by another account's change
   record stays silent (2B1's rule).
-- **Limits**: forgot keeps its per-address limit (`IEmailRateLimiter`, 3 an hour) before the lookup.
-  **Register's emails to an existing account** (`already_registered`, `finish_sign_up` and this one) take
-  the same per-address budget **silently**: once used up nothing is queued and the answer is still 202,
-  never 429, which would say the address has an account. This also closes the gap for the two existing
-  emails.
+- **Limits** (owner's correction, 2026-12-09; replaces the shared budget written in push 1):
+  - Forgot keeps its per-address limit (`IEmailRateLimiter`, 3 an hour) before the lookup.
+  - **Register gets its own per-address budget**: 3 an hour, keyed by the address's HMAC, in a separate
+    partition not shared with forgot, resend, email change or Google. Sharing it would leak: register would
+    use it up only when the address has an account, so someone could register once and count how many
+    forgot calls succeed before the 429 (3 or 2).
+  - It's taken **once per register request**, after the input checks and before the lookup, whatever the
+    address (new, active, deactivated or reserved), with a try-acquire that never throws. Not again on the
+    retry after a unique violation in `RegisterAsync`.
+  - **Not granted**: register queues no email on any path (`verify_email`, `already_registered`,
+    `finish_sign_up`, `account_deletion_scheduled`). Everything else stays the same: the password checks,
+    the hash, creating a new account, the audit event, the 202 and the timing. An account created then gets
+    its verify email through `/email/resend`.
+  - It never causes a 429. The per-IP limit stays as today.
+  - Tests: after several registers on one address, forgot on it still gets its full 3 before a 429, whether
+    the address was new, active, deactivated or reserved; register past its budget queues nothing on every
+    path and answers 202.
 - A resent email has no session behind it, so it leaves out the "deleted from this device" line (tested in
   both languages).
 - Tests: someone registers A and deletes; the owner registers A, gets the email and restores (verified,
   `password_unconfirmed` false, the first person's password 401). Forgot on a deactivated account sends
-  it; a reserved address sends nothing. Register past the per-address limit queues nothing and answers 202,
-  for an active and a deactivated account. The "same 202 and timing" checks include the deactivated case.
+  it; a reserved address sends nothing. The "same 202 and timing" checks include the deactivated case. The
+  register-budget tests are listed under Limits.
 
 **8. The matrix and scrubbing.** `DELETE /v1/me` (`delete_account`) gets the full matrix (anonymous, another
 user including B's reauthToken with A's access token, a revoked session, a deactivated account, every bad
@@ -196,7 +210,8 @@ listed below for review; `/restore-account` joins 2F's pages):
 - PLAN §7: retention rows for `email_change_requests`, `email_changes` (7 days) and `used_reauth_tokens`
   (after expiry).
 - PLAN §10.2: the deactivated-account rules, including item 7. §10.4: the restore in the email-link class
-  and the device-header exemptions.
+  and the device-header exemptions, and register's own per-address budget (3 an hour, silent, its own
+  partition).
 - ADR-0029: the "Keep my account" link lasts until `purge_after`; the revert cancels a deletion;
   `email_changed` reaches a deactivated account; item 7.
 - ADR-0020: `details` pseudonymized; no user ID in job arguments.
@@ -211,8 +226,9 @@ every `git add`, and the script tests; CI read with `gh`, reported, then the own
 4. The matrix, the refusal and scrubbing tests, and the docs.
 
 **Risks**: CI is the first to run the Docker tests (pushes per part). The whole-row `::text` scan is slow on
-big tables, which only matters in a test database. The silent per-address budget on register must keep the
-same timing (the budget check runs in every case, before the lookup).
+big tables, which only matters in a test database. Register's own budget must keep the same timing: it's
+taken once per request, whatever the address, before the lookup, and only decides whether an email is
+queued.
 
 ### 2B1 progress (branch `phase-2-backend-account`)
 
