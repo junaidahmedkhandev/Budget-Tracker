@@ -136,6 +136,8 @@ public static class DependencyInjection
         services.AddScoped<IExternalLoginStore, EfExternalLoginStore>();
         services.AddScoped<IUsedReauthTokens, EfUsedReauthTokens>();
         services.AddScoped<IEmailChangeStore, EfEmailChangeStore>();
+        services.AddScoped<IAccountPurgeStore, EfAccountPurgeStore>();
+        services.AddScoped<IRetentionStore, EfRetentionStore>();
         services.AddScoped<IAddressLocks, PostgresAddressLocks>();
 
         services.AddMemoryCache();
@@ -204,6 +206,7 @@ public static class DependencyInjection
         services.AddSingleton<IOutboxDispatchTrigger, HangfireOutboxTrigger>();
         services.AddScoped<OutboxDispatchJob>();
         services.AddScoped<IdentityMaintenanceJobs>();
+        services.AddScoped<AccountDataJobs>();
 
         // Hangfire (PLAN §3.3, ADR-0021) on PostgreSQL in the hangfire schema, created by Hangfire itself.
         // Always registered, even while the OpenAPI document is generated: registering connects to nothing

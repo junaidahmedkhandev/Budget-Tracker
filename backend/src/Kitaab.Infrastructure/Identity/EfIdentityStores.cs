@@ -150,7 +150,7 @@ internal sealed class EfAccountStore(KitaabDbContext db) : IAccountStore
         await db.Users.FindAsync([id], cancellationToken).ConfigureAwait(false)
         ?? throw new InvalidOperationException("The account doesn't exist.");
 
-    private static Account ToAccount(User user) => new(
+    internal static Account ToAccount(User user) => new(
         user.Id, user.Email!, user.NormalizedEmail!, user.EmailConfirmed, user.PasswordHash, user.SecurityStamp!, user.Locale, user.DeactivatedAt, user.PasswordUnconfirmed,
         user.CreatedAt, user.PurgeAfter);
 }

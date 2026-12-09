@@ -45,7 +45,7 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
 
         using var connection = host.Services.GetRequiredService<JobStorage>().GetConnection();
         connection.GetRecurringJobs().Select(j => j.Id).Order(StringComparer.Ordinal)
-            .ShouldBe(["login-throttle-purge", "outbox-sweep", "refresh-grace-erase"]);
+            .ShouldBe(["account-purge", "login-throttle-purge", "outbox-sweep", "refresh-grace-erase", "retention"]);
         await using var db = host.Database();
         (await db.OutboxMessages.SingleAsync(Cancel)).ProcessedAt.ShouldNotBeNull();
         await using var npgsql = new NpgsqlConnection(host.ConnectionString);
