@@ -23,6 +23,18 @@ public static class IdentityConstraints
 /// instead, so the caller learns nothing. When that account is still unverified, the owner gets a
 /// finish-sign-up email with a link to set the password: whoever registered first can't keep the account
 /// by having the real owner verify it (owner's 2A review item 1).
+/// <para>
+/// A <b>deactivated</b> account's owner gets a fresh deletion email with a new "Keep my account" link (owner,
+/// 2B2 item 7): someone who registered the address without the inbox and deleted the account at once mustn't
+/// leave the real owner with one email, perhaps in spam, as the only way back for 30 days. An address reserved
+/// for another account's revert stays silent.
+/// </para>
+/// <para>
+/// <b>The emails take register's own per-address budget</b> (<see cref="IRegisterEmailBudget"/>), once per request,
+/// after the input checks and before the lookup, whatever the address. When it's used up, nothing is queued on
+/// any path; everything else (the checks, the hash, a new account, the audit event, the 202, the timing) stays
+/// the same, and a new account gets its verify email through /email/resend. It never answers 429.
+/// </para>
 /// </summary>
 public sealed class RegisterHandler(
     IUnitOfWork unitOfWork,
@@ -32,7 +44,7 @@ public sealed class RegisterHandler(
     IPasswordHashing hashing,
     IBreachedPasswords breached,
     IEmailHasher emailHasher,
-    IEmailRateLimiter emailLimiter,
+    IRegisterEmailBudget emailBudget,
     IOutbox outbox,
     IAuditLog audit,
     IDefaultPlanAssignment entitlements,
@@ -41,6 +53,7 @@ public sealed class RegisterHandler(
     public static readonly IReadOnlyList<string> Locales = ["en", "ur"];
 
     private static readonly Dictionary<string, string> Empty = [];
+    private static readonly Dictionary<string, string> ViaRegister = new(StringComparer.Ordinal) { ["via"] = "register" };
 
     public async Task<Done> HandleAsync(RegisterCommand command, CancellationToken cancellationToken)
     {
@@ -55,25 +68,27 @@ public sealed class RegisterHandler(
 
         var password = PasswordPolicy.Validate(command.Password);
         await IdentityInput.RejectBreachedAsync(breached, password, "password", cancellationToken).ConfigureAwait(false);
-        emailLimiter.Acquire(emailHasher.Hash(normalizedEmail));
+        // Once per request, whatever the address (new, active, deactivated or reserved), and not again on the retry
+        // below. It only decides whether an email is queued, so it never answers 429.
+        var sendEmail = emailBudget.TryAcquire(emailHasher.Hash(normalizedEmail));
 
         // Hashed in every case, with no transaction open, so an existing address takes as long as a new one.
         var passwordHash = await hashing.HashAsync(password, cancellationToken).ConfigureAwait(false);
 
         try
         {
-            await RegisterAsync(command, normalizedEmail, passwordHash, cancellationToken).ConfigureAwait(false);
+            await RegisterAsync(command, normalizedEmail, passwordHash, sendEmail, cancellationToken).ConfigureAwait(false);
         }
         catch (UniqueViolationException conflict) when (conflict.Constraint == IdentityConstraints.UsersNormalizedEmail)
         {
             // A concurrent registration created the account first: this one is "already has an account".
-            await RegisterAsync(command, normalizedEmail, passwordHash, cancellationToken).ConfigureAwait(false);
+            await RegisterAsync(command, normalizedEmail, passwordHash, sendEmail, cancellationToken).ConfigureAwait(false);
         }
 
         return default;
     }
 
-    private async Task RegisterAsync(RegisterCommand command, string normalizedEmail, string passwordHash, CancellationToken cancellationToken)
+    private async Task RegisterAsync(RegisterCommand command, string normalizedEmail, string passwordHash, bool sendEmail, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
@@ -93,14 +108,33 @@ public sealed class RegisterHandler(
                     DeactivatedAt: null, PasswordUnconfirmed: true),
                 now);
             entitlements.AssignDefault(id, now);
-            outbox.Add(new EmailMessage(EmailMessageType.VerifyEmail, id));
+            if (sendEmail)
+            {
+                outbox.Add(new EmailMessage(EmailMessageType.VerifyEmail, id));
+            }
+
             audit.Add(new AuditEvent(AuditEvents.AccountRegistered, AuditEvents.ActorUser, id, AuditEvents.TargetUser, id, Empty), now);
         }
         else if (existing.DeactivatedAt is null)
         {
             // The owner of the address hears about it; the caller learns nothing. The password isn't changed.
-            outbox.Add(new EmailMessage(existing.EmailConfirmed ? EmailMessageType.AlreadyRegistered : EmailMessageType.FinishSignUp, existing.Id));
+            if (sendEmail)
+            {
+                outbox.Add(new EmailMessage(existing.EmailConfirmed ? EmailMessageType.AlreadyRegistered : EmailMessageType.FinishSignUp, existing.Id));
+            }
+
             audit.Add(new AuditEvent(AuditEvents.RegistrationExistingEmail, AuditEvents.ActorSystem, null, AuditEvents.TargetUser, existing.Id, Empty), now);
+        }
+        else
+        {
+            // Deactivated: a fresh "Keep my account" link to its address (2B2 item 7). No session asked for it, so
+            // the email has no "deleted from this device" line.
+            if (sendEmail)
+            {
+                outbox.Add(new EmailMessage(EmailMessageType.AccountDeletionScheduled, existing.Id));
+            }
+
+            audit.Add(new AuditEvent(AuditEvents.AccountDeletionEmailResent, AuditEvents.ActorSystem, null, AuditEvents.TargetUser, existing.Id, ViaRegister), now);
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

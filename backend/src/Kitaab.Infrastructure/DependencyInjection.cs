@@ -108,6 +108,7 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHashing>(provider => provider.GetRequiredService<PasswordHashing>());
         services.AddSingleton<IEmailHasher, EmailHasher>();
         services.AddSingleton<IEmailRateLimiter, EmailRateLimiter>();
+        services.AddSingleton<IRegisterEmailBudget, RegisterEmailBudget>();
         services.AddSingleton<IRefreshSuccessorProtector, RefreshSuccessorProtector>();
         services.AddSingleton<IEmailLinkTokens, EmailLinkTokens>();
 

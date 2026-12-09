@@ -1346,6 +1346,12 @@ namespace Kitaab.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_audit_events");
 
+                    b.HasIndex("OccurredAt")
+                        .HasDatabaseName("ix_audit_occurred_at");
+
+                    b.HasIndex("TargetId")
+                        .HasDatabaseName("ix_audit_target");
+
                     b.HasIndex("ActorId", "OccurredAt")
                         .HasDatabaseName("ix_audit_actor");
 
@@ -1523,6 +1529,9 @@ namespace Kitaab.Infrastructure.Persistence.Migrations
                     b.HasIndex("ConsumedAt")
                         .HasDatabaseName("ix_refresh_tokens_kept_copies")
                         .HasFilter("successor_protected is not null");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_refresh_tokens_expires_at");
 
                     b.HasIndex("SessionId")
                         .HasDatabaseName("ix_refresh_tokens_session_id");
@@ -1743,6 +1752,10 @@ namespace Kitaab.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_users_normalized_user_name");
 
+                    b.HasIndex("PurgeAfter", "Id")
+                        .HasDatabaseName("ix_users_purge_after")
+                        .HasFilter("purge_after is not null");
+
                     b.ToTable("users", "identity", t =>
                         {
                             t.HasCheckConstraint("ck_users_locale", "locale in ('en','ur')");
@@ -1827,6 +1840,10 @@ namespace Kitaab.Infrastructure.Persistence.Migrations
                     b.HasIndex("AvailableAt")
                         .HasDatabaseName("ix_outbox_pending")
                         .HasFilter("processed_at is null");
+
+                    b.HasIndex("ProcessedAt")
+                        .HasDatabaseName("ix_outbox_processed")
+                        .HasFilter("processed_at is not null");
 
                     b.ToTable("outbox_messages", "notifications");
                 });

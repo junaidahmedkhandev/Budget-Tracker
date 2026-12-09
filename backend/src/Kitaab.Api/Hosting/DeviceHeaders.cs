@@ -7,7 +7,7 @@ namespace Kitaab.Api.Hosting;
 /// <summary>
 /// X-Device-Id and X-App-Version on app calls (PLAN §10.1, §10.4; owner's 2A review item 1). Required on
 /// every /v1 endpoint except those listed in <see cref="Optional"/>: /v1/config (old apps learn they
-/// must update there, so a missing header must never fail it) and the two email-link endpoints, which the
+/// must update there, so a missing header must never fail it) and the email-link endpoints, which the
 /// website's pages call from a browser. Health endpoints aren't under /v1.
 /// </summary>
 public sealed class DeviceHeaders(RequestDelegate next)
@@ -26,6 +26,7 @@ public sealed class DeviceHeaders(RequestDelegate next)
     public static readonly IReadOnlySet<string> Optional = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "/v1/config", "/v1/auth/email/verify", "/v1/auth/password/reset", "/v1/me/email/confirm", "/v1/me/email/revert",
+        "/v1/auth/account/restore",
     };
 
     public async Task InvokeAsync(HttpContext context)

@@ -60,6 +60,8 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         ["POST /v1/me/email"] = Access.SignedInVerifiedReauth,
         ["POST /v1/me/email/confirm"] = Access.Anonymous,
         ["POST /v1/me/email/revert"] = Access.Anonymous,
+        ["DELETE /v1/me/"] = Access.SignedInReauth,
+        ["POST /v1/auth/account/restore"] = Access.Anonymous,
         ["GET /v1/entitlements"] = Access.SignedIn,
     };
 
@@ -139,7 +141,7 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         await using var host = await IdentityHost.StartAsync(postgres, mail);
         var client = host.App(Guid.CreateVersion7());
 
-        foreach (var path in new[] { "/v1/auth/register", "/v1/auth/email/verify", "/v1/auth/email/resend", "/v1/auth/password/forgot", "/v1/auth/password/reset", "/v1/auth/google", "/v1/me/email/confirm", "/v1/me/email/revert" })
+        foreach (var path in new[] { "/v1/auth/register", "/v1/auth/email/verify", "/v1/auth/email/resend", "/v1/auth/password/forgot", "/v1/auth/password/reset", "/v1/auth/google", "/v1/me/email/confirm", "/v1/me/email/revert", "/v1/auth/account/restore" })
         {
             var response = await client.PostAsJsonAsync(path, new { }, Cancel);
             response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, path);
@@ -181,7 +183,7 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         SignedInRequests(someSession).Select(r => Key(r.Method, r.Path)).Order(StringComparer.Ordinal)
             .ShouldBe(Matrix.Where(row => row.Value != Access.Anonymous).Select(row => Normal(row.Key)).Order(StringComparer.Ordinal));
         ReauthEndpoints.Select(e => Key(e.Method, e.Path)).Order(StringComparer.Ordinal)
-            .ShouldBe(Matrix.Where(row => row.Value is Access.SignedInReauth or Access.SignedInVerifiedReauth).Select(row => row.Key).Order(StringComparer.Ordinal));
+            .ShouldBe(Matrix.Where(row => row.Value is Access.SignedInReauth or Access.SignedInVerifiedReauth).Select(row => Normal(row.Key)).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -273,6 +275,17 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
             // a link when one exists, 400 for a body the handler refuses). A body that doesn't bind at all (not JSON,
             // or a field the endpoint doesn't have) is ASP.NET Core's 400 before any filter, whatever the token.
             var once = await IdentityHost.ReauthAsync(client, endpoint.Purpose);
+            if (endpoint.Purpose == "delete_account")
+            {
+                // A successful deletion ends every session (later requests are 401), so "used" is the token a parallel
+                // request spent: its jti recorded as the handler would. The filter refuses it, and nothing is deleted.
+                await SpendAsync(host, once);
+                await RefusedAsync(once, "used");
+                await using var db = host.Database();
+                (await db.Users.AsNoTracking().SingleAsync(u => u.Email == email, Cancel)).DeactivatedAt.ShouldBeNull(key);
+                continue;
+            }
+
             var first = await SendAsync(client, endpoint, once, host);
             first.IsSuccessStatusCode.ShouldBeTrue($"{key}, first use: {await first.Content.ReadAsStringAsync(Cancel)}");
             await RefusedAsync(once, "used");
@@ -297,17 +310,18 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         foreach (var endpoint in ReauthEndpoints)
         {
             var key = $"{endpoint.Method} {endpoint.Path}";
-            var withToken = await SendAsync(client, endpoint, await IdentityHost.ReauthAsync(client, endpoint.Purpose), host);
             var withoutToken = await SendAsync(client, endpoint, null, host);
-            if (Matrix[key] == Access.SignedInVerifiedReauth)
+            var withToken = await SendAsync(client, endpoint, await IdentityHost.ReauthAsync(client, endpoint.Purpose), host);
+            if (AccessFor(key) == Access.SignedInVerifiedReauth)
             {
                 await IdentityFlowTests.ShouldBeProblemAsync(withToken, HttpStatusCode.Forbidden, "auth_email_not_verified");
                 await IdentityFlowTests.ShouldBeProblemAsync(withoutToken, HttpStatusCode.Forbidden, "auth_email_not_verified");
             }
             else
             {
-                // Unlinking doesn't need a verified address (nothing is linked here, so it changes nothing).
-                withToken.StatusCode.ShouldBe(HttpStatusCode.NoContent, key);
+                // Unlinking (nothing is linked here, so it changes nothing) and deleting (the last row) don't need a
+                // verified address.
+                withToken.StatusCode.ShouldBe(endpoint.Purpose == "delete_account" ? HttpStatusCode.Accepted : HttpStatusCode.NoContent, key);
                 await IdentityFlowTests.ShouldBeProblemAsync(withoutToken, HttpStatusCode.Forbidden, "auth_reauth_required");
             }
         }
@@ -423,6 +437,9 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         new(HttpMethod.Post, "/v1/me/email", "change_email", _ => new { newEmail = NewEmail("new") }, new { newEmail = "not an address" }),
         LinkGoogle,
         new(HttpMethod.Delete, "/v1/me/google", "unlink_google", _ => null, null),
+
+        // Last: a successful deletion ends the account's sessions.
+        new(HttpMethod.Delete, "/v1/me", "delete_account", _ => null, null),
     ];
 
     private static ReauthEndpoint LinkGoogle =>
@@ -474,6 +491,24 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         return string.Concat(token.AsSpan(0, at), token[at] == 'A' ? "B" : "A", token.AsSpan(at + 1));
     }
 
+    /// <summary>The matrix row of a request's method and path (route groups with an empty pattern end in a slash: "/v1/me/").</summary>
+    private static Access AccessFor(string key) => Matrix.TryGetValue(key, out var access) ? access : Matrix[key + "/"];
+
+    /// <summary>Records a reauthToken as used, as the handler of a parallel request that won would have.</summary>
+    private static async Task SpendAsync(IdentityHost host, string reauthToken)
+    {
+        var jwt = new JsonWebToken(reauthToken);
+        await using var db = host.Database();
+        db.UsedReauthTokens.Add(new Kitaab.Infrastructure.Persistence.Identity.UsedReauthTokenEntity
+        {
+            Jti = Guid.Parse(jwt.Id),
+            SessionId = Guid.Parse(jwt.GetClaim("sid").Value),
+            UsedAt = host.Time.GetUtcNow(),
+            ExpiresAt = jwt.ValidTo,
+        });
+        await db.SaveChangesAsync(Cancel);
+    }
+
     private static string NewEmail(string name = "ali") => $"{name}.{Guid.CreateVersion7():N}@example.com";
 
     private static string AccessOf(JsonElement pair) => pair.GetProperty("accessToken").GetString()!;
@@ -494,6 +529,7 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
         (HttpMethod.Delete, "/v1/me/google"),
         (HttpMethod.Post, "/v1/me/email"),
         (HttpMethod.Get, "/v1/entitlements"),
+        (HttpMethod.Delete, "/v1/me"),
     ];
 
     private static async Task ExpectAsync(HttpClient client, HttpMethod method, string path, string? token, string code)

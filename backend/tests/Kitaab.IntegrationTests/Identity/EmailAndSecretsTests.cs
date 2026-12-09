@@ -18,6 +18,9 @@ public sealed class EmailAndSecretsTests
     private static readonly DateTimeOffset At = new(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
     private const string LinkQuery = "#u=0193b2d0-0000-7000-8000-000000000001&t=TOKEN";
 
+    /// <summary>When the account in the deletion email is purged: 30 days after <see cref="At"/>.</summary>
+    private static readonly DateTimeOffset PurgeAt = At.AddDays(30);
+
     /// <summary>The address an email names (the new address of a change), realistic so the Urdu previews show how it sits in RTL text.</summary>
     private const string NamedAddress = "ali.new@example.com";
 
@@ -25,10 +28,11 @@ public sealed class EmailAndSecretsTests
     private static string? LinkFor(EmailMessageType type) => type switch
     {
         EmailMessageType.VerifyEmail or EmailMessageType.VerifyEmailInApp => "https://site.example.test/verify-email" + LinkQuery,
-        EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp or EmailMessageType.GoogleLinkReset =>
+        EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp or EmailMessageType.GoogleLinkReset or EmailMessageType.AccountDeletionCancelled =>
             "https://site.example.test/reset-password" + LinkQuery,
         EmailMessageType.EmailChangeVerify => "https://site.example.test/confirm-email" + LinkQuery,
         EmailMessageType.EmailChanged => "https://site.example.test/revert-email" + LinkQuery,
+        EmailMessageType.AccountDeletionScheduled => "https://site.example.test/restore-account" + LinkQuery,
         _ => null,
     };
 
@@ -63,7 +67,7 @@ public sealed class EmailAndSecretsTests
     public void Every_email_renders_in_both_languages(EmailMessageType type, string language)
     {
         var link = LinkFor(type);
-        var email = EmailTemplates.Render(type, language, "ali@example.com", new EmailValues(link, "Redmi Note 11", "android", At, NamedAddress));
+        var email = EmailTemplates.Render(type, language, "ali@example.com", new EmailValues(link, "Redmi Note 11", "android", At, NamedAddress, PurgeAt));
 
         email.Subject.ShouldNotBeNullOrWhiteSpace();
         foreach (var part in new[] { email.Subject, email.Text, email.Html })
@@ -78,10 +82,15 @@ public sealed class EmailAndSecretsTests
             email.Html.ShouldContain("data-pm-no-track");
         }
 
-        if (type is EmailMessageType.NewSignIn)
+        if (type is EmailMessageType.NewSignIn or EmailMessageType.AccountDeletionScheduled)
         {
             email.Html.ShouldContain("<bdi>Redmi Note 11</bdi>");
             email.Text.ShouldContain("2026-12-06 15:00 PKT");
+        }
+
+        if (type is EmailMessageType.AccountDeletionScheduled)
+        {
+            email.Html.ShouldContain("<bdi>2027-01-05 15:00 PKT</bdi>", customMessage: "the purge time, isolated like the device");
         }
 
         // The emails that name the new address of a change show it, isolated in the HTML like the device name, so
@@ -101,6 +110,45 @@ public sealed class EmailAndSecretsTests
         {
             Directory.CreateDirectory(previews);
             File.WriteAllText(Path.Combine(previews, $"{EmailTemplates.StoredType(type)}.{language}.html"), email.Html);
+        }
+    }
+
+    /// <summary>
+    /// The deletion email resent from register or forgot (2B2 item 7) has no session behind it, so it leaves out the
+    /// "deleted from this device" paragraph in both languages and still has the purge time and the link. Its preview
+    /// is saved as account_deletion_scheduled.resent.{language}.html.
+    /// </summary>
+    [Theory]
+    [InlineData("en", "deleted at")]
+    [InlineData("ur", "حذف کیا گیا:")]
+    public void The_resent_deletion_email_has_no_device_line(string language, string deviceLineMarker)
+    {
+        var link = LinkFor(EmailMessageType.AccountDeletionScheduled)!;
+        var withDevice = EmailTemplates.Render(
+            EmailMessageType.AccountDeletionScheduled, language, "ali@example.com", new EmailValues(link, "Redmi Note 11", "android", At, Until: PurgeAt));
+        var resent = EmailTemplates.Render(
+            EmailMessageType.AccountDeletionScheduled, language, "ali@example.com", new EmailValues(link, Time: At, Until: PurgeAt));
+
+        withDevice.Text.ShouldContain(deviceLineMarker);
+        resent.Text.ShouldNotContain(deviceLineMarker);
+        foreach (var part in new[] { resent.Text, resent.Html })
+        {
+            part.ShouldNotContain("Redmi");
+            part.ShouldNotContain("Android");
+            part.ShouldNotContain("{{");
+            part.ShouldNotContain("2026-12-06", customMessage: "the time belongs to the device line");
+            part.ShouldContain("2027-01-05 15:00 PKT");
+        }
+
+        resent.Text.ShouldContain(link);
+        resent.Html.ShouldNotContain("<p></p>");
+        withDevice.Text.Split("\n\n").Length.ShouldBe(resent.Text.Split("\n\n").Length + 1, "exactly the device paragraph goes");
+
+        var previews = Environment.GetEnvironmentVariable("EMAIL_PREVIEW_DIR");
+        if (!string.IsNullOrEmpty(previews))
+        {
+            Directory.CreateDirectory(previews);
+            File.WriteAllText(Path.Combine(previews, $"account_deletion_scheduled.resent.{language}.html"), resent.Html);
         }
     }
 

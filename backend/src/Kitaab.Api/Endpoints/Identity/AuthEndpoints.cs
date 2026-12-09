@@ -30,6 +30,8 @@ public sealed record RefreshRequest(string? RefreshToken, Guid? DeviceId);
 
 public sealed record ResetPasswordRequest(Guid? UserId, string? Token, string? NewPassword);
 
+public sealed record RestoreAccountRequest(Guid? UserId, string? Token, string? NewPassword);
+
 /// <summary>
 /// /v1/auth (PLAN §10.3). Tokens travel only in request bodies and the Authorization header, never in a
 /// URL (PLAN §10.2). Responses that carry tokens are never cached.
@@ -93,6 +95,10 @@ public static class AuthEndpoints
             .Produces(StatusCodes.Status202Accepted).ProducesValidationProblem().ProducesProblem(StatusCodes.Status429TooManyRequests);
         auth.MapPost("/password/reset", ResetAsync)
             .WithName("ResetPassword").WithSummary("Set a new password with the emailed link's token; ends every session")
+            .RequireRateLimiting(RateLimits.EmailLinkTokens)
+            .Produces(StatusCodes.Status204NoContent).ProducesValidationProblem().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        auth.MapPost("/account/restore", RestoreAccountAsync)
+            .WithName("RestoreAccount").WithSummary("Keep a deleted account before its purge, with the emailed link's token and a new password (ADR-0029)")
             .RequireRateLimiting(RateLimits.EmailLinkTokens)
             .Produces(StatusCodes.Status204NoContent).ProducesValidationProblem().ProducesProblem(StatusCodes.Status429TooManyRequests);
         return app;
@@ -173,6 +179,14 @@ public static class AuthEndpoints
     {
         RequireAll(("userId", body.UserId), ("token", body.Token), ("newPassword", body.NewPassword));
         await handler.HandleAsync(new ResetPasswordCommand(body.UserId!.Value, body.Token!, body.NewPassword!), cancellationToken).ConfigureAwait(false);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>Called by the website's /restore-account page from a browser: anonymous (the token is the proof), no device headers.</summary>
+    private static async Task<IResult> RestoreAccountAsync(RestoreAccountRequest body, ICommandHandler<RestoreAccountCommand, Done> handler, CancellationToken cancellationToken)
+    {
+        RequireAll(("userId", body.UserId), ("token", body.Token), ("newPassword", body.NewPassword));
+        await handler.HandleAsync(new RestoreAccountCommand(body.UserId!.Value, body.Token!, body.NewPassword!), cancellationToken).ConfigureAwait(false);
         return TypedResults.NoContent();
     }
 

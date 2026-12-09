@@ -27,6 +27,9 @@ internal static class IdentityModel
             user.Property(u => u.NormalizedEmail).IsRequired().HasMaxLength(EmailAddresses.MaxLength);
             user.HasIndex(u => u.NormalizedEmail).IsUnique().HasDatabaseName("ux_users_normalized_email");
             user.HasIndex(u => u.NormalizedUserName).HasDatabaseName("ux_users_normalized_user_name");
+
+            // The daily purge (2B2) walks deleted accounts in (purge_after, id) order.
+            user.HasIndex(u => new { u.PurgeAfter, u.Id }).HasFilter("purge_after is not null").HasDatabaseName("ix_users_purge_after");
             user.Property(u => u.SecurityStamp).IsRequired();
             user.Property(u => u.Locale).HasMaxLength(2);
         });
@@ -80,6 +83,9 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
         builder.HasIndex(t => t.ConsumedAt)
             .HasFilter("successor_protected is not null")
             .HasDatabaseName("ix_refresh_tokens_kept_copies");
+
+        // The daily retention job deletes tokens 30 days after they expired (2B2).
+        builder.HasIndex(t => t.ExpiresAt).HasDatabaseName("ix_refresh_tokens_expires_at");
     }
 }
 
@@ -151,5 +157,10 @@ internal sealed class AuditEventConfiguration : IEntityTypeConfiguration<AuditEv
         builder.Property(e => e.Id).UseIdentityAlwaysColumn();
         builder.Property(e => e.Details).HasColumnType("jsonb");
         builder.HasIndex(e => new { e.ActorId, e.OccurredAt }).HasDatabaseName("ix_audit_actor");
+
+        // The purge (2B2) finds an account's events by actor, target and details->>'user_id' (that one is an
+        // expression index, created in the AccountPurge migration's SQL); retention deletes them by age.
+        builder.HasIndex(e => e.TargetId).HasDatabaseName("ix_audit_target");
+        builder.HasIndex(e => e.OccurredAt).HasDatabaseName("ix_audit_occurred_at");
     }
 }

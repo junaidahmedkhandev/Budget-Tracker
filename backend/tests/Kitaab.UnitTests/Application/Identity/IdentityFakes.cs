@@ -45,6 +45,8 @@ public sealed class IdentityFakes : IUnitOfWork
 
     public FakeEmailLimiter EmailLimiter { get; } = new();
 
+    public FakeRegisterBudget RegisterBudget { get; } = new();
+
     public FakeAccessTokens AccessTokens { get; } = new();
 
     public FakeProtector Protector { get; } = new();
@@ -127,7 +129,14 @@ public sealed class IdentityFakes : IUnitOfWork
     }
 
     public RegisterHandler Register() =>
-        new(this, Accounts, EmailChanges, AddressLocks, Hashing, Breached, EmailHasher, EmailLimiter, Outbox, Audit, Entitlements, Time);
+        new(this, Accounts, EmailChanges, AddressLocks, Hashing, Breached, EmailHasher, RegisterBudget, Outbox, Audit, Entitlements, Time);
+
+    public ForgotPasswordHandler ForgotPassword() => new(this, Accounts, EmailHasher, EmailLimiter, Outbox, Audit, Time);
+
+    public DeleteAccountHandler DeleteAccount() => new(this, Accounts, Sessions, EmailChanges, UsedReauth, Outbox, Audit, Time);
+
+    public RestoreAccountHandler RestoreAccount() =>
+        new(this, Accounts, Logins, LinkTokens, Hashing, Breached, EmailHasher, Throttle, Outbox, Audit, Time);
 
     public GoogleSignInHandler GoogleSignIn() =>
         new(this, Accounts, EmailChanges, AddressLocks, Logins, Sessions, RefreshTokens, Google, EmailHasher, EmailLimiter, AccessTokens, Entitlements, Outbox, Audit, Time);
@@ -313,6 +322,32 @@ public sealed class FakeAccounts(IdentityFakes db) : IAccountStore
         };
         return Task.CompletedTask;
     }
+
+    public Task DeactivateAsync(Guid id, DateTimeOffset at, DateTimeOffset purgeAfter, string newSecurityStamp, CancellationToken cancellationToken)
+    {
+        Rows[id] = Rows[id] with { DeactivatedAt = at, PurgeAfter = purgeAfter, SecurityStamp = newSecurityStamp };
+        return Task.CompletedTask;
+    }
+
+    public Task RestoreAsync(Guid id, string passwordHash, string newSecurityStamp, CancellationToken cancellationToken)
+    {
+        Rows[id] = Rows[id] with
+        {
+            DeactivatedAt = null,
+            PurgeAfter = null,
+            PasswordHash = passwordHash,
+            SecurityStamp = newSecurityStamp,
+            EmailConfirmed = true,
+            PasswordUnconfirmed = false,
+        };
+        return Task.CompletedTask;
+    }
+
+    public Task ReactivateAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Rows[id] = Rows[id] with { DeactivatedAt = null, PurgeAfter = null };
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class FakeSessions(IdentityFakes db) : ISessionStore
@@ -460,11 +495,15 @@ public sealed class FakeHashing(IdentityFakes db) : IPasswordHashing
 
     public bool Busy { get; set; }
 
+    /// <summary>Runs during each <see cref="HashAsync"/> (to let time pass while a hash runs, as PBKDF2 takes ~100 ms).</summary>
+    public Action? OnHash { get; set; }
+
     public static string HashOf(string password) => "hash:" + password;
 
     public async Task<string> HashAsync(string normalizedPassword, CancellationToken cancellationToken)
     {
         using var slot = await AcquireAsync(cancellationToken);
+        OnHash?.Invoke();
         return slot.Hash(normalizedPassword);
     }
 
@@ -515,8 +554,14 @@ public sealed class FakeBreached : IBreachedPasswords
 {
     public HashSet<string> Breached { get; } = new(StringComparer.Ordinal);
 
-    public Task<bool> IsBreachedAsync(string normalizedPassword, CancellationToken cancellationToken) =>
-        Task.FromResult(Breached.Contains(normalizedPassword));
+    /// <summary>How many times HIBP would have been asked.</summary>
+    public int Checks { get; private set; }
+
+    public Task<bool> IsBreachedAsync(string normalizedPassword, CancellationToken cancellationToken)
+    {
+        Checks++;
+        return Task.FromResult(Breached.Contains(normalizedPassword));
+    }
 }
 
 public sealed class FakeEmailHasher : IEmailHasher
@@ -591,6 +636,20 @@ public sealed class FakeEmailLimiter : IEmailRateLimiter
         }
 
         Acquired.Add(Convert.ToHexString(emailHash));
+    }
+}
+
+/// <summary>Register's own budget: every attempt is recorded; <see cref="Full"/> makes it refuse (it never throws).</summary>
+public sealed class FakeRegisterBudget : IRegisterEmailBudget
+{
+    public List<string> Attempts { get; } = [];
+
+    public bool Full { get; set; }
+
+    public bool TryAcquire(byte[] emailHash)
+    {
+        Attempts.Add(Convert.ToHexString(emailHash));
+        return !Full;
     }
 }
 

@@ -26,6 +26,13 @@ public sealed class IdentitySecurityOptions
     [Range(1, 100)]
     public int AccountEmailsPerAddressPerHour { get; set; } = 3;
 
+    /// <summary>
+    /// Register's emails per normalized address per hour (PLAN §10.4; owner, 2B2): its own budget, shared with no
+    /// other endpoint, and silent (past it register sends nothing and still answers 202).
+    /// </summary>
+    [Range(1, 100)]
+    public int RegisterEmailsPerAddressPerHour { get; set; } = 3;
+
     public bool HasValidEmailHashKey()
     {
         try

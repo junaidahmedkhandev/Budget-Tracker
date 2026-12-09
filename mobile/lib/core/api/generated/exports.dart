@@ -22,6 +22,7 @@ export 'models/refresh_request.dart';
 export 'models/register_request.dart';
 export 'models/remote_config_dto.dart';
 export 'models/reset_password_request.dart';
+export 'models/restore_account_request.dart';
 export 'models/session_dto.dart';
 export 'models/sign_in_method_dto.dart';
 export 'models/signed_in_user.dart';

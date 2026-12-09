@@ -80,27 +80,88 @@ public sealed class AccountEmailHandlerTests
     }
 
     [Fact]
-    public async Task A_new_and_an_existing_address_take_the_same_path_one_hash_each()
+    public async Task A_new_an_active_a_deactivated_and_a_reserved_address_take_the_same_path_one_hash_each()
     {
-        _db.AddAccount();
+        var owner = _db.AddAccount();
+        _db.AddAccount("d@example.com", deactivatedAt: IdentityFakes.Start);
+        _db.EmailChanges.AddChange(new EmailChangeRecord(
+            Guid.CreateVersion7(), owner.Id, "old@example.com", "OLD@EXAMPLE.COM", SecurityStamps.Create(), IdentityFakes.Start, IdentityFakes.Start.AddDays(7)));
 
-        await RegisterAsync("ali@example.com");
-        await RegisterAsync("new@example.com");
+        foreach (var email in new[] { "ali@example.com", "new@example.com", "d@example.com", "old@example.com" })
+        {
+            await RegisterAsync(email);
+        }
 
-        _db.Hashing.Hashes.ShouldBe(2);
-        _db.EmailLimiter.Acquired.Count.ShouldBe(2);
-        _db.Commits.ShouldBe(2);
+        // The same answer and the same work (one hash, one budget try, one address lock, one commit) whatever the address.
+        _db.Hashing.Hashes.ShouldBe(4);
+        _db.RegisterBudget.Attempts.Count.ShouldBe(4);
+        _db.AddressLocks.Locked.Count.ShouldBe(4);
+        _db.EmailLimiter.Acquired.ShouldBeEmpty("register's budget shares nothing with forgot, resend, email change or Google");
+        _db.Commits.ShouldBe(4);
     }
 
     [Fact]
-    public async Task A_deactivated_address_gets_nothing()
+    public async Task A_deactivated_address_gets_a_fresh_deletion_email_with_no_device_and_nothing_else()
     {
-        _db.AddAccount(deactivatedAt: IdentityFakes.Start);
+        var deleted = _db.AddAccount(deactivatedAt: IdentityFakes.Start);
+
+        await RegisterAsync("ali@example.com", "another long password");
+
+        // 2B2 item 7: whoever registered and deleted the account mustn't leave the owner one email as the only way back.
+        _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.AccountDeletionScheduled, deleted.Id)]);
+        _db.Accounts.Rows.Values.ShouldHaveSingleItem().ShouldBe(deleted);
+        _db.Audit.Events.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            e => e.EventType.ShouldBe(AuditEvents.AccountDeletionEmailResent),
+            e => e.TargetId.ShouldBe(deleted.Id),
+            e => e.Details["via"].ShouldBe("register"));
+    }
+
+    [Fact]
+    public async Task Past_its_own_budget_register_queues_no_email_on_any_path_and_changes_nothing_else()
+    {
+        var verified = _db.AddAccount("v@example.com");
+        _db.AddAccount("u@example.com", confirmed: false);
+        _db.AddAccount("d@example.com", deactivatedAt: IdentityFakes.Start);
+        _db.RegisterBudget.Full = true;
+
+        foreach (var email in new[] { "v@example.com", "u@example.com", "d@example.com", "new@example.com" })
+        {
+            await RegisterAsync(email);
+        }
+
+        // Never a 429, which would say the address has an account; the new account still exists (resend sends its link).
+        _db.Outbox.Messages.ShouldBeEmpty();
+        _db.Accounts.Rows.Count.ShouldBe(4);
+        (await _db.Accounts.FindByEmailAsync("NEW@EXAMPLE.COM", CancellationToken.None)).ShouldNotBeNull().EmailConfirmed.ShouldBeFalse();
+        _db.Hashing.Hashes.ShouldBe(4);
+        _db.Audit.Types.ShouldBe(
+            [AuditEvents.RegistrationExistingEmail, AuditEvents.RegistrationExistingEmail, AuditEvents.AccountDeletionEmailResent, AuditEvents.AccountRegistered]);
+        _db.Accounts.Rows[verified.Id].ShouldBe(verified);
+    }
+
+    [Fact]
+    public async Task The_budget_is_taken_once_per_request_even_when_a_parallel_registration_wins_the_race()
+    {
+        _db.CommitFailures.Enqueue(new UniqueViolationException(IdentityConstraints.UsersNormalizedEmail, new InvalidOperationException("raced")));
+        _db.AfterRollback = () => _db.AddAccount("ali@example.com");
 
         await RegisterAsync("ali@example.com");
 
+        _db.RegisterBudget.Attempts.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_reserved_address_stays_silent_whatever_the_budget()
+    {
+        var owner = _db.AddAccount("now@example.com");
+        _db.EmailChanges.AddChange(new EmailChangeRecord(
+            Guid.CreateVersion7(), owner.Id, "old@example.com", "OLD@EXAMPLE.COM", SecurityStamps.Create(), IdentityFakes.Start, IdentityFakes.Start.AddDays(7)));
+
+        await RegisterAsync("old@example.com");
+
+        _db.RegisterBudget.Attempts.ShouldHaveSingleItem("taken whatever the address, so a reserved one looks like any other");
         _db.Outbox.Messages.ShouldBeEmpty();
-        _db.Accounts.Rows.Count.ShouldBe(1);
+        _db.Accounts.Rows.ShouldHaveSingleItem();
     }
 
     [Theory]
@@ -114,7 +175,7 @@ public sealed class AccountEmailHandlerTests
 
         error.Code.ShouldBe(code);
         error.Field.ShouldBe("password");
-        _db.EmailLimiter.Acquired.ShouldBeEmpty();
+        _db.RegisterBudget.Attempts.ShouldBeEmpty("the budget is taken after the input checks");
         _db.Outbox.Messages.ShouldBeEmpty();
     }
 
@@ -140,16 +201,19 @@ public sealed class AccountEmailHandlerTests
     }
 
     [Fact]
-    public async Task The_per_address_limit_applies_to_new_and_existing_addresses_alike()
+    public async Task The_shared_per_address_limit_applies_to_new_and_existing_addresses_alike_but_never_to_register()
     {
-        _db.AddAccount();
+        var account = _db.AddAccount();
         _db.EmailLimiter.Full = true;
 
-        await Should.ThrowAsync<RateLimitedException>(() => RegisterAsync("ali@example.com"));
-        await Should.ThrowAsync<RateLimitedException>(() => RegisterAsync("new@example.com"));
         await Should.ThrowAsync<RateLimitedException>(() => ResendAsync("ali@example.com"));
         await Should.ThrowAsync<RateLimitedException>(() => ForgotAsync("new@example.com"));
+        await Should.ThrowAsync<RateLimitedException>(() => ForgotAsync("ali@example.com"));
         _db.Outbox.Messages.ShouldBeEmpty();
+
+        // Register has its own budget (2B2), so a full shared limit doesn't touch it, and the reverse.
+        await RegisterAsync("ali@example.com");
+        _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.AlreadyRegistered, account.Id)]);
     }
 
     [Fact]
@@ -169,17 +233,27 @@ public sealed class AccountEmailHandlerTests
     }
 
     [Fact]
-    public async Task Forgot_queues_a_reset_link_only_for_an_active_account()
+    public async Task Forgot_queues_a_reset_link_for_an_active_account_and_a_fresh_deletion_email_for_a_deactivated_one()
     {
         var account = _db.AddAccount();
-        _db.AddAccount("d@example.com", deactivatedAt: IdentityFakes.Start);
+        var deleted = _db.AddAccount("d@example.com", deactivatedAt: IdentityFakes.Start);
+        _db.EmailChanges.AddChange(new EmailChangeRecord(
+            Guid.CreateVersion7(), account.Id, "old@example.com", "OLD@EXAMPLE.COM", SecurityStamps.Create(), IdentityFakes.Start, IdentityFakes.Start.AddDays(7)));
 
         await ForgotAsync("ali@example.com");
         await ForgotAsync("d@example.com");
         await ForgotAsync("nobody@example.com");
+        await ForgotAsync("old@example.com");
 
-        _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.PasswordResetLink, account.Id)]);
-        _db.Audit.Types.ShouldBe([AuditEvents.PasswordResetRequested]);
+        // A reserved address has no account, so it stays silent (2B1's rule); every call took the limit alike.
+        _db.Outbox.Messages.ShouldBe(
+        [
+            new EmailMessage(EmailMessageType.PasswordResetLink, account.Id),
+            new EmailMessage(EmailMessageType.AccountDeletionScheduled, deleted.Id),
+        ]);
+        _db.Audit.Types.ShouldBe([AuditEvents.PasswordResetRequested, AuditEvents.AccountDeletionEmailResent]);
+        _db.Audit.Events.Last().Details["via"].ShouldBe("forgot");
+        _db.EmailLimiter.Acquired.Count.ShouldBe(4);
     }
 
     [Fact]
@@ -242,7 +316,7 @@ public sealed class AccountEmailHandlerTests
         _db.Accounts.Rows[account.Id] = account with { DeactivatedAt = IdentityFakes.Start };
 
         (await EmailContent().CreateLinkTokenAsync(EmailLinkKind.VerifyEmail, account.Id, CancellationToken.None)).ShouldBeNull();
-        (await EmailContent().GetRecipientAsync(account.Id, CancellationToken.None)).ShouldBeNull();
+        (await EmailContent().GetRecipientAsync(account.Id, EmailMessageType.VerifyEmail, CancellationToken.None)).ShouldBeNull();
         await ShouldBeTokenInvalidAsync(() => VerifyAsync(account.Id, token));
     }
 
@@ -304,7 +378,7 @@ public sealed class AccountEmailHandlerTests
         (await EmailContent().GetSignInDeviceAsync(sessionId, CancellationToken.None))
             .ShouldBe(new Kitaab.Application.Identity.Contracts.SignInDevice("Redmi Note 11", "android", IdentityFakes.Start));
         (await EmailContent().GetSignInDeviceAsync(Guid.CreateVersion7(), CancellationToken.None)).ShouldBeNull();
-        (await EmailContent().GetRecipientAsync(account.Id, CancellationToken.None))
+        (await EmailContent().GetRecipientAsync(account.Id, EmailMessageType.NewSignIn, CancellationToken.None))
             .ShouldBe(new Kitaab.Application.Identity.Contracts.EmailRecipient("ali@example.com", "en"));
     }
 

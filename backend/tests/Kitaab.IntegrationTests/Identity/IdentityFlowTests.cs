@@ -279,8 +279,10 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
 
         await ShouldBeProblemAsync(await host.LoginResponseAsync(stranger, stored), HttpStatusCode.TooManyRequests, "rate_limited");
 
-        // The per-address limit (2 an hour here; the account's own registration used 1): case variants share it.
+        // The per-address limit (2 an hour here): case variants share it. The account's own registration took none of
+        // it: register has its own budget (2B2).
         var client = host.App(Guid.CreateVersion7());
+        (await client.PostAsJsonAsync("/v1/auth/password/forgot", new { email = $"ali.khan.{id}@EXAMPLE.COM" }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
         (await client.PostAsJsonAsync("/v1/auth/password/forgot", new { email = $"ALI.khan.{id}@example.com" }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
         await ShouldBeProblemAsync(
             await client.PostAsJsonAsync("/v1/auth/password/forgot", new { email = $"ali.KHAN.{id}@EXAMPLE.com" }, Cancel), HttpStatusCode.TooManyRequests, "rate_limited");

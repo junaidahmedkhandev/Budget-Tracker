@@ -79,6 +79,7 @@ internal sealed class IdentityHost : IAsyncDisposable
             ["RateLimits:EmailLinkTokensPerIpPerMinute"] = "1000",
             ["RateLimits:RefreshPerDevicePerMinute"] = "1000",
             ["Identity:AccountEmailsPerAddressPerHour"] = "100",
+            ["Identity:RegisterEmailsPerAddressPerHour"] = "100",
             ["Google:MetadataAddress"] = TestGoogleIssuer.MetadataAddress,
             ["Google:WebClientId"] = TestGoogleIssuer.WebClientId,
             ["Google:AndroidClientIds:0"] = TestGoogleIssuer.AndroidClientId,

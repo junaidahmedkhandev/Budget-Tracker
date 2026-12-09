@@ -7,6 +7,8 @@ namespace Kitaab.Application.Identity;
 /// password was set without proof that its setter controls the inbox (registration with the address
 /// unverified): only an emailed link (reset, finish sign-up), or a verify made while signed in to this
 /// account, clears it (PLAN §10.2, owner's 2A review item 10).
+/// <see cref="DeactivatedAt"/> and <see cref="PurgeAfter"/> are set together by a deletion (F37): the account is
+/// purged at <see cref="PurgeAfter"/> unless it's brought back first (ADR-0029).
 /// </summary>
 public sealed record Account(
     Guid Id,
@@ -18,7 +20,8 @@ public sealed record Account(
     string Locale,
     DateTimeOffset? DeactivatedAt,
     bool PasswordUnconfirmed,
-    DateTimeOffset CreatedAt = default);
+    DateTimeOffset CreatedAt = default,
+    DateTimeOffset? PurgeAfter = null);
 
 /// <summary>A sign-in on one device (identity.sessions).</summary>
 public sealed record Session(
@@ -98,6 +101,21 @@ public interface IAccountStore
     Task RevertEmailAsync(Guid id, string email, string normalizedEmail, string newSecurityStamp, CancellationToken cancellationToken);
 
     Task RecordSignInAsync(Guid id, DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The deletion (DELETE /v1/me): <see cref="Account.DeactivatedAt"/> and <see cref="Account.PurgeAfter"/> set,
+    /// and a new stamp, so every outstanding email link dies (a previous deletion's restore link too).
+    /// </summary>
+    Task DeactivateAsync(Guid id, DateTimeOffset at, DateTimeOffset purgeAfter, string newSecurityStamp, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The "Keep my account" restore (ADR-0029): no longer deactivated, and a password set through the emailed
+    /// link (a new hash and stamp, the address verified, <see cref="Account.PasswordUnconfirmed"/> cleared).
+    /// </summary>
+    Task RestoreAsync(Guid id, string passwordHash, string newSecurityStamp, CancellationToken cancellationToken);
+
+    /// <summary>Clears <see cref="Account.DeactivatedAt"/> and <see cref="Account.PurgeAfter"/> (an email-change revert cancelling a deletion).</summary>
+    Task ReactivateAsync(Guid id, CancellationToken cancellationToken);
 }
 
 public interface ISessionStore
@@ -232,6 +250,20 @@ public interface IEmailRateLimiter
     void Acquire(byte[] emailHash);
 }
 
+/// <summary>
+/// Register's own per-address budget for the emails it sends (PLAN §10.4; owner, 2B2): 3 an hour per
+/// normalized-email hash, in a partition shared with no other endpoint. Sharing forgot's would leak: register
+/// would use it up only when the address has an account, so counting forgot's 202s before its 429 would tell.
+/// </summary>
+public interface IRegisterEmailBudget
+{
+    /// <summary>
+    /// Takes one from the address's budget; false when it's used up. Never throws: register still answers 202
+    /// and only queues no email, since a 429 on that path alone would say the address has an account.
+    /// </summary>
+    bool TryAcquire(byte[] emailHash);
+}
+
 /// <summary>ES256 access tokens (PLAN §10.2).</summary>
 public interface IAccessTokenIssuer
 {
@@ -260,7 +292,15 @@ public interface IEmailLinkTokens
 
 public sealed record EmailLinkPayload(Guid UserId, byte[] Binding, DateTimeOffset ExpiresAt);
 
-/// <summary>A security-relevant event (identity.audit_events). Details hold IDs, enums and counts only, never PII.</summary>
+/// <summary>
+/// A security-relevant event (identity.audit_events). Details hold IDs, enums and counts only, never PII.
+/// <para>
+/// <b>A user ID goes in <see cref="Details"/> only under the key <c>user_id</c></b> (2B2): the account purge finds
+/// an account's events by <see cref="ActorId"/>, <see cref="TargetId"/> and <c>details-&gt;&gt;'user_id'</c> (all
+/// indexed) and pseudonymizes the ID in them (ADR-0020). An ID under any other key would survive the purge;
+/// the purge's leftover-ID scan test catches one.
+/// </para>
+/// </summary>
 public sealed record AuditEvent(
     string EventType,
     string ActorType,
