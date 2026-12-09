@@ -2,25 +2,217 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-07): 2B1 has started.** 2A and its close-out are merged: `main` is at
-  `f1936d2` (PR #9, the close-out; PR #8, 2A itself, is `0bc635a`). CI #14 and security #32 are green
-  on `f1936d2`.
+- **Current state (2026-12-09): 2B2 has started** on `phase-2-backend-deletion`, created from `main` at
+  `a25e9c2` (the merge commit of PR #10, 2B1). CI #28 and security #46 are green on `a25e9c2` (all 11
+  checks; unit 579, architecture 10, integration 309, none skipped).
 - **2B is split into two PRs** (owner, 2026-12-07; the plan is under "2B plan" below):
-  - **2B1** on `phase-2-backend-account`, created from `main` at `f1936d2`: Google sign-in, re-auth,
-    `/v1/me`, password and email changes (with the revert link), entitlements.
-  - **2B2** on `phase-2-backend-deletion`, created from `main` after 2B1 merges: `DELETE /v1/me`,
-    cancelling a deletion, the deletion email, the purge and the retention jobs.
-- **Next step**: CI on push 5d (the probe password without an apostrophe, and the owner's Urdu wording;
-  "2B1 progress" below) on PR #10, 2B1's last push. Once 5d is green, the owner merges PR #10 with a merge
-  commit, and 2B2 starts from `main` on `phase-2-backend-deletion` (its plan is under "2B plan" below).
-  **5d's own CI result isn't in this file** (it can't be in 5d itself): it's recorded in 2B2's first docs
-  commit. Claude reads CI with `gh` after each push.
+  - **2B1** on `phase-2-backend-account`: Google sign-in, re-auth, `/v1/me`, password and email changes
+    (with the revert link), entitlements. **Merged** (PR #10, `a25e9c2`).
+  - **2B2** on `phase-2-backend-deletion`: `DELETE /v1/me`, the "Keep my account" restore, the revert
+    cancelling a deletion, the deletion emails, the purge and the retention jobs. **Its approved plan is
+    under "2B2 plan" below**; it changes parts of the 2B plan's deletion section.
+- **Next step**: the push after the last row of "2B2 progress". After each push Claude reads CI with `gh`,
+  reports, and stops for the owner's review.
 - **GitHub CLI**: installed (2.106.1) and signed in, but not on the PATH of Claude's shells. Claude runs
   it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read CI.
 - **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
   recorded 2026-12-07 from PR #9's CI run summary ("Password hashing"), copied exactly by the owner:
   `One PBKDF2-HMAC-SHA512 hash at 210,000 iterations: median 109 ms of 5 (4 processors, Unix)`.
   This is CI's CPU, not staging's: staging measures again in Phase 4 (PLAN §19 Phase 4).
+
+### 2B2 progress (branch `phase-2-backend-deletion`)
+
+| Push | Contents | Local checks | CI |
+|---|---|---|---|
+| 1 | The approved 2B2 plan (below); push 5d's CI, the merge of PR #10 and `main`'s CI recorded; the 5d row's wording corrected to name the JSON escape for an apostrophe | the invisible-character check and its tests, `ci_changes_test.sh` | docs only |
+
+### 2B2 plan (approved by the owner on 2026-12-09, with changes)
+
+Builds on the 2B plan's "Deletion and purge" section and "Notes for 2B2". Where they differ, this plan wins.
+Scope: `DELETE /v1/me`, the "Keep my account" restore, the revert cancelling a deletion, the deletion
+emails, the purge, the retention jobs (F37, ADR-0020, ADR-0029).
+
+**Found while planning** (fixed in push 2):
+- **The dispatcher dropped `email_changed` for a deactivated account** (`GetRecipientAsync` returns null for
+  one). Whoever confirmed a change and then called `DELETE /v1/me` before the dispatch stopped the owner
+  from ever getting the revert link.
+- **`refresh_reuse_detected` keeps the user ID in `details.user_id`** (`Refresh.cs`), so the purge must
+  pseudonymize `details` too, not only `actor_id` and `target_id`.
+
+**Owner's answers** (2026-12-09):
+1. The reset stays as merged (password policy before the token). The restore checks the token first.
+2. `account_deletion_scheduled` names the device that deleted the account, in `<bdi>`.
+3. On the revert path, one email: `account_deletion_cancelled` with the 1-hour reset link.
+
+**1. Deleting after an email change: the revert cancels the deletion.** The alternative, sending the
+deletion email to the previous address too, was rejected: its "Keep my account" link would restore the
+account under the attacker's address, which Forgot password could then take back.
+- The revert works on a deactivated account while `now < purge_after` and its change record is unexpired.
+  It does everything 2B1's revert does (old address back, password and every Google link removed, every
+  session ended, a new stamp, change records and request deleted), and also clears `deactivated_at` and
+  `purge_after`.
+- It then sends `account_deletion_cancelled` (the address is back, the deletion is cancelled, set a
+  password with this 1-hour reset link) instead of `password_reset_link`. The audit event is
+  `email_reverted` with `deletion_cancelled: true`.
+- **The restore keeps the `email_changes` rows**, so a later revert still wins.
+- Tests, both orders (integration, with unit twins on the fakes):
+  - The attacker changes the address, deletes, restores with "Keep my account", signs in and links a
+    Google account. The owner's revert still wins: the old address back, no password, no `user_logins`,
+    every session ended (`email_reverted`), including the attacker's new one. The attacker's password and
+    Google sign-in get 401.
+  - The owner reverts first: the attacker's "Keep my account" link gets the identical `token_invalid` body,
+    and nothing changes.
+  - The attacker confirms and deletes before the dispatch: `email_changed` is still sent, and its revert
+    cancels the deletion.
+
+**2. The purge leaves no ID behind.**
+- **Audit events are kept, pseudonymized** (ADR-0020): one random v4 UUID per account, no mapping kept.
+  - The account's rows are found by `actor_id`, `target_id` and `details->>'user_id'` (indexed), never by
+    a text search of `details`, which would read every audit row for every purged account (owner's change
+    1). In those rows, the ID is replaced in `actor_id`, `target_id` and anywhere in `details`.
+  - **The rule, written in `AuditEvent`'s doc comment**: a user ID goes in `details` only under the key
+    `user_id`. The leftover scan catches anything else.
+- **The purge job takes no user ID**: a recurring job with no arguments that sweeps every account past
+  `purge_after`. A failure on one account is caught in the job and logged with only the exception type and
+  the SQLSTATE (Npgsql's `Detail` can quote key values), so no ID reaches Hangfire's state, the logs or
+  Sentry.
+- **The leftover scan** (integration): every table of every non-system schema, from
+  `information_schema.tables` (so later schemas are covered), with `x::text ilike any(@needles)` over the
+  whole row. It runs in a host with Hangfire on, after the dispatches went through Hangfire and the purge
+  job was triggered through Hangfire, so `hangfire` holds real job rows.
+  - **Needles**, each unique to the test (owner's change 3): the user ID in `D` and `N` formats, the current
+    and every old address, the Google address (`user_logins.provider_display_name`), the device name and
+    the device ID (which stays the same across accounts on a phone).
+  - **The login-throttle row for every address** (current and old) is checked gone by its HMAC: a text
+    search can't find a hashed address.
+  - **The purge's own logs and traces** are checked for the user ID and every address (owner's change 4).
+- **What stays** holds no user ID: the pseudonymized audit rows, and session IDs as targets of
+  session-level audit events (random IDs whose rows are gone). Database backups: ADR-0013 (up to 60 days
+  after deletion).
+
+**3. The restore** (`POST /v1/auth/account/restore {userId, token, newPassword}` → 204): anonymous (the
+token is the proof), the email-link rate class, no device headers (added to `DeviceHeaders`' exemptions).
+- **Its own token path** (owner's change 5): the kind `RestoreAccount`, bound to the stamp after the
+  deletion and the address, expiring exactly at `purge_after`, created only for a deactivated account.
+  `CreateLinkTokenAsync` keeps refusing deactivated accounts for every other kind.
+- **Order**: the token check without a lock (payload, user ID, deactivated, `now < purge_after`, binding);
+  then the password policy and HIBP (with a valid link, a weak password gets the `password_*` 400s and the
+  link stays usable); the hash with nothing open; then a short transaction that locks the row and checks
+  everything again with a fresh clock reading.
+- **In the transaction**: `deactivated_at` and `purge_after` cleared; the password set through the link (the
+  address verified, `password_unconfirmed = false`) with a new stamp; the unproven Google links removed;
+  the login delay cleared; `email_changes` kept; `account_restored`; an audit event.
+- **Every refusal is the single `token_invalid`**: malformed, tampered, another kind, another user's, at
+  or after `purge_after`, used, a rotated stamp, an active account, a purged account.
+
+**4–6.** The Google address is a scan needle. **The reservation ends with the purge** (it deletes
+`email_changes`; the test then registers the old address and gets an account); deactivation keeps those rows
+and deletes only the pending request. **Lock order**: `DELETE /v1/me`, the restore and the purge take only
+the row lock (they claim no address; the purge only releases); the revert keeps 2B1's order (addresses,
+then the row).
+
+**7. A fresh restore link from register and forgot** (owner's decision; replaces the 2B plan's "register,
+forgot and resend: 202 with no email"). Anyone can register someone else's address, re-authenticate with
+their own password and delete at once; the real owner would then be locked out of their address for 30
+days with one email, maybe in spam, as their only way back.
+- `POST /v1/auth/register` and `POST /v1/auth/password/forgot` on a **deactivated** account send a fresh
+  `account_deletion_scheduled` (a new "Keep my account" link) to its current address. Always 202, with
+  the same timing as today. `/email/resend` stays silent. An address reserved by another account's change
+  record stays silent (2B1's rule).
+- **Limits**: forgot keeps its per-address limit (`IEmailRateLimiter`, 3 an hour) before the lookup.
+  **Register's emails to an existing account** (`already_registered`, `finish_sign_up` and this one) take
+  the same per-address budget **silently**: once used up nothing is queued and the answer is still 202,
+  never 429, which would say the address has an account. This also closes the gap for the two existing
+  emails.
+- A resent email has no session behind it, so it leaves out the "deleted from this device" line (tested in
+  both languages).
+- Tests: someone registers A and deletes; the owner registers A, gets the email and restores (verified,
+  `password_unconfirmed` false, the first person's password 401). Forgot on a deactivated account sends
+  it; a reserved address sends nothing. Register past the per-address limit queues nothing and answers 202,
+  for an active and a deactivated account. The "same 202 and timing" checks include the deactivated case.
+
+**8. The matrix and scrubbing.** `DELETE /v1/me` (`delete_account`) gets the full matrix (anonymous, another
+user including B's reauthToken with A's access token, a revoked session, a deactivated account, every bad
+reauthToken including a used one, a reauthToken as the bearer; an unverified account allowed) and joins the
+lists' coverage test. The restore joins the email-link refusal test. The 2B2 whole-flow scrubbing test
+(register, verify, re-auth, delete, the deletion email, restore, re-auth, delete again) ends with the Sentry
+probe: a restore with a valid link while `ThrowingPasswordHashing` is armed. Every secret is letters, digits
+and spaces only.
+
+**The dispatcher and deactivated accounts** (owner's change 5):
+- `email_changed` is sent whatever the account's state.
+- `account_deletion_scheduled` is sent only while the account is still deactivated (a restore before the
+  dispatch sends no "will be deleted" email with a dead link).
+- Everything else is skipped as today. Tested: a `new_sign_in` queued just before the deletion isn't sent.
+
+**Deletion** (`DELETE /v1/me`, signed in and `delete_account`; verification not required) → 202, one
+transaction: the `jti` consumed; `deactivated_at`, `purge_after = now + 30 days` and a new stamp (every older
+link dies, a previous restore link too); every session ended (`account_deactivated`), revoking every refresh
+token and erasing the kept copies; the pending request deleted, `email_changes` kept; an audit event;
+`account_deletion_scheduled` with the deleting session's ID. Elsewhere: login and Google → 401
+`auth_account_deactivated`; every email link → `token_invalid` except the restore and the revert.
+
+**The 30-day edge.** The restore and the revert are refused once `now ≥ purge_after`, checked again under the
+row lock, whether or not the purge has run (for the revert this is redundant: its 7-day record expires
+first). The purge locks each row with `SKIP LOCKED` and checks `deactivated_at is not null and purge_after
+<= now` again; a restore or revert holding the row makes it skip the account (and clears `purge_after`), and
+a purge holding it makes the restore wait and find no row (`token_invalid`). Tests (`FakeTimeProvider`): a
+restore one tick before succeeds, at `purge_after` it's refused without a purge, a purge skips a row another
+transaction holds, a restore after the purge is `token_invalid`.
+
+**The purge** (daily, 03:30 UTC):
+- **Order and failures** (owner's change 2): candidates in order of `purge_after`, then `id`, always after
+  the last one seen, in batches of 50, one transaction per account. A failing account is skipped in this
+  run and tried again the next day, so it can't stop the run or make it loop. Failures are counted in a
+  metric and a warning, with no IDs. Tested with one account that always fails while the others are purged.
+- **Each account**: the row locked and checked again; audit rows pseudonymized; its outbox rows
+  (`payload->>'userId'`); the login-throttle rows of its current and old addresses; `email_change_requests`
+  and `email_changes`; `IAccountPurgeStep`s (later phases); the user, with the cascade (`used_reauth_tokens`,
+  `user_plans`, refresh tokens, sessions, `user_logins`, `user_tokens`, `user_claims`); `account_purged`
+  against the pseudonym. Logs carry counts only.
+- Tests: the approved list (the edge, a re-run is a no-op, other users untouched, two pseudonyms, one
+  account's failure rolls back only it) plus the scan.
+
+**Retention** (daily, 04:00 UTC): audit events 12 months; processed outbox rows 7 days; refresh tokens 30 days
+after expiry; expired `email_change_requests` and `email_changes`; `used_reauth_tokens` after their expiry.
+
+**Migration `AccountPurge`** (merged migrations untouched): `ix_users_purge_after` (partial), the audit
+indexes for `target_id`, `occurred_at` and a partial expression index on `details->>'user_id'`, an outbox
+index on `payload->>'userId'` and one for processed rows. Each is checked against the existing indexes while
+building; the migration test covers the upgrade from 2B1's schema.
+
+**Emails** (en/ur, in the previews, any address or device name in `<bdi>` asserted in both languages; Urdu
+listed below for review; `/restore-account` joins 2F's pages):
+
+| Type | To | Contents |
+|---|---|---|
+| `account_deletion_scheduled` | the deactivated account's address | the purge date, the device that deleted it (left out when resent from register or forgot), the "Keep my account" link (`/restore-account`) |
+| `account_restored` | the account's address | restored and a new password set; if this wasn't you, reset your password |
+| `account_deletion_cancelled` | the restored address | the address is back and the deletion cancelled; set a password (1-hour link, `/reset-password`) |
+
+**Docs** (owner's change 6):
+- PLAN §10.3: a row for `POST /v1/auth/account/restore`; the revert row says it also cancels a pending
+  deletion; the `POST /v1/auth/google` row lists `409 auth_link_requires_sign_in`.
+- PLAN §7: retention rows for `email_change_requests`, `email_changes` (7 days) and `used_reauth_tokens`
+  (after expiry).
+- PLAN §10.2: the deactivated-account rules, including item 7. §10.4: the restore in the email-link class
+  and the device-header exemptions.
+- ADR-0029: the "Keep my account" link lasts until `purge_after`; the revert cancels a deletion;
+  `email_changed` reaches a deactivated account; item 7.
+- ADR-0020: `details` pseudonymized; no user ID in job arguments.
+- Database backups: a pointer to ADR-0013, no new text.
+
+**Pushes** (each after build, format, `dotnet test`, the coverage gate, the invisible-character check after
+every `git add`, and the script tests; CI read with `gh`, reported, then the owner's review):
+1. This plan and the records.
+2. Migration `AccountPurge`; `DELETE /v1/me`; the restore; the revert on a deactivated account; the
+   dispatcher rules; item 7; the three emails; `openapi.json` and mobile's DTOs in the same commit.
+3. The purge, retention, and the scan, edge, race and failing-account tests.
+4. The matrix, the refusal and scrubbing tests, and the docs.
+
+**Risks**: CI is the first to run the Docker tests (pushes per part). The whole-row `::text` scan is slow on
+big tables, which only matters in a test database. The silent per-address budget on register must keep the
+same timing (the budget check runs in every case, before the lookup).
 
 ### 2B1 progress (branch `phase-2-backend-account`)
 
@@ -36,7 +228,7 @@
 | 5 | `GET /v1/entitlements` (`{plan, features, quotas}`, `Cache-Control: private, no-cache`; mobile DTOs regenerated); **a fix found by the matrix**: the re-auth filter also refuses an already-used `jti` (see below); the matrix for every 2B1 endpoint (a session revoked from another device, a deactivated account, a reauthToken as the bearer, every bad reauthToken on every reauth endpoint, an unverified address, another user's token) and a test that the lists cover every signed-in and reauth row; the email-change links refusing every wrong token with one identical answer; the scrubbing of 2B1's secrets in logs, traces, Sentry, audit events and Hangfire's stored jobs; the entitlement flows | backend: build, format, 898 tests (799 passed, 99 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | `d9e04d4`: security #42 green; **CI #24 failed** with 2 of 309 integration tests (unit 579 and architecture 10 passed), both mistakes in the new tests (see below). Fixed in push 5b |
 | 5b | CI #24's two test fixes; PLAN §10.2 and ADR-0028 note that a body that doesn't bind is ASP.NET Core's 400 before the filters | backend: build, format, 898 tests (799 passed, 99 skipped: Docker); the invisible-character check | **green** on PR #10 (`f900317`): CI #25 and security #43, all 11 checks; unit 579, architecture 10, integration 309, none skipped. The owner agreed with both test fixes (2026-12-08) |
 | 5c | The owner's review of 5b. **The Sentry check now runs on a real error event**: both whole-flow scrubbing tests (2A's and 2B1's) end with a request that hits an unhandled exception whose message holds the password (a wrapper of `IPasswordHashing`, armed for one hash): 2B1's is a signed-in `/v1/me/password` with a valid `X-Reauth-Token`, 2A's a reset with a fresh link's token. Each asserts the envelopes aren't empty and hold `ScrubbingProbeException`, then runs the secrets check on them; breadcrumbs are kept in these tests (production keeps none), so the earlier requests' ride along. The test class joins the Sentry collection (one SDK per process). **The previews name an address** (`ali.new@example.com`) in `email_change_requested` and `email_changed`, asserted inside `<bdi>` in both languages | backend: build, format, 898 tests (799 passed, 99 skipped: Docker), the previews rendered locally; the invisible-character check | **green** on PR #10 (`3edd2a4`): CI #26 and security #44, all 11 checks; unit 579, architecture 10, integration 309, none skipped. Both whole-flow tests saw the probe's error event and no secret in it. **Approved by the owner**, with two last changes (5d) |
-| 5d | The owner's review of 5c: the probe password is letters, digits and spaces only (`"the probe secret pass 9393"`), since a JSON encoder may write an apostrophe as `'`, which a plain `ShouldNotContain` wouldn't match; the owner's Urdu wording in `ur.json` for `email_change_requested`, `email_changed` and `email_change_address_taken`, and "Google سائن اِن" as a noun in `google_linked`, `google_unlinked` and `email_changed` (the English is unchanged) | backend: build, format, 898 tests (799 passed, 99 skipped: Docker), the previews rendered locally; the invisible-character check | recorded in 2B2's first docs commit |
+| 5d | The owner's review of 5c: the probe password is letters, digits and spaces only (`"the probe secret pass 9393"`), since a JSON encoder may write an apostrophe as the escape `\u0027`, which a plain `ShouldNotContain` wouldn't match; the owner's Urdu wording in `ur.json` for `email_change_requested`, `email_changed` and `email_change_address_taken`, and "Google سائن اِن" as a noun in `google_linked`, `google_unlinked` and `email_changed` (the English is unchanged) | backend: build, format, 898 tests (799 passed, 99 skipped: Docker), the previews rendered locally; the invisible-character check | **green** on PR #10 (`1ba78fb`): CI #27 and security #45, all 11 checks; unit 579, architecture 10, integration 309, none skipped (recorded in 2B2's first docs commit). **The owner merged PR #10** with the merge commit `a25e9c2`: CI #28 and security #46 green on `main`, all 11 checks, the same counts |
 
 **CI round on push 5** (`d9e04d4`, CI #24), two failures in the new matrix tests, both the tests' own mistakes:
 1. `Another_users_token_only_ever_reads_or_changes_its_own_account` (`IdentityHost.cs:181`, from line 334:
@@ -372,7 +564,8 @@ Phase 2 items 1, 2, 8, 11 and 13, SPEC F2, F36 and F37, ADR-0012 and ADR-0020. *
     email-change request deleted (the `email_changes` rows are kept: see "Notes for 2B2"); an audit event; the `account_deletion_scheduled` email with the "Keep my account" link.
   - The dispatcher sends that one type to a deactivated account (an explicit, tested exception).
 - **A deactivated account elsewhere** (no enumeration):
-  - Register, forgot and resend: 202 with no email.
+  - Register, forgot and resend: 202 with no email. **Replaced by the 2B2 plan's item 7**: register and
+    forgot resend `account_deletion_scheduled`.
   - Login: the right password → 401 `auth_account_deactivated`.
   - Google → 401 `auth_account_deactivated`.
   - Every email link → `token_invalid`, except the cancel link.
