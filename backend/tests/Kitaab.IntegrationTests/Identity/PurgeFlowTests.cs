@@ -266,7 +266,7 @@ public sealed class PurgeFlowTests(PostgresServer postgres, MailServer mail)
 
         host.Services.GetRequiredService<IRecurringJobManager>().Trigger(RecurringJobsRegistration.AccountPurge);
         await WaitUntilAsync(
-            async () => await CountAsync(npgsql, "select count(*) from hangfire.job where invocationdata like '%PurgeAccountsAsync%' and statename = 'Succeeded'") > 0,
+            async () => await CountAsync(npgsql, "select count(*) from hangfire.job where invocationdata::text like '%PurgeAccountsAsync%' and statename = 'Succeeded'") > 0,
             "the purge job");
         lock (spans)
         {

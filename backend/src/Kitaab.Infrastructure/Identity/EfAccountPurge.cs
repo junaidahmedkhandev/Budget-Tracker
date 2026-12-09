@@ -19,14 +19,14 @@ internal sealed class EfAccountPurgeStore(KitaabDbContext db) : IAccountPurgeSto
         var rows = after is null
             ? db.Database.SqlQuery<CandidateRow>(
                 $"""
-                 select id as "Id", purge_after as "PurgeAfter" from identity.users
+                 select id, purge_after from identity.users
                  where deactivated_at is not null and purge_after is not null and purge_after <= {now}
                  order by purge_after, id
                  limit {limit}
                  """)
             : db.Database.SqlQuery<CandidateRow>(
                 $"""
-                 select id as "Id", purge_after as "PurgeAfter" from identity.users
+                 select id, purge_after from identity.users
                  where deactivated_at is not null and purge_after is not null and purge_after <= {now}
                    and (purge_after, id) > ({after.PurgeAfter}, {after.Id})
                  order by purge_after, id
