@@ -558,8 +558,8 @@ go_router and sentry_flutter).
 | PostgreSQL | 18 (image `postgres:18.7`) | PostgreSQL | Local and Testcontainers; DO Managed PostgreSQL 18 in the cloud |
 | Mailpit | `axllent/mailpit:v1.34.1` | MIT | Local email |
 | SeaweedFS (S3 gateway) | `chrislusf/seaweedfs:4.56`, by digest | Apache-2.0 | Local object storage (ADR-0018). RustFS is the fallback. Runs as `weed mini` (one process); the keys come from `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` and the bucket from `S3_BUCKET`, so no config file holds credentials. `-s3.autoCreateBucket=false`, like Spaces |
-| ASP.NET runtime image | `mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra`, by digest | MIT | API container and migration bundle (`backend/Dockerfile` targets `api` and `migrations`). Must be the **`-extra`** variant, which includes ICU and tzdata. The plain chiseled image runs in invariant-globalization mode, which breaks NFKC (norm-v1, §6.12) |
-| .NET SDK image | `mcr.microsoft.com/dotnet/sdk:10.0.404-noble`, by digest | MIT | Build stage of `backend/Dockerfile` |
+| ASP.NET runtime image | `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`, by digest (10.0.15 until 2B2 push 2c: CVE-2026-136270 in its libc6) | MIT | API container and migration bundle (`backend/Dockerfile` targets `api` and `migrations`). Must be the **`-extra`** variant, which includes ICU and tzdata. The plain chiseled image runs in invariant-globalization mode, which breaks NFKC (norm-v1, §6.12) |
+| .NET SDK image | `mcr.microsoft.com/dotnet/sdk:10.0.405-noble`, by digest (the SDK of the 10.0.16 release; 10.0.404 until 2B2 push 2c) | MIT | Build stage of `backend/Dockerfile` |
 | Aspire dashboard (optional) | pinned in Phase 1 | MIT | Viewing OpenTelemetry data locally |
 | gitleaks | 8.30.1 | MIT | Secret scanning of the whole history (GitHub's own secret scanning is paid for private repos) |
 | OSV-Scanner | pinned in Phase 1 Part B | Apache-2.0 | `pubspec.lock` vulnerabilities |
