@@ -24,7 +24,28 @@
 
 | Push | Contents | Local checks | CI |
 |---|---|---|---|
-| 1 | The approved 2B2 plan (below); push 5d's CI, the merge of PR #10 and `main`'s CI recorded; the 5d row's wording corrected to name the JSON escape for an apostrophe | the invisible-character check and its tests, `ci_changes_test.sh` | docs only |
+| 1 | The approved 2B2 plan (below); push 5d's CI, the merge of PR #10 and `main`'s CI recorded; the 5d row's wording corrected to name the JSON escape for an apostrophe | the invisible-character check and its tests, `ci_changes_test.sh` | docs only (no PR yet, so no CI ran) |
+| 2 | First commit: the owner's two corrections to the plan (register's own budget; per-account scan needles). Then: migration `AccountPurge` (only indexes: `ix_users_purge_after` on (purge_after, id), `ix_refresh_tokens_expires_at`, `ix_outbox_processed`, `ix_audit_occurred_at`, `ix_audit_target`, and the expression indexes `ix_audit_details_user_id` and `ix_outbox_user` in its SQL); `DELETE /v1/me`; `POST /v1/auth/account/restore` (the `RestoreAccount` link kind and its own token path); the revert on a deactivated account cancelling the deletion; the dispatcher's per-type recipient rule; item 7 (register and forgot resend the deletion email; register's own silent budget); the emails `account_deletion_scheduled` (an optional device paragraph), `account_restored`, `account_deletion_cancelled` (en/ur); the `AuditEvent` rule for `user_id`; the matrix rows for both endpoints (DELETE /v1/me in the full matrix already); mobile DTOs regenerated | backend: build, format, 948 tests (834 passed, 114 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | see below |
+
+**Decisions and changed tests in push 2** (for the owner's review):
+- **Existing tests changed to the owner's new rules**, none weakened: register no longer takes the shared
+  per-address limit, so the unit test that expected register to answer 429 now checks it never does (and that
+  forgot and resend still do), and `One_email_normalization_…` now gets 2 forgot calls before the 429 (the
+  account's own registration no longer uses one). The forgot and register tests for a deactivated account now
+  expect the fresh deletion email (item 7).
+- **The matrix and a successful delete**: a delete ends every session, so the "used reauthToken" case for
+  `DELETE /v1/me` records the token's `jti` directly (as a parallel request that won would) and checks the 403
+  and that nothing was deleted. In the verified-only test, the request without a token now goes first and the
+  delete is the last row.
+- **The deletion email's time**: the device paragraph says when and from which device it was deleted
+  (`{{time}}`); the purge date is `{{until}}`. A resend has neither the device nor that time, so its paragraph
+  goes (`{{if_device}}` marks it in the templates).
+- **Correction to the plan's wording**: after the owner's revert, the attacker's Google account can't sign in
+  to the owner's account, but signing in with it isn't a 401: its `sub` is no longer linked and its Gmail
+  address has no account, so Google sign-in creates a separate new account, as for anyone. The test checks it
+  never reaches the owner's account.
+- **Audit events**: `account_deletion_requested`, `account_restored` and `account_deletion_email_resent` (with
+  `via: register|forgot`); `email_reverted` gains `deletion_cancelled`.
 
 ### 2B2 plan (approved by the owner on 2026-12-09, with changes)
 
@@ -1626,6 +1647,11 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
   wasn't the owner) and `verify_email_in_app` (push 2b: confirm in the app; the link doesn't work in a
   browser). Push 3: `password_changed`, `password_added` and `google_unlinked`. Push 4: `email_change_verify`,
   `email_change_requested`, `email_change_address_taken` and `email_changed`. All are in CI's "emails" artifact.
+- The same file (Phase 2, 2B2 push 2), same style: `account_deletion_scheduled` (the account will be deleted on
+  a date; the device that deleted it; "Keep my account" with a new password), its resent form without the
+  device line (`account_deletion_scheduled.resent.ur.html` in the artifact), `account_restored` (restored with a
+  new password; reset now if it wasn't you) and `account_deletion_cancelled` (the address is back, the deletion
+  cancelled; a 1-hour link to choose a password). "حذف" for delete, "بحال" for restore.
 
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
