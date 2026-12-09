@@ -79,25 +79,82 @@ public sealed class AccountEmailHandlerTests
         _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.FinishSignUp, existing.Id)]);
     }
 
-    [Fact]
-    public async Task A_new_an_active_a_deactivated_and_a_reserved_address_take_the_same_path_one_hash_each()
-    {
-        var owner = _db.AddAccount();
-        _db.AddAccount("d@example.com", deactivatedAt: IdentityFakes.Start);
-        _db.EmailChanges.AddChange(new EmailChangeRecord(
-            Guid.CreateVersion7(), owner.Id, "old@example.com", "OLD@EXAMPLE.COM", SecurityStamps.Create(), IdentityFakes.Start, IdentityFakes.Start.AddDays(7)));
+    /// <summary>A new, an active, a deactivated and a reserved address (the reservation is the active account's old address).</summary>
+    private static readonly string[] FourAddresses = ["new@example.com", "ali@example.com", "d@example.com", "old@example.com"];
 
-        foreach (var email in new[] { "ali@example.com", "new@example.com", "d@example.com", "old@example.com" })
+    private (Account Active, Account Deactivated) AddActiveDeactivatedAndReserved()
+    {
+        var active = _db.AddAccount();
+        var deactivated = _db.AddAccount("d@example.com", deactivatedAt: IdentityFakes.Start);
+        _db.EmailChanges.AddChange(new EmailChangeRecord(
+            Guid.CreateVersion7(), active.Id, "old@example.com", "OLD@EXAMPLE.COM", SecurityStamps.Create(), IdentityFakes.Start, IdentityFakes.Start.AddDays(7)));
+        return (active, deactivated);
+    }
+
+    [Fact]
+    public async Task Register_takes_the_shared_limit_once_for_a_new_an_active_a_deactivated_and_a_reserved_address_before_the_lookup()
+    {
+        var (active, deactivated) = AddActiveDeactivatedAndReserved();
+        var hashesBefore = new List<int>();
+        _db.EmailLimiter.OnAcquire = () =>
+        {
+            _db.TransactionOpen.ShouldBeFalse("taken before the lookup, which runs in the transaction");
+            hashesBefore.Add(_db.Hashing.Hashes);
+        };
+
+        foreach (var email in FourAddresses)
         {
             await RegisterAsync(email);
         }
 
-        // The same answer and the same work (one hash, one budget try, one address lock, one commit) whatever the address.
+        // One take per request, keyed by the address, before its hash; then the same work (one hash, one address
+        // lock, one commit) whatever the address, as since 2A.
+        _db.EmailLimiter.Acquired.ShouldBe([.. FourAddresses.Select(e => Convert.ToHexString(_db.EmailHasher.Hash(EmailAddresses.Normalize(e))))]);
+        hashesBefore.ShouldBe([0, 1, 2, 3]);
         _db.Hashing.Hashes.ShouldBe(4);
-        _db.RegisterBudget.Attempts.Count.ShouldBe(4);
         _db.AddressLocks.Locked.Count.ShouldBe(4);
-        _db.EmailLimiter.Acquired.ShouldBeEmpty("register's budget shares nothing with forgot, resend, email change or Google");
         _db.Commits.ShouldBe(4);
+
+        // Emails on every path again: the verify link, the owner told, the deletion email resent (item 7); a reserved
+        // address stays silent.
+        var created = _db.Accounts.Rows.Values.Single(a => a.NormalizedEmail == "NEW@EXAMPLE.COM");
+        _db.Outbox.Messages.ShouldBe(
+        [
+            new EmailMessage(EmailMessageType.VerifyEmail, created.Id),
+            new EmailMessage(EmailMessageType.AlreadyRegistered, active.Id),
+            new EmailMessage(EmailMessageType.AccountDeletionScheduled, deactivated.Id),
+        ]);
+    }
+
+    [Fact]
+    public async Task With_the_limit_used_up_register_answers_429_for_all_four_alike_before_any_hash_account_or_email()
+    {
+        AddActiveDeactivatedAndReserved();
+        var accounts = _db.Accounts.Rows.Count;
+        _db.EmailLimiter.Full = true;
+
+        foreach (var email in FourAddresses)
+        {
+            await Should.ThrowAsync<RateLimitedException>(() => RegisterAsync(email), email);
+        }
+
+        _db.Hashing.Hashes.ShouldBe(0);
+        _db.Accounts.Rows.Count.ShouldBe(accounts);
+        _db.AddressLocks.Locked.ShouldBeEmpty();
+        _db.Outbox.Messages.ShouldBeEmpty();
+        _db.Audit.Events.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_limit_is_taken_once_even_when_a_parallel_registration_wins_the_race()
+    {
+        _db.CommitFailures.Enqueue(new UniqueViolationException(IdentityConstraints.UsersNormalizedEmail, new InvalidOperationException("raced")));
+        _db.AfterRollback = () => _db.AddAccount("ali@example.com");
+
+        await RegisterAsync("ali@example.com");
+
+        _db.EmailLimiter.Acquired.ShouldHaveSingleItem("not again on the retry");
+        _db.Hashing.Hashes.ShouldBe(1);
     }
 
     [Fact]
@@ -116,54 +173,6 @@ public sealed class AccountEmailHandlerTests
             e => e.Details["via"].ShouldBe("register"));
     }
 
-    [Fact]
-    public async Task Past_its_own_budget_register_queues_no_email_on_any_path_and_changes_nothing_else()
-    {
-        var verified = _db.AddAccount("v@example.com");
-        _db.AddAccount("u@example.com", confirmed: false);
-        _db.AddAccount("d@example.com", deactivatedAt: IdentityFakes.Start);
-        _db.RegisterBudget.Full = true;
-
-        foreach (var email in new[] { "v@example.com", "u@example.com", "d@example.com", "new@example.com" })
-        {
-            await RegisterAsync(email);
-        }
-
-        // Never a 429, which would say the address has an account; the new account still exists (resend sends its link).
-        _db.Outbox.Messages.ShouldBeEmpty();
-        _db.Accounts.Rows.Count.ShouldBe(4);
-        (await _db.Accounts.FindByEmailAsync("NEW@EXAMPLE.COM", CancellationToken.None)).ShouldNotBeNull().EmailConfirmed.ShouldBeFalse();
-        _db.Hashing.Hashes.ShouldBe(4);
-        _db.Audit.Types.ShouldBe(
-            [AuditEvents.RegistrationExistingEmail, AuditEvents.RegistrationExistingEmail, AuditEvents.AccountDeletionEmailResent, AuditEvents.AccountRegistered]);
-        _db.Accounts.Rows[verified.Id].ShouldBe(verified);
-    }
-
-    [Fact]
-    public async Task The_budget_is_taken_once_per_request_even_when_a_parallel_registration_wins_the_race()
-    {
-        _db.CommitFailures.Enqueue(new UniqueViolationException(IdentityConstraints.UsersNormalizedEmail, new InvalidOperationException("raced")));
-        _db.AfterRollback = () => _db.AddAccount("ali@example.com");
-
-        await RegisterAsync("ali@example.com");
-
-        _db.RegisterBudget.Attempts.ShouldHaveSingleItem();
-    }
-
-    [Fact]
-    public async Task A_reserved_address_stays_silent_whatever_the_budget()
-    {
-        var owner = _db.AddAccount("now@example.com");
-        _db.EmailChanges.AddChange(new EmailChangeRecord(
-            Guid.CreateVersion7(), owner.Id, "old@example.com", "OLD@EXAMPLE.COM", SecurityStamps.Create(), IdentityFakes.Start, IdentityFakes.Start.AddDays(7)));
-
-        await RegisterAsync("old@example.com");
-
-        _db.RegisterBudget.Attempts.ShouldHaveSingleItem("taken whatever the address, so a reserved one looks like any other");
-        _db.Outbox.Messages.ShouldBeEmpty();
-        _db.Accounts.Rows.ShouldHaveSingleItem();
-    }
-
     [Theory]
     [InlineData("short", IdentityErrorCodes.PasswordTooShort)]
     [InlineData("qwertyuiop", IdentityErrorCodes.PasswordCommon)]
@@ -175,7 +184,7 @@ public sealed class AccountEmailHandlerTests
 
         error.Code.ShouldBe(code);
         error.Field.ShouldBe("password");
-        _db.RegisterBudget.Attempts.ShouldBeEmpty("the budget is taken after the input checks");
+        _db.EmailLimiter.Acquired.ShouldBeEmpty();
         _db.Outbox.Messages.ShouldBeEmpty();
     }
 
@@ -201,19 +210,16 @@ public sealed class AccountEmailHandlerTests
     }
 
     [Fact]
-    public async Task The_shared_per_address_limit_applies_to_new_and_existing_addresses_alike_but_never_to_register()
+    public async Task The_per_address_limit_applies_to_new_and_existing_addresses_alike()
     {
-        var account = _db.AddAccount();
+        _db.AddAccount();
         _db.EmailLimiter.Full = true;
 
+        await Should.ThrowAsync<RateLimitedException>(() => RegisterAsync("ali@example.com"));
+        await Should.ThrowAsync<RateLimitedException>(() => RegisterAsync("new@example.com"));
         await Should.ThrowAsync<RateLimitedException>(() => ResendAsync("ali@example.com"));
         await Should.ThrowAsync<RateLimitedException>(() => ForgotAsync("new@example.com"));
-        await Should.ThrowAsync<RateLimitedException>(() => ForgotAsync("ali@example.com"));
         _db.Outbox.Messages.ShouldBeEmpty();
-
-        // Register has its own budget (2B2), so a full shared limit doesn't touch it, and the reverse.
-        await RegisterAsync("ali@example.com");
-        _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.AlreadyRegistered, account.Id)]);
     }
 
     [Fact]

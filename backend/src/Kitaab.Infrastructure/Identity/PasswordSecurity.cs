@@ -172,33 +172,6 @@ internal sealed class EmailRateLimiter : IEmailRateLimiter, IDisposable
     public void Dispose() => _limiter.Dispose();
 }
 
-/// <summary>
-/// Register's own per-address email budget (PLAN §10.4; owner, 2B2), in memory per API instance, keyed by the
-/// email's HMAC like <see cref="EmailRateLimiter"/> but a separate limiter, so it shares nothing with forgot,
-/// resend, email change or Google. Running out only stops register's emails: it never throws.
-/// </summary>
-internal sealed class RegisterEmailBudget : IRegisterEmailBudget, IDisposable
-{
-    private readonly PartitionedRateLimiter<string> _limiter;
-
-    public RegisterEmailBudget(IOptions<IdentitySecurityOptions> options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        var permits = options.Value.RegisterEmailsPerAddressPerHour;
-        _limiter = PartitionedRateLimiter.Create<string, string>(key => RateLimitPartition.GetFixedWindowLimiter(
-            key,
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
-    }
-
-    public bool TryAcquire(byte[] emailHash)
-    {
-        using var lease = _limiter.AttemptAcquire(Convert.ToHexString(emailHash));
-        return lease.IsAcquired;
-    }
-
-    public void Dispose() => _limiter.Dispose();
-}
-
 /// <summary>Marks for outgoing HTTP requests.</summary>
 public static class OutboundRequests
 {

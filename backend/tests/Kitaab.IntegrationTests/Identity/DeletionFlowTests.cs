@@ -9,8 +9,7 @@ namespace Kitaab.IntegrationTests.Identity;
 /// <summary>
 /// Deleting an account and getting it back, on PostgreSQL and Mailpit through the HTTP API (F37, ADR-0029, the
 /// 2B2 plan): "Keep my account", the email-change revert cancelling a deletion in both orders, the dispatcher's
-/// rules for a deactivated account, and register and forgot resending the deletion email (item 7) with register's
-/// own per-address budget.
+/// rules for a deactivated account, and register and forgot resending the deletion email (item 7).
 /// </summary>
 public sealed class DeletionFlowTests(PostgresServer postgres, MailServer mail)
 {
@@ -50,15 +49,6 @@ public sealed class DeletionFlowTests(PostgresServer postgres, MailServer mail)
         var root = JsonDocument.Parse(text).RootElement;
         root.GetProperty("code").GetString().ShouldBe("validation_failed");
         root.GetProperty("errors").GetProperty("token")[0].GetString().ShouldBe("token_invalid");
-    }
-
-    private static async Task<int> OutboxRowsAsync(IdentityHost host, Guid userId)
-    {
-        await using var db = host.Database();
-        var id = userId.ToString("D");
-        return await db.Database
-            .SqlQuery<int>($"select count(*)::int as \"Value\" from notifications.outbox_messages where payload ->> 'userId' = {id}")
-            .SingleAsync(Cancel);
     }
 
     [Fact]
@@ -160,77 +150,6 @@ public sealed class DeletionFlowTests(PostgresServer postgres, MailServer mail)
         (await host.App(Guid.CreateVersion7()).PostAsJsonAsync("/v1/auth/password/forgot", new { email = oldEmail }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
         await host.DispatchOutboxAsync();
         (await mail.ToAsync(oldEmail, Cancel)).Count.ShouldBe(toOld, "a reserved address has no account: forgot stays silent");
-    }
-
-    [Theory]
-    [InlineData("new")]
-    [InlineData("active")]
-    [InlineData("deactivated")]
-    [InlineData("reserved")]
-    public async Task Registers_on_an_address_never_use_up_forgots_three(string state)
-    {
-        await using var host = await IdentityHost.StartAsync(postgres, mail, new Dictionary<string, string?>
-        {
-            ["Identity:AccountEmailsPerAddressPerHour"] = "3",
-            ["Identity:RegisterEmailsPerAddressPerHour"] = "3",
-        });
-        var email = NewEmail(state);
-        switch (state)
-        {
-            case "active":
-                await host.CreateVerifiedAccountAsync(mail, email);
-                break;
-            case "deactivated":
-                var phone = Guid.CreateVersion7();
-                await DeleteAsync(host.Authorized(phone, AccessOf(await host.CreateSignedInConfirmedAccountAsync(mail, email, phone))));
-                break;
-            case "reserved":
-                await EmailChangeFlowTests.ChangeAwayAsync(host, mail, email);
-                break;
-        }
-
-        var client = host.App(Guid.CreateVersion7());
-        for (var i = 0; i < 4; i++)
-        {
-            (await client.PostAsJsonAsync("/v1/auth/register", new { email, password = IdentityHost.Password, locale = "en" }, Cancel))
-                .StatusCode.ShouldBe(HttpStatusCode.Accepted, $"{state}: register never answers 429");
-        }
-
-        for (var i = 0; i < 3; i++)
-        {
-            (await client.PostAsJsonAsync("/v1/auth/password/forgot", new { email }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.Accepted, $"{state}: forgot {i + 1}");
-        }
-
-        await IdentityFlowTests.ShouldBeProblemAsync(
-            await client.PostAsJsonAsync("/v1/auth/password/forgot", new { email }, Cancel), HttpStatusCode.TooManyRequests, "rate_limited");
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Past_its_budget_register_queues_nothing_and_still_answers_202(bool deactivated)
-    {
-        // A budget of one: the account's own registration uses it.
-        await using var host = await IdentityHost.StartAsync(postgres, mail, new Dictionary<string, string?> { ["Identity:RegisterEmailsPerAddressPerHour"] = "1" });
-        var email = NewEmail();
-        var phone = Guid.CreateVersion7();
-        var pair = await host.CreateSignedInConfirmedAccountAsync(mail, email, phone);
-        var userId = pair.GetProperty("user").GetProperty("id").GetGuid();
-        if (deactivated)
-        {
-            await DeleteAsync(host.Authorized(phone, AccessOf(pair)));
-        }
-
-        await host.DispatchOutboxAsync();
-        var rows = await OutboxRowsAsync(host, userId);
-
-        for (var i = 0; i < 3; i++)
-        {
-            (await host.App(Guid.CreateVersion7()).PostAsJsonAsync("/v1/auth/register", new { email, password = IdentityHost.Password, locale = "en" }, Cancel))
-                .StatusCode.ShouldBe(HttpStatusCode.Accepted);
-        }
-
-        (await OutboxRowsAsync(host, userId)).ShouldBe(rows, "nothing queued past register's budget");
     }
 
     // The revert cancels a deletion (2B2 item 1), in both orders.

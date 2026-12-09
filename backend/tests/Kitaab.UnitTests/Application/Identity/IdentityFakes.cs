@@ -45,8 +45,6 @@ public sealed class IdentityFakes : IUnitOfWork
 
     public FakeEmailLimiter EmailLimiter { get; } = new();
 
-    public FakeRegisterBudget RegisterBudget { get; } = new();
-
     public FakeAccessTokens AccessTokens { get; } = new();
 
     public FakeProtector Protector { get; } = new();
@@ -129,7 +127,7 @@ public sealed class IdentityFakes : IUnitOfWork
     }
 
     public RegisterHandler Register() =>
-        new(this, Accounts, EmailChanges, AddressLocks, Hashing, Breached, EmailHasher, RegisterBudget, Outbox, Audit, Entitlements, Time);
+        new(this, Accounts, EmailChanges, AddressLocks, Hashing, Breached, EmailHasher, EmailLimiter, Outbox, Audit, Entitlements, Time);
 
     public ForgotPasswordHandler ForgotPassword() => new(this, Accounts, EmailHasher, EmailLimiter, Outbox, Audit, Time);
 
@@ -628,28 +626,18 @@ public sealed class FakeEmailLimiter : IEmailRateLimiter
 
     public bool Full { get; set; }
 
+    /// <summary>Runs as the limit is taken (to check what has and hasn't happened yet).</summary>
+    public Action? OnAcquire { get; set; }
+
     public void Acquire(byte[] emailHash)
     {
+        OnAcquire?.Invoke();
         if (Full)
         {
             throw new RateLimitedException(TimeSpan.FromMinutes(20), "account_emails_per_address");
         }
 
         Acquired.Add(Convert.ToHexString(emailHash));
-    }
-}
-
-/// <summary>Register's own budget: every attempt is recorded; <see cref="Full"/> makes it refuse (it never throws).</summary>
-public sealed class FakeRegisterBudget : IRegisterEmailBudget
-{
-    public List<string> Attempts { get; } = [];
-
-    public bool Full { get; set; }
-
-    public bool TryAcquire(byte[] emailHash)
-    {
-        Attempts.Add(Convert.ToHexString(emailHash));
-        return !Full;
     }
 }
 

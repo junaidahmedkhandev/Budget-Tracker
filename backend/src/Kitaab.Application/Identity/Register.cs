@@ -30,10 +30,9 @@ public static class IdentityConstraints
 /// for another account's revert stays silent.
 /// </para>
 /// <para>
-/// <b>The emails take register's own per-address budget</b> (<see cref="IRegisterEmailBudget"/>), once per request,
-/// after the input checks and before the lookup, whatever the address. When it's used up, nothing is queued on
-/// any path; everything else (the checks, the hash, a new account, the audit event, the 202, the timing) stays
-/// the same, and a new account gets its verify email through /email/resend. It never answers 429.
+/// Register takes the shared per-address limit (<see cref="IEmailRateLimiter"/>, 3 an hour, PLAN §10.4) once per
+/// request, after the input checks and before the hash and the lookup, for every address alike, as since 2A: its
+/// 429 says nothing about whether the address has an account.
 /// </para>
 /// </summary>
 public sealed class RegisterHandler(
@@ -44,7 +43,7 @@ public sealed class RegisterHandler(
     IPasswordHashing hashing,
     IBreachedPasswords breached,
     IEmailHasher emailHasher,
-    IRegisterEmailBudget emailBudget,
+    IEmailRateLimiter emailLimiter,
     IOutbox outbox,
     IAuditLog audit,
     IDefaultPlanAssignment entitlements,
@@ -68,27 +67,25 @@ public sealed class RegisterHandler(
 
         var password = PasswordPolicy.Validate(command.Password);
         await IdentityInput.RejectBreachedAsync(breached, password, "password", cancellationToken).ConfigureAwait(false);
-        // Once per request, whatever the address (new, active, deactivated or reserved), and not again on the retry
-        // below. It only decides whether an email is queued, so it never answers 429.
-        var sendEmail = emailBudget.TryAcquire(emailHasher.Hash(normalizedEmail));
+        emailLimiter.Acquire(emailHasher.Hash(normalizedEmail));
 
         // Hashed in every case, with no transaction open, so an existing address takes as long as a new one.
         var passwordHash = await hashing.HashAsync(password, cancellationToken).ConfigureAwait(false);
 
         try
         {
-            await RegisterAsync(command, normalizedEmail, passwordHash, sendEmail, cancellationToken).ConfigureAwait(false);
+            await RegisterAsync(command, normalizedEmail, passwordHash, cancellationToken).ConfigureAwait(false);
         }
         catch (UniqueViolationException conflict) when (conflict.Constraint == IdentityConstraints.UsersNormalizedEmail)
         {
             // A concurrent registration created the account first: this one is "already has an account".
-            await RegisterAsync(command, normalizedEmail, passwordHash, sendEmail, cancellationToken).ConfigureAwait(false);
+            await RegisterAsync(command, normalizedEmail, passwordHash, cancellationToken).ConfigureAwait(false);
         }
 
         return default;
     }
 
-    private async Task RegisterAsync(RegisterCommand command, string normalizedEmail, string passwordHash, bool sendEmail, CancellationToken cancellationToken)
+    private async Task RegisterAsync(RegisterCommand command, string normalizedEmail, string passwordHash, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
@@ -108,32 +105,20 @@ public sealed class RegisterHandler(
                     DeactivatedAt: null, PasswordUnconfirmed: true),
                 now);
             entitlements.AssignDefault(id, now);
-            if (sendEmail)
-            {
-                outbox.Add(new EmailMessage(EmailMessageType.VerifyEmail, id));
-            }
-
+            outbox.Add(new EmailMessage(EmailMessageType.VerifyEmail, id));
             audit.Add(new AuditEvent(AuditEvents.AccountRegistered, AuditEvents.ActorUser, id, AuditEvents.TargetUser, id, Empty), now);
         }
         else if (existing.DeactivatedAt is null)
         {
             // The owner of the address hears about it; the caller learns nothing. The password isn't changed.
-            if (sendEmail)
-            {
-                outbox.Add(new EmailMessage(existing.EmailConfirmed ? EmailMessageType.AlreadyRegistered : EmailMessageType.FinishSignUp, existing.Id));
-            }
-
+            outbox.Add(new EmailMessage(existing.EmailConfirmed ? EmailMessageType.AlreadyRegistered : EmailMessageType.FinishSignUp, existing.Id));
             audit.Add(new AuditEvent(AuditEvents.RegistrationExistingEmail, AuditEvents.ActorSystem, null, AuditEvents.TargetUser, existing.Id, Empty), now);
         }
         else
         {
             // Deactivated: a fresh "Keep my account" link to its address (2B2 item 7). No session asked for it, so
             // the email has no "deleted from this device" line.
-            if (sendEmail)
-            {
-                outbox.Add(new EmailMessage(EmailMessageType.AccountDeletionScheduled, existing.Id));
-            }
-
+            outbox.Add(new EmailMessage(EmailMessageType.AccountDeletionScheduled, existing.Id));
             audit.Add(new AuditEvent(AuditEvents.AccountDeletionEmailResent, AuditEvents.ActorSystem, null, AuditEvents.TargetUser, existing.Id, ViaRegister), now);
         }
 

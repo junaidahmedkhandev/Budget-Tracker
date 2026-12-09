@@ -250,20 +250,6 @@ public interface IEmailRateLimiter
     void Acquire(byte[] emailHash);
 }
 
-/// <summary>
-/// Register's own per-address budget for the emails it sends (PLAN §10.4; owner, 2B2): 3 an hour per
-/// normalized-email hash, in a partition shared with no other endpoint. Sharing forgot's would leak: register
-/// would use it up only when the address has an account, so counting forgot's 202s before its 429 would tell.
-/// </summary>
-public interface IRegisterEmailBudget
-{
-    /// <summary>
-    /// Takes one from the address's budget; false when it's used up. Never throws: register still answers 202
-    /// and only queues no email, since a 429 on that path alone would say the address has an account.
-    /// </summary>
-    bool TryAcquire(byte[] emailHash);
-}
-
 /// <summary>ES256 access tokens (PLAN §10.2).</summary>
 public interface IAccessTokenIssuer
 {
