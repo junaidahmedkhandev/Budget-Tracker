@@ -69,7 +69,7 @@
     },
     "account_deletion_scheduled": {
       "subject": "Your {{product}} account will be deleted",
-      "text": "Hello,\n\nYour {{product}} account has been deleted, and every device was signed out. It will be removed for good, with all its data, on {{until}}.\n\n{{if_device}}It was deleted at {{time}} from this device: “{{device}}” ({{platform}}).\n\nTo keep your account, open this link before then and choose a new password:\n\n{{link}}\n\nIf you deleted it and want it gone, there's nothing to do.\n\nIf you didn't delete it, someone else may know your password. Use the link above to keep your account: it sets a new password."
+      "text": "Hello,\n\nYour {{product}} account has been deleted, and every device was signed out. You have until {{until}} to keep it. After that, it will be removed for good, with all its data.\n\n{{if_device}}It was deleted at {{time}} from this device: “{{device}}” ({{platform}}).\n\nTo keep your account, open this link before {{until}} and choose a new password:\n\n{{link}}\n\nIf you deleted it and want it gone, there's nothing to do.\n\nIf you didn't delete it, someone else may know your password. Use the link above to keep your account: it sets a new password.\n\nIf you never made a {{product}} account, someone made one with this email address and then deleted it. You can ignore this email: once the account is removed, you can sign up with this address yourself. Or open the link above to keep the account with a password of your own."
     },
     "account_restored": {
       "subject": "Your {{product}} account was restored",

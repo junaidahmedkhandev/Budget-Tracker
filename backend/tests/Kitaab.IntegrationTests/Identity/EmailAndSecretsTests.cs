@@ -119,9 +119,9 @@ public sealed class EmailAndSecretsTests
     /// is saved as account_deletion_scheduled.resent.{language}.html.
     /// </summary>
     [Theory]
-    [InlineData("en", "deleted at")]
-    [InlineData("ur", "حذف کیا گیا:")]
-    public void The_resent_deletion_email_has_no_device_line(string language, string deviceLineMarker)
+    [InlineData("en", "deleted at", "If you never made a Budget Tracker account")]
+    [InlineData("ur", "حذف کیا گیا:", "اگر آپ نے کبھی بجٹ ٹریکر اکاؤنٹ نہیں بنایا")]
+    public void The_resent_deletion_email_has_no_device_line(string language, string deviceLineMarker, string neverMadeOne)
     {
         var link = LinkFor(EmailMessageType.AccountDeletionScheduled)!;
         var withDevice = EmailTemplates.Render(
@@ -130,6 +130,10 @@ public sealed class EmailAndSecretsTests
             EmailMessageType.AccountDeletionScheduled, language, "ali@example.com", new EmailValues(link, Time: At, Until: PurgeAt));
 
         withDevice.Text.ShouldContain(deviceLineMarker);
+
+        // The paragraph for someone who never made an account (owner, 2B2 item 7: the resend reaches them) is in both.
+        withDevice.Text.ShouldContain(neverMadeOne);
+        resent.Text.ShouldContain(neverMadeOne);
         resent.Text.ShouldNotContain(deviceLineMarker);
         foreach (var part in new[] { resent.Text, resent.Html })
         {
