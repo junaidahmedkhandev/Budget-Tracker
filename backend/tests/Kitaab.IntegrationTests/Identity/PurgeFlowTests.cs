@@ -543,7 +543,7 @@ public sealed class PurgeFlowTests(PostgresServer postgres, MailServer mail)
     }
 
     /// <summary>Registers, signs in, re-authenticates and deletes: a deleted account with a few audit events of its own.</summary>
-    private static async Task<(Guid Id, string Email)> DeletedAccountAsync(IdentityHost host)
+    internal static async Task<(Guid Id, string Email)> DeletedAccountAsync(IdentityHost host)
     {
         var email = $"deleted.{Guid.CreateVersion7():N}@example.com";
         var device = Guid.CreateVersion7();

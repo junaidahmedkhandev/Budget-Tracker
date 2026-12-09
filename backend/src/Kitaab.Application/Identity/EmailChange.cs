@@ -65,8 +65,12 @@ public sealed class RequestEmailChangeHandler(
         {
             outbox.Add(new EmailMessage(EmailMessageType.EmailChangeVerify, account.Id, EmailChangeId: request.Id));
         }
-        else if (holder is not null)
+        else if (holder is { DeactivatedAt: null })
         {
+            // Only an active holder is told (owner's review of 2B2 push 3): a deactivated one would never be sent the
+            // email (IdentityEmailContent), and its row isn't locked here, so the row could outlive a purge of the
+            // holder with the real ID in it. Locking the holder's row too could deadlock two accounts changing to each
+            // other's addresses. Nothing the caller sees changes: the same 202, notice, request row and audit.
             outbox.Add(new EmailMessage(EmailMessageType.EmailChangeAddressTaken, holder.Id));
         }
 

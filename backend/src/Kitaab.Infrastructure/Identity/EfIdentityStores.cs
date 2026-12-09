@@ -139,6 +139,14 @@ internal sealed class EfAccountStore(KitaabDbContext db) : IAccountStore
         user.PasswordUnconfirmed = false;
     }
 
+    public async Task<bool> LockExistingForKeyShareAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var locked = await db.Database
+            .SqlQuery<int>($"select 1 as \"Value\" from identity.users where id = {id} for key share")
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return locked.Count == 1;
+    }
+
     public async Task ReactivateAsync(Guid id, CancellationToken cancellationToken)
     {
         var user = await RequireAsync(id, cancellationToken).ConfigureAwait(false);

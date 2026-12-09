@@ -108,6 +108,11 @@ public sealed class RegisterHandler(
             outbox.Add(new EmailMessage(EmailMessageType.VerifyEmail, id));
             audit.Add(new AuditEvent(AuditEvents.AccountRegistered, AuditEvents.ActorUser, id, AuditEvents.TargetUser, id, Empty), now);
         }
+        else if (!await accounts.LockExistingForKeyShareAsync(existing.Id, cancellationToken).ConfigureAwait(false))
+        {
+            // The late-write guard (ADR-0020), after the address lock (IAddressLocks' order): the account was purged
+            // since the read, so nothing is written about it. The answer is the same 202.
+        }
         else if (existing.DeactivatedAt is null)
         {
             // The owner of the address hears about it; the caller learns nothing. The password isn't changed.

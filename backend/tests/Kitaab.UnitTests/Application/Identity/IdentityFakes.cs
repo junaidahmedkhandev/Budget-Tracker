@@ -350,6 +350,22 @@ public sealed class FakeAccounts(IdentityFakes db) : IAccountStore
         return Task.CompletedTask;
     }
 
+    /// <summary>Runs as the next key-share lock is taken (to play a purge that committed just before it).</summary>
+    public Action? BeforeKeyShare { get; set; }
+
+    public int KeyShareLocks { get; private set; }
+
+    public Task<bool> LockExistingForKeyShareAsync(Guid id, CancellationToken cancellationToken)
+    {
+        db.TransactionOpen.ShouldBeTrue("the lock lasts until the writer's transaction ends");
+        var before = BeforeKeyShare;
+        BeforeKeyShare = null;
+        before?.Invoke();
+        db.RowLockHeld = true;
+        KeyShareLocks++;
+        return Task.FromResult(Rows.ContainsKey(id));
+    }
+
     public Task ReactivateAsync(Guid id, CancellationToken cancellationToken)
     {
         Rows[id] = Rows[id] with { DeactivatedAt = null, PurgeAfter = null };

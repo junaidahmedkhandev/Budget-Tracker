@@ -116,6 +116,17 @@ public interface IAccountStore
 
     /// <summary>Clears <see cref="Account.DeactivatedAt"/> and <see cref="Account.PurgeAfter"/> (an email-change revert cancelling a deletion).</summary>
     Task ReactivateAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The late-write guard (owner's review of 2B2 push 3, ADR-0020): locks the account's row FOR KEY SHARE until the
+    /// caller's transaction ends, and returns whether it still exists. A handler that read the account without a lock
+    /// takes it before adding an audit or outbox row about it, and writes nothing when the row is gone: otherwise a
+    /// purge committing between the read and the write would leave a row naming the real ID behind. If the writer
+    /// holds the lock first, the purge (SKIP LOCKED) skips the account until its next run; if the purge holds it
+    /// first, the writer waits and then finds no row. It doesn't block ordinary updates of the row. It's a row lock:
+    /// take it after any address locks (<see cref="IAddressLocks"/>).
+    /// </summary>
+    Task<bool> LockExistingForKeyShareAsync(Guid id, CancellationToken cancellationToken);
 }
 
 public interface ISessionStore

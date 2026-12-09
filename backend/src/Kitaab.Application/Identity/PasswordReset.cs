@@ -30,6 +30,13 @@ public sealed class ForgotPasswordHandler(
 
         await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
         var account = await accounts.FindByEmailAsync(normalizedEmail, cancellationToken).ConfigureAwait(false);
+
+        // The late-write guard (ADR-0020): an account purged since the read gets nothing written about it. Same 202.
+        if (account is not null && !await accounts.LockExistingForKeyShareAsync(account.Id, cancellationToken).ConfigureAwait(false))
+        {
+            account = null;
+        }
+
         if (account is { DeactivatedAt: null })
         {
             outbox.Add(new EmailMessage(EmailMessageType.PasswordResetLink, account.Id));
