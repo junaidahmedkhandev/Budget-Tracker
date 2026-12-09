@@ -311,6 +311,116 @@ public sealed class JobsAndScrubbingTests(PostgresServer postgres, MailServer ma
     }
 
     /// <summary>
+    /// 2B2's flows (item 8): a deletion, its email, "Keep my account", a second deletion and a resend through forgot, ending
+    /// with the Sentry probe on a restore with a valid link, whose new password reaches the hash that throws. No
+    /// password, reauthToken, restore token, access or refresh token, or address reaches the logs, traces, Sentry,
+    /// the audit events or Hangfire's stored jobs. Every secret is letters, digits and spaces only (5d's lesson: a JSON
+    /// encoder may escape other characters, which a plain search wouldn't match).
+    /// </summary>
+    [Fact]
+    public async Task No_password_reauthToken_restore_token_or_address_of_2B2s_flows_reaches_logs_traces_Sentry_audit_or_Hangfire()
+    {
+        var spans = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = _ => true,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity =>
+            {
+                lock (spans)
+                {
+                    spans.Add(activity);
+                }
+            },
+        };
+        ActivitySource.AddActivityListener(listener);
+        var sentry = new CapturingSentryTransport();
+
+        // The real outbox trigger enqueues Hangfire jobs; with no server they stay in storage, to be inspected below.
+        await using var host = await IdentityHost.StartAsync(
+            postgres, mail, new Dictionary<string, string?> { ["Jobs:RunServer"] = "false" }, realOutboxTrigger: true,
+            services: ThrowingPasswordHashing.Decorate,
+            webHost: webHost => webHost.UseSentry(options => SentryForScrubbing(options, sentry)));
+        var email = $"deleted.person.{Guid.CreateVersion7():N}@example.com";
+        const string KeptPassword = "the kept secret pass 6161";
+        const string ProbePassword = "the probe secret pass 7272";
+        var phone = Guid.CreateVersion7();
+        var first = await host.CreateSignedInConfirmedAccountAsync(mail, email, phone);
+        var client = host.Authorized(phone, first.GetProperty("accessToken").GetString()!);
+
+        // Deleted, kept with "Keep my account", deleted again, and the deletion email resent through forgot.
+        var deleteReauth = await IdentityHost.ReauthAsync(client, "delete_account");
+        (await client.SendAsync(IdentityHost.WithReauth(HttpMethod.Delete, "/v1/me", deleteReauth), Cancel)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await host.DispatchOutboxAsync();
+        var (userId, restoreToken, _) = await IdentityHost.LinkAsync(mail, email, "restore-account");
+        (await host.Browser().PostAsJsonAsync("/v1/auth/account/restore", new { userId, token = restoreToken, newPassword = KeptPassword }, Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var second = await host.LoginAsync(phone, email, KeptPassword);
+        var again = host.Authorized(phone, second.GetProperty("accessToken").GetString()!);
+        var secondReauth = await IdentityHost.ReauthAsync(again, "delete_account", KeptPassword);
+        (await again.SendAsync(IdentityHost.WithReauth(HttpMethod.Delete, "/v1/me", secondReauth), Cancel)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await host.App(Guid.CreateVersion7()).PostAsJsonAsync("/v1/auth/password/forgot", new { email }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await host.DispatchOutboxAsync();
+        var (_, probeRestoreToken, _) = await IdentityHost.LinkAsync(mail, email, "restore-account");
+        probeRestoreToken.ShouldNotBe(restoreToken, "a link of the second deletion");
+
+        // Last: a restore with a valid link whose new password reaches the hash, which throws with the password in its
+        // message, so a real error event reaches Sentry and the check below runs on it.
+        ThrowingPasswordHashing.Of(host.Services).Armed = true;
+        (await host.Browser().PostAsJsonAsync("/v1/auth/account/restore", new { userId, token = probeRestoreToken, newPassword = ProbePassword }, Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        await SentrySdk.FlushAsync(TimeSpan.FromSeconds(5));
+
+        string[] secrets =
+        [
+            email, IdentityHost.Password, KeptPassword, ProbePassword, deleteReauth, secondReauth, restoreToken, probeRestoreToken,
+            first.GetProperty("accessToken").GetString()!, first.GetProperty("refreshToken").GetString()!,
+            second.GetProperty("accessToken").GetString()!, second.GetProperty("refreshToken").GetString()!,
+        ];
+        var logs = host.Logs.Json();
+        logs.ShouldContain("/v1/auth/account/restore", customMessage: "the request log names the route");
+        var traces = string.Join("\n", spans.SelectMany(s => s.TagObjects.Select(t => $"{t.Key}={t.Value}")
+            .Append(s.DisplayName).Concat(s.Events.SelectMany(e => e.Tags.Select(t => $"{t.Key}={t.Value}")))));
+        traces.ShouldNotBeEmpty();
+        var envelopes = ErrorEventEnvelopes(sentry);
+
+        await using var db = host.Database();
+        var audit = string.Join("\n", (await db.AuditEvents.AsNoTracking().ToListAsync(Cancel))
+            .Select(e => $"{e.EventType} {e.ActorType} {e.TargetType} {e.Details} {e.CorrelationId}"));
+        audit.ShouldContain("account_restored");
+        audit.ShouldContain("account_deletion_email_resent");
+        await using var npgsql = new NpgsqlConnection(host.ConnectionString);
+        await npgsql.OpenAsync(Cancel);
+        await using (var count = new NpgsqlCommand("select count(*) from hangfire.job", npgsql))
+        {
+            ((long)(await count.ExecuteScalarAsync(Cancel))!).ShouldBeGreaterThan(0, "the outbox enqueued its jobs");
+        }
+
+        await using var jobs = new NpgsqlCommand(
+            """
+            select coalesce((select string_agg(j::text, E'\n') from hangfire.job j), '')
+                || coalesce((select string_agg(p::text, E'\n') from hangfire.jobparameter p), '')
+                || coalesce((select string_agg(s::text, E'\n') from hangfire.state s), '')
+            """,
+            npgsql);
+        var hangfire = (string)(await jobs.ExecuteScalarAsync(Cancel))!;
+
+        foreach (var secret in secrets)
+        {
+            logs.ShouldNotContain(secret, customMessage: "a secret reached the logs");
+            traces.ShouldNotContain(secret, customMessage: "a secret reached a trace");
+            envelopes.ShouldNotContain(secret, customMessage: "a secret reached Sentry");
+            audit.ShouldNotContain(secret, customMessage: "a secret reached an audit event");
+            hangfire.ShouldNotContain(secret, customMessage: "a secret reached a Hangfire job");
+        }
+
+        foreach (var text in new[] { logs, traces, envelopes, audit, hangfire })
+        {
+            text.ShouldNotContain("@example.com");
+        }
+    }
+
+    /// <summary>
     /// The API's Sentry options, sending to <paramref name="transport"/>. Breadcrumbs are kept here (production
     /// keeps none, ADR-0003), so the earlier requests' breadcrumbs ride on the error event and get checked too.
     /// </summary>

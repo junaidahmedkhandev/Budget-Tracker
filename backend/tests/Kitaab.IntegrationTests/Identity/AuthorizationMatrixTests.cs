@@ -428,6 +428,76 @@ public sealed class AuthorizationMatrixTests(PostgresServer postgres, MailServer
     }
 
     /// <summary>
+    /// "Keep my account" (2B2 item 7): every wrong token gets the same token_invalid as the email-change links, whatever
+    /// the password (the token is checked first): malformed, tampered, another kind (the account's own revert token),
+    /// another user's, another user's ID, used, an active account, an older deletion's, at purge_after, purged.
+    /// </summary>
+    [Fact]
+    public async Task The_restore_link_refuses_every_wrong_token_with_the_same_token_invalid()
+    {
+        await using var host = await IdentityHost.StartAsync(postgres, mail);
+
+        // Ali: an email change (its revert link went to the old address), then deleted: two deletion emails.
+        var oldEmail = NewEmail("old");
+        var (ali, client, aliEmail) = await EmailChangeFlowTests.ChangeAwayAsync(host, mail, oldEmail);
+        var (_, revert, _) = await IdentityHost.LinkAsync(mail, oldEmail, "revert-email");
+        (await client.SendAsync(IdentityHost.WithReauth(HttpMethod.Delete, "/v1/me", await IdentityHost.ReauthAsync(client, "delete_account")), Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await host.DispatchOutboxAsync();
+        var (_, restore, _) = await IdentityHost.LinkAsync(mail, aliEmail, "restore-account");
+        (await host.App(Guid.CreateVersion7()).PostAsJsonAsync("/v1/auth/password/forgot", new { email = aliEmail }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await host.DispatchOutboxAsync();
+        var (_, sameDeletion, _) = await IdentityHost.LinkAsync(mail, aliEmail, "restore-account");
+
+        // Sara: deleted too.
+        var saraEmail = NewEmail("sara");
+        var saraPhone = Guid.CreateVersion7();
+        var sara = host.Authorized(saraPhone, AccessOf(await host.CreateSignedInConfirmedAccountAsync(mail, saraEmail, saraPhone)));
+        (await sara.SendAsync(IdentityHost.WithReauth(HttpMethod.Delete, "/v1/me", await IdentityHost.ReauthAsync(sara, "delete_account")), Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await host.DispatchOutboxAsync();
+        var (saraId, saraRestore, _) = await IdentityHost.LinkAsync(mail, saraEmail, "restore-account");
+
+        var answers = new List<string>();
+        async Task RefusedAsync(Guid userId, string token, string because, string newPassword = "a long new passphrase 31") =>
+            answers.Add(await TokenInvalidAsync(
+                await host.Browser().PostAsJsonAsync("/v1/auth/account/restore", new { userId, token, newPassword }, Cancel), because));
+
+        await RefusedAsync(ali, "not-a-token", "malformed");
+        await RefusedAsync(ali, Tampered(restore), "tampered");
+        await RefusedAsync(ali, revert, "another kind: the account's own revert token");
+        await RefusedAsync(ali, saraRestore, "another user's token");
+        await RefusedAsync(saraId, restore, "a valid token with another user's ID");
+        await RefusedAsync(ali, "not-a-token", "malformed, with a weak password: the token comes first", "short");
+
+        (await host.Browser().PostAsJsonAsync("/v1/auth/account/restore", new { userId = ali, token = restore, newPassword = "the kept account pass 41" }, Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await RefusedAsync(ali, restore, "used");
+        await RefusedAsync(ali, sameDeletion, "an active account (the same deletion's other email)");
+
+        var device = Guid.CreateVersion7();
+        var signedIn = host.Authorized(device, AccessOf(await host.LoginAsync(device, aliEmail, "the kept account pass 41")));
+        (await signedIn.SendAsync(
+            IdentityHost.WithReauth(HttpMethod.Delete, "/v1/me", await IdentityHost.ReauthAsync(signedIn, "delete_account", "the kept account pass 41")), Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await RefusedAsync(ali, sameDeletion, "an older deletion's link");
+
+        host.Time.Advance(TimeSpan.FromDays(30));
+        await RefusedAsync(saraId, saraRestore, "at purge_after, before any purge");
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<Kitaab.Application.Abstractions.ICommandHandler<Kitaab.Application.Identity.PurgeAccountsCommand, Kitaab.Application.Identity.PurgeAccountsResult>>()
+                .HandleAsync(new Kitaab.Application.Identity.PurgeAccountsCommand(), Cancel)).Purged.ShouldBeGreaterThan(0);
+        }
+
+        await RefusedAsync(saraId, saraRestore, "purged");
+
+        // The same answer as every email-change link refusal.
+        answers.Add(await TokenInvalidAsync(await host.Browser().PostAsJsonAsync("/v1/me/email/confirm", new { userId = ali, token = "not-a-token" }, Cancel), "a confirm refusal"));
+        answers.Distinct(StringComparer.Ordinal).ShouldHaveSingleItem("every refusal looks the same");
+    }
+
+    /// <summary>
     /// The endpoints that need a reauthToken, each with a body that succeeds for a verified account with a password,
     /// and a well-formed body its handler would refuse with a 400 (none for the unlink, which has no body).
     /// </summary>
