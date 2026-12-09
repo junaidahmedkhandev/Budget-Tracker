@@ -1755,7 +1755,8 @@ most users never meet this.
   - The dispatcher sends `email_changed` whatever the account's state (a deletion right after a confirm can't
     stop the revert link), `account_deletion_scheduled` only while the account can still be brought back, and
     everything else only to active accounts. An email-change request to an address a deactivated account holds
-    tells nobody (the caller's side is unchanged).
+    doesn't tell that account's owner; the caller's side is unchanged (the same 202, their own
+    `email_change_requested` notice naming the typed address, the request row, the audit event).
 - **The late-write guard** (owner's review of 2B2 push 3, ADR-0020): register, forgot and a failed login read the
   account without a lock, so before adding an audit or outbox row about it they lock its row `FOR KEY SHARE` in the
   same transaction and write nothing if it's gone. A purge committing between the read and the write can't leave
