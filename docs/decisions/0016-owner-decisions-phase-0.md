@@ -1,6 +1,6 @@
 # 0016. Owner decisions from Phase 0 (D20 and the open questions)
 
-Status: Accepted (owner, 2026-12-02; amended in the Phase 0 review the same day) · Changes: SPEC header, §3, §2.7, F25, F36, §14, §17, §18 D20, §19
+Status: Accepted (owner, 2026-12-02; amended in the Phase 0 review the same day; amended 2026-12-12, the placeholder app ID through 2C, see the end) · Changes: SPEC header, §3, §2.7, F25, F36, §14, §17, §18 D20, §19
 
 ## Context
 SPEC D20 and the `[bracket]` placeholders were left for the owner. These answers were given on
@@ -36,3 +36,28 @@ SPEC D20 and the `[bracket]` placeholders were left for the owner. These answers
 ## Consequences
 - SPEC §3 is filled in. F36 no longer mentions ads. F25 records the timing.
 - PLAN §20 turns these into a setup timeline.
+
+## Amendment (owner, 2026-12-12): the placeholder app ID through 2C
+### Context
+The table above says the real application ID is set "before Phase 2, before any Google OAuth client or Play
+upload". Phase 2's plan then moved the domain and app name to "before 2C". At the start of 2C (2026-12-12) the
+name, the domain and therefore the ID are still open, and 2C needs a Google Android OAuth client to build and
+test Google sign-in on the development phone.
+
+### Decision
+- **2C keeps the placeholder** `com.example.kitaab` (`.dev` for the dev flavor, `.staging` for staging). The
+  permanent namespace `kitaab.app` (ADR-0019) is unaffected.
+- **The real name, domain and application ID are chosen before the first Google Play upload (Phase 3).** This
+  is a hard deadline: Play never lets an app's ID change after the first upload, and it refuses IDs under
+  `com.example`.
+- **The Google Android OAuth client for 2C** is made for `com.example.kitaab.dev` and the SHA-1 of the
+  development PC's new debug key (the old one was lost with a Windows reinstall; the SHA-1 is recorded in
+  `docs/PROGRESS.md`, never the keystore). It's replaced, together with the web client if needed, when the ID
+  changes. Neither client ID is a secret.
+
+### Consequences
+- Google sign-in can be built and checked on the phone in 2C without waiting for the domain.
+- Changing the ID later touches `applicationId` in `mobile/android/app/build.gradle.kts`, the Google clients,
+  the dev intent filters (replaced by App Links in Phase 4 anyway) and any doc naming the placeholder. Nothing
+  on the server depends on it.
+- PLAN §19 Phase 3 and §20 carry the deadline.

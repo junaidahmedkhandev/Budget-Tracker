@@ -1481,6 +1481,13 @@ owner (2A design review). When the address already has an **unverified** account
 first can't keep the account by having the real owner verify it (owner, 2A review item 1). A brand-new
 account and `/email/resend` still get the normal verify link.
 
+**Register, then sign in** (owner, 2C plan, 2026-12-12): registering an address and then signing in with the
+password just chosen shows whether the address was new: a new account signs in, an existing one doesn't (its
+password is a different one). This has been true at the API since 2A; 2C's automatic sign-in after sign-up
+doesn't add it. It's accepted, and limited by the register email limit (5 an hour per IP, 3 an hour per address,
+§10.4) and the login delays. The app's text after a failed automatic sign-in stays neutral ("Check your email"),
+and it never says whether the address had an account.
+
 **Unconfirmed passwords** (owner, 2A review item 10). `identity.users.password_unconfirmed` is true when a
 password is set while the address is unverified (registration). It becomes false when a password is set
 through an emailed link (reset, or finish_sign_up), and when a verify is made with a valid access token
@@ -1862,7 +1869,7 @@ message along with the correlation ID.
 | 403 | `auth_reauth_required`, `auth_email_not_verified`, `book_access_revoked` (ADR-0011), `book_read_only`, `forbidden` |
 | 404 | `book_not_found` (also returned to non-members, so books can't be discovered), `attachment_not_found`, `export_not_found`, `not_found` |
 | 405 / 415 | `method_not_allowed`, `unsupported_media_type` (generic HTTP errors, added in Phase 1) |
-| 409 | `auth_link_requires_verification`, `auth_link_requires_sign_in` (an account has the address, and Google isn't authoritative for it; 2B), `auth_provider_conflict`, `auth_last_sign_in_method` (removing Google would leave no way to sign in; 2B) (the address's account is linked to a different Google account; 2B), `auth_sign_in_conflict` (two sign-ins on one device at once, and the retry lost too), `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
+| 409 | `auth_link_requires_verification`, `auth_link_requires_sign_in` (an account has the address, and Google isn't authoritative for it; 2B), `auth_provider_conflict` (the address's account is linked to a different Google account; 2B), `auth_last_sign_in_method` (removing Google would leave no way to sign in; 2B), `auth_sign_in_conflict` (two sign-ins on one device at once, and the retry lost too), `book_id_conflict`, `attachment_not_uploaded`, `export_not_ready`, `account_owns_shared_books` [v1.1] |
 | 410 | `sync_cursor_expired` |
 | 413 | `payload_too_large`, `sync_batch_too_large` |
 | 422 | `idempotency_key_reused`, `attachment_too_large`, `attachment_type_not_allowed`, `attachment_has_metadata` |
@@ -2677,6 +2684,10 @@ Feature IDs refer to the spec.
       if that fails or the phone is offline, the count of unsynced changes is shown
     - **the database error screen's "Sign in to restore from your account" runs the full resync**
       into the new database (ADR-0002 step 4)
+11. **The real name, domain and application ID are set before the first Google Play upload** (owner,
+    2026-12-12; ADR-0016 amendment). That's a hard deadline: Play never lets the ID change after the first
+    upload, and refuses `com.example`. The Google OAuth clients made for the placeholder
+    `com.example.kitaab.dev` in 2C are replaced then.
 
 ### Phase 4: Ledger core (F9–F13, F15; staging) → **milestone: you use the app daily**
 
@@ -2757,6 +2768,9 @@ Feature IDs refer to the spec.
    - **"Restore from a backup file"** on the database error screen (ADR-0002 step 4), for every reason
      it shows, including `unexpected`
    - **app lock's Forgot PIN for guests**: restore a backup file, then set a new PIN (§15.4)
+9. **"Download my data first" in the delete-account flow** (SPEC F37, §11.2 wireframe 10; owner, 2C plan,
+   2026-12-12): 2C's delete flow ships without it, because nothing can be exported before item 6. Phase 6
+   adds the button, which starts item 6's export before the re-authentication.
 
 ### Phase 7: Hardening and launch (Android) → v1
 
@@ -2816,7 +2830,8 @@ CLAUDE.md's default order, with team books first:
 | Before Phase 2 | Buy the domain and put DNS on Cloudflare · Google Cloud project with OAuth clients (web, plus Android dev/staging with debug SHA-1) · PostHog Cloud EU project (free) | Domain about $10–40/yr |
 | Phase 2, as planned (owner, 2026-12-06; replaces the row above) | GitHub CLI with a read-only fine-grained token, used only to read CI (before 2A's first CI run) · the domain and app name, PostgreSQL 18 and Mailpit installed natively (no Docker), the Google web client and the Android dev client with the debug key's SHA-1 (before 2C) · the PostHog EU project key (before 2D) · the Sentry DSN and the `SENTRY_AUTH_TOKEN` Actions secret (2F). The staging Google client moves to Phase 4 | Domain about $10–40/yr; the rest $0 |
 | Phase 2, as planned (owner, 2026-12-12; replaces the row above) | GitHub CLI with a read-only fine-grained token, used only to read CI (before 2A's first CI run) · the domain and app name, the local services (PostgreSQL 18, SeaweedFS and Mailpit) from docker compose (`infra/docker-compose.yml`) with Docker Desktop, the Google web client and the Android dev client with the debug key's SHA-1 (before 2C) · the PostHog EU project key (before 2D) · the Sentry DSN and the `SENTRY_AUTH_TOKEN` Actions secret (2F). The staging Google client moves to Phase 4 | Domain about $10–40/yr; the rest $0 |
-| Phase 3 | Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
+| Phase 2, 2C (owner, 2026-12-12; amends the row above) | Before 2C's Google work: the Google web client and the Android dev client for the placeholder `com.example.kitaab.dev` with the new debug key's SHA-1 (ADR-0016 amendment). **The domain and app name move to Phase 3** (next row) | $0 |
+| Phase 3 | **Before the first Play upload: the app name, the domain and the real application ID** (hard deadline, ADR-0016 amendment; the Google clients are then replaced) · Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
 | Phase 4 | DigitalOcean account with a billing alert · approve the staging cost · Postmark account when real email is needed · the website on the free static tier (moved from Phase 2) · the staging Google OAuth Android client (moved from Phase 2) | §16.6 |
 | Phase 5 | Start recruiting 12+ closed testers | $0 |
 | Phase 7 | Approve the production cost · lawyer review of the privacy policy and terms · native Urdu reviewer · a support inbox (e.g. Cloudflare Email Routing to your Gmail) | §16.6, plus legal fees |

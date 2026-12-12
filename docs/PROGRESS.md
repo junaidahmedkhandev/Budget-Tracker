@@ -2,22 +2,18 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-12): all 2B2 pushes are done** on `phase-2-backend-deletion` (created from `main` at
-  `a25e9c2`, the merge commit of PR #10, 2B1; CI #28 and security #46 green there), **plus push 6** (2026-12-12:
-  the Microsoft packages to 10.0.16 for three new NuGet advisories, and the Urdu quotes; see "NuGet advisories
-  of 2026-12-12" below). **PR #11 waits** for two things: Microsoft's rebuilt `aspnet:10.0.16-noble-chiseled-extra` image (the only failing CI step is the image
-  scan's CVE-2026-136270 in `libc6`; see the next bullet but one), and **the owner's review of the emails** (the
-  "emails" artifact, Urdu included). **Revisit on Monday 14 December 2026.** 2C (the app) starts only after the
-  merge; the owner merges.
-- **2B is split into two PRs** (owner, 2026-12-07; the plan is under "2B plan" below):
-  - **2B1** on `phase-2-backend-account`: Google sign-in, re-auth, `/v1/me`, password and email changes
-    (with the revert link), entitlements. **Merged** (PR #10, `a25e9c2`).
-  - **2B2** on `phase-2-backend-deletion`: `DELETE /v1/me`, the "Keep my account" restore, the revert
-    cancelling a deletion, the deletion emails, the purge and the retention jobs. **Its approved plan is
-    under "2B2 plan" below**; it changes parts of the 2B plan's deletion section.
-- **Next step**: nothing to build. At the start of every session (and every push), check the MCR digest below; when
-  it changes, pin it in its own `build(deps)` commit and read CI. After each push Claude reads CI with `gh`,
-  reports, and stops for the owner's review. Don't start 2C and don't merge.
+- **Current state (2026-12-12): 2C (the app's sign-in) has started** on `phase-2-app-auth`, created from `main`
+  at `2d5accb` (the merge commit of PR #11, 2B2; see "2B2 close-out" below). **Push 1 is the approved plan and
+  the records** (docs only). The plan is under "2C plan" below; its progress table is "2C progress".
+- **2B is done**: 2B1 merged as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`). Phase 2's backend identity work
+  is finished; 2C–2F are app and website work, plus the small backend changes each plan lists (2C: B1).
+- **Next step**: **STOP A** (2C plan, "Pushes"). The owner does the setup after the Windows reinstall (see
+  "Development machine": Flutter on PATH and its `safe.directory`, Android SDK Platform 36, NDK 28.2,
+  cmdline-tools, the phone re-authorized, the old dev app uninstalled). Claude then builds once to create the
+  debug keystore, sends its SHA-1 and records it under "Development machine" (never the keystore); the owner
+  keeps a copy of the keystore outside the repo and makes the Google dev clients. Push 2 (the auth core) doesn't
+  need Google, so it can go on meanwhile. After each push Claude reads CI with `gh`, reports and stops for the
+  owner's review. Never merge, never force-push, new commits only (no amend).
 - **At the start of every session and every push** (owner, 2026-12-09): read the MCR digest of
   `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. While it's `ec3eec86…`, the image scan fails
   on CVE-2026-136270 (`libc6`; see "CI #30 on push 2c"). When it changes, pin the new digest (and the SDK image's,
@@ -34,6 +30,199 @@
   `One PBKDF2-HMAC-SHA512 hash at 210,000 iterations: median 109 ms of 5 (4 processors, Unix)`.
   This is CI's CPU, not staging's: staging measures again in Phase 4 (PLAN §19 Phase 4).
 
+### 2C progress (branch `phase-2-app-auth`)
+
+| Push | Contents | Local checks | CI |
+|---|---|---|---|
+| 1 | The approved 2C plan (below); the 2B2 close-out records; the ADR-0016 amendment (the placeholder app ID through 2C, the real one before Phase 3's first Play upload); PLAN §10.2 (register, then sign in), §10.5 (the 409 row's misplaced parenthesis), §19 Phase 3 item 11 and Phase 6 item 9, §20; the development machine after the Windows reinstall. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | the invisible-character check, `ci_changes_test.sh` | see the next report |
+
+### 2C plan (approved by the owner on 2026-12-12, with answers and additions)
+
+Scope: PLAN §19 Phase 2 items 1–3, 11, 13 and 14 on the device. The full plan was presented in plan mode; this is
+what it decided. Where it differs from the Phase 2 plan's 2C row, this plan wins.
+
+**2C delivers**:
+1. Email and password: sign up (then an automatic sign-in), sign in, the verify banner, resend, forgot password,
+   the five email-link screens (verify, reset, confirm email, revert email, keep my account), change and add
+   password, change email.
+2. Google sign-in on Android with the dev client: sign in and sign up, link while signed in, unlink, Google
+   re-auth, every 409 and the 503.
+3. Tokens and sessions: secure storage, the device ID, single-flight refresh with the 60 s grace, reuse and
+   revocation, the sessions list (revoke one or all), sign out.
+4. Re-auth right before each sensitive action, the token sent once in `X-Reauth-Token` (ADR-0028).
+5. Account deletion on the device: re-auth, `DELETE /v1/me`, local removal; other devices on
+   `auth_account_deactivated`.
+6. A minimal **Settings** screen with **Account** (the emails say "Settings, then Account" / "سیٹنگز، پھر اکاؤنٹ"),
+   reached from More until 2D's onboarding; the language and crash-report switches move there.
+   `PATCH /v1/me {locale}` when the language changes while signed in.
+7. The database error screen's recovery (item 14): the key-record rebuild from the stored `db.key.*` entries,
+   the set-aside manager (restore as current, or delete with its key entry), "Sign in to restore" (the resync is
+   Phase 3).
+8. The scrubbing guarantees: no token, password, email, Google ID token, reauth token, link token, link or device
+   name in logs or Sentry, proven by a test.
+
+**Left to**: **2D** onboarding steps 1–4 and 7 (step 4 opens 2C's screens), guest mode, consent, the PostHog
+client and **`sign_up_completed` / `sign_in_completed`** wired into 2C's success points, entitlements cache,
+overlays · **2E** app lock and Forgot PIN (reuses 2C's sign-in and re-auth) · **2F** obfuscation, Sentry symbols,
+the website's five link pages (the `verify_requires_sign_in` text agreed here) and `assetlinks.json` ·
+**Phase 3** sync before sign-out, the resync after "Sign in to restore", guest upgrade, removing books on
+`auth_account_deactivated`, the real app ID · **Phase 4** App Links on the phone, the staging Google client ·
+**Phase 6** "Download my data first" in the delete flow (PLAN §19 Phase 6 item 9).
+
+**Items taken from "Later" and "Unverified items"**: the key-record rebuild; deleting a set-aside file with its
+key entry; restore reachable from `unexpected`; **remote config and the forced update against a real API on the
+phone**; start fresh on the phone; `azp` from Credential Manager; the memory budget re-measured on the phone.
+
+**Flows** (every `code` maps to `error.<code>` in en and ur; an unknown code shows the generic message with the
+correlation ID; 429 counts down from `Retry-After`; 426 shows the forced update):
+- **Sign in** `POST /v1/auth/login`: 401 `auth_invalid_credentials` (nothing more), 401 `auth_account_deactivated`
+  (the deleted-account screen), 409 `auth_sign_in_conflict`, 429. The link reads exactly **"Forgot password"** /
+  **"پاس ورڈ بھول گئے"**, as the emails name it (a test pins it against both template files).
+- **Create account** `POST /v1/auth/register` → 202, then an automatic sign-in; on 401 the "Check your email"
+  screen, whose text never says whether the address had an account (PLAN §10.2, "Register, then sign in"). The
+  password codes `password_too_short|too_long|common|breached|invalid`.
+- **Verify banner** (Home and Settings › Account while unverified): until the address is confirmed, anyone with
+  access to that inbox can reset the password and take the account (PLAN §10.2 accepted risk). Resend
+  `POST /v1/auth/email/resend`.
+- **Forgot password** `POST /v1/auth/password/forgot` → 202 (also resends "Keep my account" for a deleted account).
+- **Re-auth sheet** `POST /v1/auth/reauth` (password, or Google where allowed; `link_google` password only): 401
+  `auth_invalid_credentials`; the fifth → 401 `auth_session_revoked`, signed out on this device. The token lives
+  in a local variable for one call, is sent once and never stored; a 403 `auth_reauth_required` means one new
+  re-auth.
+- **Change or add password** `POST /v1/me/password`: **before**, when a Google link isn't inbox-proven (B1), a
+  warning that the change removes Google sign-in for `<displayName>`, which can be added again; **after**,
+  `removedSignInMethods` is shown with an Add Google button, and "other devices were signed out".
+- **Change email** `POST /v1/me/email` → 202. After the confirm, every link is unproven (PLAN §10.2), so the next
+  password change shows the same warning; Settings › Account says so until then.
+- **Add Google** (verified): pick the Google account, re-auth `link_google`, `POST /v1/me/google`: 409
+  `auth_provider_conflict`, `auth_link_requires_verification`; 401 `auth_social_token_invalid`. **Remove Google**:
+  re-auth `unlink_google`, `DELETE /v1/me/google`: 409 `auth_last_sign_in_method` ("add a password first").
+- **Continue with Google** `POST /v1/auth/google`: **409 `auth_link_requires_sign_in`** → "To use Google with this
+  email, sign in another way first, then add Google in Settings › Account. If you can't sign in, use Forgot
+  password" (nothing about the account's state); 409 `auth_link_requires_verification`, `auth_provider_conflict`,
+  `auth_sign_in_conflict`; 401 `auth_account_deactivated`, `auth_social_token_invalid`; 503
+  `auth_provider_unavailable`. Cancel shows nothing.
+- **Sessions** `GET /v1/sessions`, `DELETE /v1/sessions/{id}`, `DELETE /v1/sessions`; device names in a
+  directional isolate. **Sign out** `POST /v1/auth/logout`, best effort offline.
+- **Delete account** (wireframe 10 without the export button): re-auth `delete_account`, `DELETE /v1/me` → 202,
+  local removal, "removed for good in 30 days; to keep it, use 'Keep my account' in the email".
+- **Any 401 `auth_account_deactivated`** (refresh, any request, login, Google): local removal first, then "This
+  account was deleted. If that wasn't you, open 'Keep my account' in the email, or use Forgot password to get a
+  new link".
+
+**Email links before App Links** (`{LinkBaseUrl}/<page>#u=<userId>&t=<token>`; compose's base is
+`http://localhost:8080`): dev-flavor intent filters for `http://localhost:8080` and the five paths (unverified:
+turned on once in App info → Open by default; Phase 4 replaces them), **"Paste the link"** (the path that stays),
+and `adb shell am start` for testing. Per page: **verify** refreshes first when the access token expires within
+60 s, then sends `Authorization` (clears `password_unconfirmed`); **`verify_requires_sign_in`** → "Open this link
+in the app while signed in to that account. Or use Forgot password: it confirms the address but removes the
+Google sign-in that wasn't confirmed; you can add Google again in Settings › Account" (the owner's words, review
+of 2b item 2; the website uses the same); **reset** and **restore** take a new password; **confirm** sends
+`Authorization` when `u` is the signed-in user; **revert** and **reset** sign this device out when `u` matches.
+
+**Link tokens are secrets** (owner's addition a): the router's top-level redirect moves `u` and `t` into an
+in-memory holder and replaces the location with the path only, before any page is built, so no stack,
+`GoRouterState`, history or restoration data holds the fragment; no `Restorable*` holds a token. A small Kotlin
+method clears the launching intent's data after Flutter reads it, and a launch from Recents is ignored. The paste
+field turns off suggestions, autocorrect, the keyboard's learning and autofill. **The clipboard is cleared**
+(owner's addition b) after a pasted link succeeds: `clearPrimaryClip()` on API 28+, empty text on 24–27; a
+failed link leaves it.
+
+**Input rules**: the password field counts code points after NFKC (10–128, live), trims nothing, sends the raw
+text; Dart runs the `auth.password_policy` vectors except `password_common`. The device name strips Cc, Cf
+(ZWJ, ZWNJ included), Zl, Zp and lone surrogates, collapses whitespace, trims, cuts to 100 UTF-16 units at a
+grapheme boundary, falls back to the model, and retries once with the ASCII model on `device_name_invalid`. A
+new shared suite `auth.device_name` (Dart strips; C# checks each result passes `IsValidDeviceName`), with the
+Dart Cf table checked against .NET's.
+
+**Tokens on the device**: `flutter_secure_storage` with the database key's options. `auth.device_id` (a random
+UUID per install) lives there, not in the database, because the refresh token is bound to it. `auth.session`
+holds the refresh token and expiries; **the access token stays in memory**. `/v1/me` is cached in `kv_settings`.
+One refresh at a time (a single in-flight `Future`), 60 s before expiry and after a 401 `auth_token_expired`
+or `auth_token_invalid` (one retry); **the new pair is saved before it's used**, and the old token is kept until
+then, so a lost response is retried within the 60 s grace. Reuse, `auth_refresh_invalid`, `auth_session_revoked`
+or the 365-day end sign the device out (local data kept); `auth_account_deactivated` also removes the account's
+data. Network errors, 5xx and 429 keep the tokens. No Dio logging in any build; the auth layer throws only
+`ErrorWithCode` types.
+
+**The phone and the API**: compose on the PC with `--profile api`; `adb reverse tcp:8080 tcp:8080` (and 8025 for
+Mailpit) through a new `tool/dev_phone.ps1`; `config/dev.json`'s `API_BASE_URL` becomes `http://localhost:8080`
+(no emulators); a new key `GOOGLE_SERVER_CLIENT_ID` (the web client ID; empty hides the Google button).
+
+**Google OAuth clients** (owner; neither ID is a secret): a Google Cloud project; Google Auth Platform →
+Branding, Audience External in Testing with the phone's Google account as a test user, default scopes; a **Web
+application** client (no origins or redirects; its secret unused) and an **Android** client for
+`com.example.kitaab.dev` with the new debug SHA-1. The IDs go into `infra/.env` (`GOOGLE_WEB_CLIENT_ID`,
+`GOOGLE_ANDROID_CLIENT_ID`) and `mobile/config/dev.json` (`GOOGLE_SERVER_CLIENT_ID`).
+
+**Backend changes**: **B1** `GET /v1/me`'s `providers[]` gains `inboxProven` (additive), in its own commit with
+tests, `openapi.json` and the mobile DTOs. **B2** only if the phone shows Credential Manager's `azp` differs:
+that rule alone changes. Nothing else.
+
+**Dependencies**: `google_sign_in` 7.2.0 (BSD-3-Clause, flutter.dev; Android through Credential Manager,
+`google_sign_in_android` 7.2.20). Its ID-token API, exception codes and minSdk are read in the source before use
+(ADR-0014 review in push 5). `characters` only if Flutter's re-export isn't usable. No deep-link package: Flutter's
+built-in deep linking feeds go_router.
+
+**Tests**: unit (token store, single flight, grace retry, every outcome, re-auth once, error mapping, link
+parsing, the vectors, the recovery steps with the kill hook); widget (every screen and outcome, RTL); goldens
+(the new screens in en and ur × light and dark × text scale 1.0 and 2.0); **`api`-tagged tests against compose**
+with Mailpit (register → verify → second device → rotation and grace → reuse → sessions → re-auth ×5 → password
+change → email change → delete → the other session's `auth_account_deactivated`); a **scrubbing test** (needles:
+password, access, refresh and reauth tokens, Google ID token, email, device name, user ID, **the link token and
+the full link** opened as a deep link and as a pasted link) over logs, Sentry events and breadcrumbs, the route
+stack and restoration data; the clipboard rule. **CI**: a new `mobile.yml` job "App against the API" (the API
+image, compose with `--profile api`, `flutter test --tags api`), selected by a new `app_api` output of
+`ci_changes.sh` (true for `mobile/`, `backend/`, `contracts/`, `infra/` or the workflows), required by "CI result"
+when selected and skipped otherwise, with `ci_changes_test.sh` cases for each area.
+
+**Pushes** (each after the local checks: format, analyze, generated code, `flutter test` and `--tags api` when the
+auth layer changed, the coverage gate, the golden dry run, the invisible-character check after every `git add`,
+both script suites; backend changes add the .NET checks and the Docker checks in order; the MCR digest read at
+the start; CI read with `gh`, reported, then the owner's review):
+1. This plan and the records.
+   - **STOP A**: the owner's setup; Claude builds once, sends the debug SHA-1 and records it below (owner's
+     addition d); the owner makes the Google clients.
+2. The auth core, the vectors, the scrubbing test, `dev.json`, `tool/dev_phone.ps1`, the `api` tag and the CI job.
+3. The email and password screens, the five link screens (with the token rules and the clipboard), minimal
+   Settings › Account, Sessions, Sign out, the locale `PATCH`.
+4. B1 in its own commit, then re-auth, password and email changes, deletion, `auth_account_deactivated`.
+   - **STOP B**: the Google client IDs.
+5. Google: sign in and up, link, unlink, Google re-auth.
+6. The database error recovery.
+   - **STOP C**: the phone session with the owner (the email flow through Mailpit; intent filters, paste, back,
+     rotate and Recents; the clipboard; Google with `azp`; `auth_link_requires_sign_in`; password and email
+     changes; delete with a second session; Airplane-mode refresh; Urdu RTL; the forced update against the real
+     API; start fresh, the set-aside manager, "Sign in to restore"; `tool/memory_check.ps1`). Fixes in 6b, 6c…
+7. Close-out docs, CLAUDE.md Commands, the resume point; the owner's review and merge.
+
+**Risks**: R1 the image scan stays red until Microsoft's rebuild (backend pushes); R2 `azp`/`aud` unproven until the
+phone; R3 Google's "canceled" also hides misconfiguration; R4 a process killed between a refresh response and its
+write, then more than 60 s → signed out (Phase 3's background isolate must share the single flight: under
+"Later"); R5 HyperOS may not offer "Add links" for `localhost` (paste and `adb` remain); R6 Unicode drift (the
+vector and the one retry); R7 scope; R8 the new CI job's time; R9 Flutter reading the intent before it's cleared
+(checked on the phone; in-memory fallback; single use on the server); R10 losing the debug keystore again.
+
+**Owner's answers** (2026-12-12): 1. B1 yes, its own commit. 2. All five link screens in the app. 3. The "App
+against the API" job, in "CI result" and the area detection. 4. Automatic sign-in after sign-up. 5. The minimal
+Settings screen. 6. Delete without "Download my data first" until Phase 6, with the PLAN note. 7. The two events
+in 2D. **Additions**: a. link tokens are secrets (route, intent, restoration, scrubbing test); b. the clipboard
+cleared after a pasted link succeeds; c. PLAN §10.2's register-then-sign-in note (done in push 1); d. the debug
+SHA-1 in PROGRESS, the keystore copied outside the repo.
+
+### 2B2 close-out (2026-12-12)
+
+- **PR #11 was merged into `main` by the owner as `2d5accb`** (a merge commit). The owner bypassed the required
+  "CI result" once, because its only failure was the image scan (CVE-2026-136270 in `libc6`; see "CI #30 on push
+  2c"), and removed the bypass right after. The branch `phase-2-backend-deletion` is deleted on GitHub.
+- **CI #36** on the PR (`423ff30`, push 6): failed only in "Scan the image" (`libc6` 2.39-0ubuntu8.12, fixed in
+  8.13); unit 613, architecture 10, integration 342, none failed or skipped; compose and the bundle check green;
+  the OpenAPI check and the three mobile jobs green. **Security #54 green.**
+- **CI #37** on `main` (`2d5accb`): the same: failed only in "Scan the image"; unit 613, architecture 10,
+  integration 342, none failed or skipped; everything else green. **Security #55 green.**
+- `main`'s CI stays red in the scan until Microsoft rebuilds `aspnet:10.0.16-noble-chiseled-extra`; the standing
+  digest check continues (2026-12-12, start of 2C: unchanged, `ec3eec86…` and `aff8e563…`).
+
 ### 2B2 progress (branch `phase-2-backend-deletion`)
 
 | Push | Contents | Local checks | CI |
@@ -47,7 +236,7 @@
 | 3b | CI #32's two fixes: `ListDueAsync` selects `id, purge_after` (EF maps the row type's properties to snake_case column names); the scan test's wait for the Hangfire job casts `invocationdata::text` (Hangfire.PostgreSql stores it as jsonb). MCR digests unchanged at the start | backend: build, format, 954 tests (841 passed, 113 skipped: Docker); the invisible-character check and both script suites | PR #11 (`09e2106`): **security #51 green; CI #33 failed only in "Scan the image"** (the known `libc6`); unit 607, architecture 10, **integration 337, none failed or skipped**; compose and the bundle check green; the five mobile jobs and the OpenAPI check green. The leftover scan: every required needle found before the purge, none after; the user ID's `N` form stored nowhere (`purge-leftover-scan.txt` in the "emails" artifact). **Approved by the owner**, with one finding (push 4) |
 | 4 | The owner's finding on push 3, **the late-write guard**: register and forgot (when the address has an account) and every failed login lock the account's row `FOR KEY SHARE` (`IAccountStore.LockExistingForKeyShareAsync`) in the transaction that writes, and write nothing if it's gone; an email-change request tells only an active holder. Then the plan's push 4: the restore in the email-link refusal test (`DELETE /v1/me` was already in the full matrix since push 2); the 2B2 whole-flow scrubbing test ending with the Sentry probe on a restore; the docs (PLAN §7, §10.2, §10.3, §10.4; ADR-0029; ADR-0020 with the guard; the backup pointer to ADR-0013). MCR digests unchanged at the start | backend: build, format, 965 tests (847 passed, 118 skipped: Docker), the coverage gate (613 unit); the invisible-character check and both script suites; `openapi.json` unchanged | PR #11 (`7202b37`): **security #52 green; CI #34 failed only in "Scan the image"** (CVE-2026-136270, `libc6` 2.39-0ubuntu8.12); unit 613, architecture 10, **integration 342** (the five new tests: the late-write guard for register, forgot and login, the restore refusals, 2B2's whole-flow scrubbing with its Sentry probe), none failed or skipped; compose and the bundle check green; the five mobile jobs and the OpenAPI check green. **Approved by the owner: no findings; 2B2's code is done** |
 | 5 | The last docs and the deletion email's wording (owner): `account_deletion_scheduled` (en/ur) says the account can be kept until `{{until}}` and is removed for good after that (the purge runs daily at 03:30 UTC, so removal can come up to a day later; only the link stops exactly then), the link is to be opened before `{{until}}`, and a new paragraph, shown with and without the device line, tells someone who never made an account (item 7's resend reaches them) that they can ignore it and sign up once it's removed, or keep it with their own password; the resent-email test checks that paragraph in both languages. PLAN §10.2: a deactivated holder isn't told of an email-change request, and the caller's side is unchanged. The resume point: all 2B2 pushes done. MCR digests unchanged at the start | backend: build, format, 965 tests (847 passed, 118 skipped: Docker); the invisible-character check and both script suites | PR #11 (`bd18678`): **security #53 green; CI #35 failed only in "Scan the image"** (only `libc6`, CVE-2026-136270); unit 613, architecture 10, **integration 342, none failed or skipped**; compose and the bundle check green; the three mobile jobs and the OpenAPI check green |
-| 6 | NuGet's three new advisories (see "NuGet advisories of 2026-12-12"): every Microsoft package at 10.0.15 moves to 10.0.16 (`build(deps)`); `Microsoft.Bcl.Cryptography` 10.0.16 referenced directly from `Kitaab.Infrastructure`. The Urdu `new_sign_in` and `account_deletion_scheduled` put straight quotes around the device name, as the other Urdu strings do (curly quotes aren't mirrored in right-to-left text; `fix(email)`). The Docker rule changed (owner): the Docker checks run locally before every push that changes backend code. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | **the first full local Docker run**: restore without NU19xx, `--vulnerable` empty, the license gate; Release build (0 warnings, 53 s), format (83 s), unit 613 with the coverage gate (34 s), architecture 10 (40 s); the API image (88 s); **integration 342 passed, 0 failed, 0 skipped** with `CI=true` and `KITAAB_API_IMAGE` (12 min 38 s); compose: ready in 5 s, postgres, seaweedfs and mailpit healthy, `minSupportedVersion` 0.1.0, the bundle applied the four migrations and its second run none, 155 currencies; `down` left no containers; the invisible-character check and both script suites; `openapi.json` unchanged | see the next report |
+| 6 | NuGet's three new advisories (see "NuGet advisories of 2026-12-12"): every Microsoft package at 10.0.15 moves to 10.0.16 (`build(deps)`); `Microsoft.Bcl.Cryptography` 10.0.16 referenced directly from `Kitaab.Infrastructure`. The Urdu `new_sign_in` and `account_deletion_scheduled` put straight quotes around the device name, as the other Urdu strings do (curly quotes aren't mirrored in right-to-left text; `fix(email)`). The Docker rule changed (owner): the Docker checks run locally before every push that changes backend code. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | **the first full local Docker run**: restore without NU19xx, `--vulnerable` empty, the license gate; Release build (0 warnings, 53 s), format (83 s), unit 613 with the coverage gate (34 s), architecture 10 (40 s); the API image (88 s); **integration 342 passed, 0 failed, 0 skipped** with `CI=true` and `KITAAB_API_IMAGE` (12 min 38 s); compose: ready in 5 s, postgres, seaweedfs and mailpit healthy, `minSupportedVersion` 0.1.0, the bundle applied the four migrations and its second run none, 155 currencies; `down` left no containers; the invisible-character check and both script suites; `openapi.json` unchanged | PR #11 (`423ff30`): **security #54 green; CI #36 failed only in "Scan the image"** (CVE-2026-136270, `libc6`); unit 613, architecture 10, integration 342, none failed or skipped; compose and the bundle check green; the three mobile jobs and the OpenAPI check green. **Merged** by the owner as `2d5accb` (see "2B2 close-out") |
 
 **The first local Docker check** (2026-12-12, at `bd18678`, a check only): Docker Desktop 4.102.0 with the WSL 2
 backend and memory capped at 6 GB (the engine reports about 5.8 GiB and 4 CPUs). It wasn't running at first
@@ -1078,7 +1267,7 @@ stop points per PR, was presented in plan mode; the summary:
 |---|---|---|---|
 | 2A | `phase-2-backend-identity` | Hangfire and the outbox; email/password auth; ES256 tokens; refresh rotation and grace; sessions; rate limits and progressive delays; security emails (en/ur, checked in Mailpit in CI); the 426 check; `X-Device-Id`; `DomainRuleException` → 4xx; the 2 MB body test on Kestrel | none |
 | 2B | `phase-2-backend-account` | Google sign-in (server), re-auth, `/v1/me`, password and email changes, entitlements, account deletion and the 30-day purge, the full authorization matrix. **Split by the owner on 2026-12-07** into 2B1 (`phase-2-backend-account`) and 2B2 (`phase-2-backend-deletion`); see "2B plan" | none |
-| 2C | `phase-2-app-auth` | App sign-in and sign-up, tokens and refresh, sessions, account settings, Google sign-in, sign-out and deactivation, the database error screen's recovery (PLAN §19 Phase 2 item 14) | domain and app name; PostgreSQL and Mailpit installed natively; Google web and Android dev clients |
+| 2C | `phase-2-app-auth` | App sign-in and sign-up, tokens and refresh, sessions, account settings, Google sign-in, sign-out and deactivation, the database error screen's recovery (PLAN §19 Phase 2 item 14) | Google web and Android dev clients for the placeholder `com.example.kitaab.dev` (changed 2026-12-12: the domain, app name and real app ID move to before Phase 3's first Play upload, ADR-0016 amendment; PostgreSQL and Mailpit run in docker compose with SeaweedFS, not natively, PLAN §20) |
 | 2D | `phase-2-app-onboarding` | Onboarding steps 1–4 and 7, guest mode, local user settings and consent, the one `MoneyFormatOptions` provider, entitlements cache, maintenance and notice overlays, the consent-gated PostHog client with `forced_update_shown` | PostHog EU project key |
 | 2E | `phase-2-app-lock` | PIN, biometrics, timeout, switcher hiding, screenshot blocking, ADR-0024 and the Forgot-PIN branches | none |
 | 2F | `phase-2-release-and-website` | `--obfuscate` and `--split-debug-info` with Sentry symbol upload; the website built and checked in CI | Sentry DSN; `SENTRY_AUTH_TOKEN` Actions secret |
@@ -1100,7 +1289,7 @@ stop points per PR, was presented in plan mode; the summary:
    verification on the phone moves with it.
 7. The staging Google OAuth client moves to Phase 4.
 8. `identity.login_throttle`, keyed by the normalized email's HMAC, is added (PLAN §7).
-The domain and app name come before 2C; until then the placeholder app ID stays.
+The domain and app name come before 2C; until then the placeholder app ID stays. **Changed** (owner, 2026-12-12; ADR-0016 amendment): they come before Phase 3's first Play upload, a hard deadline; 2C keeps the placeholder.
 
 **Pushing** (owner, 2026-12-06): Claude pushes each Phase 2 branch and says so; the owner opens it as a
 draft pull request, after which every push runs CI. Claude may push work in progress for CI. Never push
@@ -1858,6 +2047,27 @@ set the trend between phases, not the verdict. Read over adb on 2026-12-05:
 | Device runs | **`flutter drive` uninstalls the dev app when it ends**, with its data (its UID changed between runs), so keep nothing in the dev flavor. The font benchmark needs `--no-dds`. On the Redmi, MIUI refuses settings changes over adb (`settings put global stay_on_while_plugged_in`, `wm size`, `wm density`: `WRITE_SECURE_SETTINGS`) unless **"USB debugging (Security settings)"** is on in Developer options, and the toggle takes effect only after `adb kill-server`. The owner turned it on on 2026-12-05 for the 720p runs; Claude finished with the phone the same day, so it can stay off until the next `memory_check.ps1` run. `stay_on_while_plugged_in` was never changed (it reads 0). `wm size` and `wm density` were reset after every run (the script's exit trap) and read 1080x2400 at 440 with no override afterwards. MIUI once switched USB debugging off after a disconnect, and once asked to authorize the PC again |
 | Missing | GitHub CLI, Docker Desktop (WSL 2), WSL status unknown. The Visual Studio C++ workload (Windows desktop builds only; not needed) |
 
+### After the Windows reinstall (checked 2026-12-12, start of 2C)
+
+The owner reinstalled Windows (now Windows 11 Pro, build 26300). Everything on C: went; the repo, the Flutter SDK
+and `infra/.env` are on E: and survived. **The Windows user folder is now `C:\Users\jak78`** (it was
+`C:\Users\Junaid`), so older paths in this file that name `C:\Users\Junaid\…` mean `%USERPROFILE%` now.
+
+| Item | Found (read-only check) | To do |
+|---|---|---|
+| Flutter | 3.50.1 / Dart 3.14.0 at `E:\FLutterSDK\flutter` (the pin) but **not on PATH**; its git repo reads as "dubious ownership" (a new user SID) | owner: `git config --global --add safe.directory E:/FLutterSDK/flutter`, add `E:\FLutterSDK\flutter\bin` to the user PATH, analytics off again |
+| Android Studio | 2026.2.3, `C:\Program Files\Android\Android Studio`; JBR OpenJDK 25.0.4.1 (as before) | — |
+| Android SDK | `%LOCALAPPDATA%\Android\Sdk`: platform-tools 37.0.3, build-tools 36.0.0, platform android-37.0, emulator. **Missing: platform android-36, NDK 28.2.13676358, cmdline-tools** | owner: SDK Manager, then `flutter doctor --android-licenses` |
+| `mobile/android/local.properties` | still names `C:\Users\Junaid\…\sdk` (git-ignored) | rewritten by the first `flutter` build |
+| Debug keystore | **none**: the old one was lost, so the old dev build on the phone can't be updated | created by the first debug-signed build; **SHA-1 recorded here** (2C stop A); the owner keeps a copy outside the repo; the phone's old app uninstalled once |
+| Phone | adb works by full path, no device attached; the PC's adb key is new | owner: USB debugging and "Install via USB" on, accept the new fingerprint |
+| Docker Desktop | running; engine 29.10.1, about 5.8 GiB (the 6 GB cap holds); `infra/.env` present | — |
+| .NET | SDKs 10.0.405 and 11.0.101 (`global.json` resolves to 10.0.405); **user secrets gone**, local tools cache gone | only for `dotnet run` outside Docker: the three `admin generate-*` commands, `dotnet tool restore` |
+| gh | 2.106.1, signed in (read-only token, keyring) | — |
+| Perl | Git's (`C:\Program Files\Git\usr\bin\perl.exe`), found from Bash | — |
+
+**Debug key SHA-1** (not a secret; the Google Android dev client uses it): recorded at 2C stop A.
+
 ## Setup required from the owner
 
 See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under "Resume point" above.
@@ -1866,7 +2076,12 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   the server's `Google:WebClientId` and the app's server client ID) and an Android client for the dev
   package and the debug key's SHA-1 (`Google:AndroidClientIds`). Neither is a secret. Locally they go
   into `infra/.env` (`GOOGLE_WEB_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID`) or user secrets. Until then,
-  Google sign-in answers 503 `auth_provider_unavailable`.
+  Google sign-in answers 503 `auth_provider_unavailable`. **2C** (2026-12-12): for `com.example.kitaab.dev`
+  and the **new** debug key's SHA-1 (ADR-0016 amendment), after the setup in "After the Windows reinstall";
+  the steps are in the 2C plan ("Google OAuth clients"). The app's copy of the web client ID goes into
+  `mobile/config/dev.json` (`GOOGLE_SERVER_CLIENT_ID`). Needed at 2C stop B.
+- **Before Phase 3's first Play upload**: the app name, the domain and the real application ID (hard
+  deadline, ADR-0016 amendment); the Google clients are then replaced.
 
 ## Unverified items
 
@@ -1962,6 +2177,13 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-12** (2C start)
+  - `main` at `2d5accb` (PR #11, 2B2, merged by the owner with a merge commit; CI #37 failed only in the image
+    scan, security #55 green; see "2B2 close-out"). The MCR digests were unchanged.
+  - The owner reinstalled Windows; the read-only toolchain check is under "After the Windows reinstall".
+  - The 2C plan was approved with seven answers and four additions (see "2C plan"). Branch `phase-2-app-auth`
+    created from `2d5accb`; push 1 (docs) made.
 
 - **2026-12-07** (2B start)
   - `main` at `f1936d2` (PR #9 merged; CI #14 and security #32 green). The merged branch
