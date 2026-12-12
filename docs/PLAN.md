@@ -441,13 +441,13 @@ PROGRESS.md.
 | Package | Version | License | Purpose |
 |---|---|---|---|
 | .NET SDK / runtime | SDK **10.0.401** (installed); runtime 10.0.x | MIT | `global.json` pins `10.0.401` with `rollForward: latestPatch`, so any newer 10.0.4xx patch also works (owner, Phase 1 plan). It's needed because .NET 11 is also installed on the dev machine |
-| Microsoft.AspNetCore.OpenApi | 10.0.15 | MIT | OpenAPI document |
-| Microsoft.Extensions.ApiDescription.Server | 10.0.15 | MIT | Exports `openapi.json` at build time to `contracts/` |
+| Microsoft.AspNetCore.OpenApi | 10.0.16 | MIT | OpenAPI document |
+| Microsoft.Extensions.ApiDescription.Server | 10.0.16 | MIT | Exports `openapi.json` at build time to `contracts/` |
 | Scalar.AspNetCore | 3.4.1 | MIT | API reference UI, outside production only |
-| Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT | ES256 JWT validation; also validates Google ID tokens through its IdentityModel dependency |
-| Microsoft.AspNetCore.Identity.EntityFrameworkCore | 10.0.15 | MIT | Users, password hashing, external logins (`IdentityUserContext`, no roles) |
-| Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.15 | MIT | Data Protection keys in PostgreSQL (email tokens, refresh-token grace payload) |
-| Microsoft.EntityFrameworkCore / .Design | 10.0.15 | MIT | ORM, migrations |
+| Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.16 | MIT | ES256 JWT validation; also validates Google ID tokens through its IdentityModel dependency |
+| Microsoft.AspNetCore.Identity.EntityFrameworkCore | 10.0.16 | MIT | Users, password hashing, external logins (`IdentityUserContext`, no roles) |
+| Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.16 | MIT | Data Protection keys in PostgreSQL (email tokens, refresh-token grace payload) |
+| Microsoft.EntityFrameworkCore / .Design | 10.0.16 | MIT | ORM, migrations |
 | Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | PostgreSQL | EF Core provider |
 | EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names |
 | FluentValidation (+ .DependencyInjectionExtensions) | 12.2.0 | Apache-2.0 | Validation |
@@ -463,6 +463,7 @@ PROGRESS.md.
 | MailKit | 5.0.0 | MIT | SMTP to Mailpit locally and Postmark in the cloud |
 | Microsoft.Extensions.Http.Resilience | — | — | **Not used** (Phase 2, 2A): the HIBP client makes its own two 1-second attempts, so no Polly types appear in our code; JwtBearer caches Google's keys (2B) |
 | Newtonsoft.Json | 13.0.4 | MIT | Referenced directly so Hangfire.Core doesn't resolve the vulnerable 11.0.1 (Phase 2) |
+| Microsoft.Bcl.Cryptography | 10.0.16 | MIT | Referenced directly so Microsoft.IdentityModel.Tokens 8.19.2 (from JwtBearer) doesn't resolve the vulnerable 10.0.2 (GHSA-jhxf-6qff-p2jg; 2B2 push 6) |
 
 Test and tooling packages:
 
@@ -472,7 +473,7 @@ Test and tooling packages:
 | Shouldly | 4.3.0 | BSD-3-Clause | Assertions (chosen over AwesomeAssertions: smaller) |
 | Testcontainers.PostgreSql | 4.17.0 | MIT | Real PostgreSQL 18 in integration tests |
 | Testcontainers | 4.17.0 | MIT | Generic containers in integration tests: SeaweedFS and the built API image |
-| Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | In-memory API host |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.16 | MIT | In-memory API host |
 | Microsoft.Extensions.TimeProvider.Testing | 10.11.1 | MIT | `FakeTimeProvider` |
 | TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests (NetArchTest has had no release since 2021) |
 | Respawn | — | — | **Not used** (Phase 2): each integration test gets its own new database instead |
@@ -2814,6 +2815,7 @@ CLAUDE.md's default order, with team books first:
 | Phase 1, stop point 2 | Android Studio with SDK 36 and two emulators for the memory test (ADR-0026): Android 7.0 (API 24) x86_64 with 1 GB RAM, and Android 16 (API 36) x86_64 with 2 GB RAM. Claude gives the exact steps then. Plus the reference phone with USB debugging | $0 |
 | Before Phase 2 | Buy the domain and put DNS on Cloudflare · Google Cloud project with OAuth clients (web, plus Android dev/staging with debug SHA-1) · PostHog Cloud EU project (free) | Domain about $10–40/yr |
 | Phase 2, as planned (owner, 2026-12-06; replaces the row above) | GitHub CLI with a read-only fine-grained token, used only to read CI (before 2A's first CI run) · the domain and app name, PostgreSQL 18 and Mailpit installed natively (no Docker), the Google web client and the Android dev client with the debug key's SHA-1 (before 2C) · the PostHog EU project key (before 2D) · the Sentry DSN and the `SENTRY_AUTH_TOKEN` Actions secret (2F). The staging Google client moves to Phase 4 | Domain about $10–40/yr; the rest $0 |
+| Phase 2, as planned (owner, 2026-12-12; replaces the row above) | GitHub CLI with a read-only fine-grained token, used only to read CI (before 2A's first CI run) · the domain and app name, the local services (PostgreSQL 18, SeaweedFS and Mailpit) from docker compose (`infra/docker-compose.yml`) with Docker Desktop, the Google web client and the Android dev client with the debug key's SHA-1 (before 2C) · the PostHog EU project key (before 2D) · the Sentry DSN and the `SENTRY_AUTH_TOKEN` Actions secret (2F). The staging Google client moves to Phase 4 | Domain about $10–40/yr; the rest $0 |
 | Phase 3 | Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
 | Phase 4 | DigitalOcean account with a billing alert · approve the staging cost · Postmark account when real email is needed · the website on the free static tier (moved from Phase 2) · the staging Google OAuth Android client (moved from Phase 2) | §16.6 |
 | Phase 5 | Start recruiting 12+ closed testers | $0 |

@@ -2,9 +2,10 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-09): all 2B2 pushes are done** on `phase-2-backend-deletion` (created from `main` at
-  `a25e9c2`, the merge commit of PR #10, 2B1; CI #28 and security #46 green there). **PR #11 waits** for two
-  things: Microsoft's rebuilt `aspnet:10.0.16-noble-chiseled-extra` image (the only failing CI step is the image
+- **Current state (2026-12-12): all 2B2 pushes are done** on `phase-2-backend-deletion` (created from `main` at
+  `a25e9c2`, the merge commit of PR #10, 2B1; CI #28 and security #46 green there), **plus push 6** (2026-12-12:
+  the Microsoft packages to 10.0.16 for three new NuGet advisories, and the Urdu quotes; see "NuGet advisories
+  of 2026-12-12" below). **PR #11 waits** for two things: Microsoft's rebuilt `aspnet:10.0.16-noble-chiseled-extra` image (the only failing CI step is the image
   scan's CVE-2026-136270 in `libc6`; see the next bullet but one), and **the owner's review of the emails** (the
   "emails" artifact, Urdu included). **Revisit on Monday 14 December 2026.** 2C (the app) starts only after the
   merge; the owner merges.
@@ -21,8 +22,13 @@
   `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. While it's `ec3eec86…`, the image scan fails
   on CVE-2026-136270 (`libc6`; see "CI #30 on push 2c"). When it changes, pin the new digest (and the SDK image's,
   if that changed) in its own `build(deps)` commit, and say in the report whether it changed.
-- **GitHub CLI**: installed (2.106.1) and signed in, but not on the PATH of Claude's shells. Claude runs
-  it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read CI.
+- **GitHub CLI**: installed (2.106.1) and signed in with a **read-only token** (owner, 2026-12-12), but not
+  on the PATH of Claude's shells. Claude runs it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read
+  CI. If it can't read CI, tell the owner, who sends the log zip.
+- **Docker Desktop** (4.102.0, WSL 2, memory capped at 6 GB; installed 2026-12-12) is a **per-user install**
+  (`%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe`) that **doesn't start on its own**: if `docker`
+  can't connect to `dockerDesktopLinuxEngine`, start it and wait for the engine. Run the Docker checks one at a
+  time (the rule "Run the Docker checks locally before every push…" under "Phase 1 plan", "Decisions in the approved plan").
 - **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
   recorded 2026-12-07 from PR #9's CI run summary ("Password hashing"), copied exactly by the owner:
   `One PBKDF2-HMAC-SHA512 hash at 210,000 iterations: median 109 ms of 5 (4 processors, Unix)`.
@@ -40,7 +46,37 @@
 | 3 | The purge and retention: `PurgeAccountsHandler` (batches of 50 in (purge_after, id) order after the last seen, one transaction per account under `FOR UPDATE SKIP LOCKED`, a failing account skipped and retried next run), `IAccountPurgeStore` (the lookups inside JSON use exactly `details ->> 'user_id' = @id` and `payload ->> 'userId' = @id`), `IAccountPurgeStep` (Contracts) for later phases, `RunRetentionHandler`; the jobs `account-purge` (03:30 UTC) and `retention` (04:00 UTC), with no arguments; the metric `kitaab.account_purge.failed`; unit tests on the fakes; integration tests: the leftover scan through the real flows and Hangfire (before: every needle found; after: none, nor in the purge's logs and traces), a failing account, a held row, the `EXPLAIN` of the purge's statements, retention's cutoffs. At the start of push 3 the MCR digests were unchanged (`ec3eec86…`, `aff8e563…`) | backend: build, format, 954 tests (841 passed, 113 skipped: Docker), the coverage gate (607 unit); the invisible-character check and both script suites; `openapi.json` unchanged | PR #11 (`44a4600`): **security #50 green; CI #32 failed** in "Integration tests": 3 of 337 failed (unit 607 and architecture 10 passed), both causes mine (see below); so compose, the bundle check and the scan were skipped. The `EXPLAIN` test and the retention test passed. Fixed in push 3b |
 | 3b | CI #32's two fixes: `ListDueAsync` selects `id, purge_after` (EF maps the row type's properties to snake_case column names); the scan test's wait for the Hangfire job casts `invocationdata::text` (Hangfire.PostgreSql stores it as jsonb). MCR digests unchanged at the start | backend: build, format, 954 tests (841 passed, 113 skipped: Docker); the invisible-character check and both script suites | PR #11 (`09e2106`): **security #51 green; CI #33 failed only in "Scan the image"** (the known `libc6`); unit 607, architecture 10, **integration 337, none failed or skipped**; compose and the bundle check green; the five mobile jobs and the OpenAPI check green. The leftover scan: every required needle found before the purge, none after; the user ID's `N` form stored nowhere (`purge-leftover-scan.txt` in the "emails" artifact). **Approved by the owner**, with one finding (push 4) |
 | 4 | The owner's finding on push 3, **the late-write guard**: register and forgot (when the address has an account) and every failed login lock the account's row `FOR KEY SHARE` (`IAccountStore.LockExistingForKeyShareAsync`) in the transaction that writes, and write nothing if it's gone; an email-change request tells only an active holder. Then the plan's push 4: the restore in the email-link refusal test (`DELETE /v1/me` was already in the full matrix since push 2); the 2B2 whole-flow scrubbing test ending with the Sentry probe on a restore; the docs (PLAN §7, §10.2, §10.3, §10.4; ADR-0029; ADR-0020 with the guard; the backup pointer to ADR-0013). MCR digests unchanged at the start | backend: build, format, 965 tests (847 passed, 118 skipped: Docker), the coverage gate (613 unit); the invisible-character check and both script suites; `openapi.json` unchanged | PR #11 (`7202b37`): **security #52 green; CI #34 failed only in "Scan the image"** (CVE-2026-136270, `libc6` 2.39-0ubuntu8.12); unit 613, architecture 10, **integration 342** (the five new tests: the late-write guard for register, forgot and login, the restore refusals, 2B2's whole-flow scrubbing with its Sentry probe), none failed or skipped; compose and the bundle check green; the five mobile jobs and the OpenAPI check green. **Approved by the owner: no findings; 2B2's code is done** |
-| 5 | The last docs and the deletion email's wording (owner): `account_deletion_scheduled` (en/ur) says the account can be kept until `{{until}}` and is removed for good after that (the purge runs daily at 03:30 UTC, so removal can come up to a day later; only the link stops exactly then), the link is to be opened before `{{until}}`, and a new paragraph, shown with and without the device line, tells someone who never made an account (item 7's resend reaches them) that they can ignore it and sign up once it's removed, or keep it with their own password; the resent-email test checks that paragraph in both languages. PLAN §10.2: a deactivated holder isn't told of an email-change request, and the caller's side is unchanged. The resume point: all 2B2 pushes done. MCR digests unchanged at the start | backend: build, format, 965 tests (847 passed, 118 skipped: Docker); the invisible-character check and both script suites | see the next report |
+| 5 | The last docs and the deletion email's wording (owner): `account_deletion_scheduled` (en/ur) says the account can be kept until `{{until}}` and is removed for good after that (the purge runs daily at 03:30 UTC, so removal can come up to a day later; only the link stops exactly then), the link is to be opened before `{{until}}`, and a new paragraph, shown with and without the device line, tells someone who never made an account (item 7's resend reaches them) that they can ignore it and sign up once it's removed, or keep it with their own password; the resent-email test checks that paragraph in both languages. PLAN §10.2: a deactivated holder isn't told of an email-change request, and the caller's side is unchanged. The resume point: all 2B2 pushes done. MCR digests unchanged at the start | backend: build, format, 965 tests (847 passed, 118 skipped: Docker); the invisible-character check and both script suites | PR #11 (`bd18678`): **security #53 green; CI #35 failed only in "Scan the image"** (only `libc6`, CVE-2026-136270); unit 613, architecture 10, **integration 342, none failed or skipped**; compose and the bundle check green; the three mobile jobs and the OpenAPI check green |
+| 6 | NuGet's three new advisories (see "NuGet advisories of 2026-12-12"): every Microsoft package at 10.0.15 moves to 10.0.16 (`build(deps)`); `Microsoft.Bcl.Cryptography` 10.0.16 referenced directly from `Kitaab.Infrastructure`. The Urdu `new_sign_in` and `account_deletion_scheduled` put straight quotes around the device name, as the other Urdu strings do (curly quotes aren't mirrored in right-to-left text; `fix(email)`). The Docker rule changed (owner): the Docker checks run locally before every push that changes backend code. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | **the first full local Docker run**: restore without NU19xx, `--vulnerable` empty, the license gate; Release build (0 warnings, 53 s), format (83 s), unit 613 with the coverage gate (34 s), architecture 10 (40 s); the API image (88 s); **integration 342 passed, 0 failed, 0 skipped** with `CI=true` and `KITAAB_API_IMAGE` (12 min 38 s); compose: ready in 5 s, postgres, seaweedfs and mailpit healthy, `minSupportedVersion` 0.1.0, the bundle applied the four migrations and its second run none, 155 currencies; `down` left no containers; the invisible-character check and both script suites; `openapi.json` unchanged | see the next report |
+
+**The first local Docker check** (2026-12-12, at `bd18678`, a check only): Docker Desktop 4.102.0 with the WSL 2
+backend and memory capped at 6 GB (the engine reports about 5.8 GiB and 4 CPUs). It wasn't running at first
+(`docker` couldn't reach `dockerDesktopLinuxEngine`) and answered once started. The MCR digests were unchanged.
+The API image's build **failed in `dotnet restore`** on NuGet advisories (warnings are errors), and the host's
+restore failed the same way, so the integration tests couldn't build and the compose stack's `--build` failed at
+the same step. Without the `api` profile, postgres (18.7), seaweedfs and mailpit were healthy within 10 s.
+Nothing tracked changed. `infra/.env` was made then from `.env.example` with `make-local-secrets.sh`
+(git-ignored, never printed).
+
+**NuGet advisories of 2026-12-12** (from .NET's 8 December patch; all fixed in 10.0.16). NuGet listed them after
+CI #35 ran, which restored cleanly; `main` has the same packages:
+- GHSA-47j5-f64q-w7xc (moderate): `Microsoft.AspNetCore.Identity.EntityFrameworkCore` and
+  `Microsoft.Extensions.Identity.Core` up to 10.0.15;
+- GHSA-fq9x-gv3c-8fxr (high): `Microsoft.Extensions.Identity.Core` up to 10.0.15;
+- GHSA-jhxf-6qff-p2jg (high): `Microsoft.Bcl.Cryptography`, `System.Formats.Cbor` and `System.Text.Json` up to
+  10.0.15.
+
+**The fix** (owner, push 6, in PR #11): in push 2c the packages stayed at 10.0.15 because the fixes were in the
+shared framework; NuGet's audit now flags the packages themselves, so they move now. All nine Microsoft packages
+at 10.0.15 in `Directory.Packages.props` go to 10.0.16 (each checked on nuget.org first). `Microsoft.Bcl.Cryptography`
+came in at 10.0.2 through `JwtBearer` → `Microsoft.IdentityModel.Protocols.OpenIdConnect`/`System.IdentityModel.Tokens.Jwt`
+8.19.2 → `Microsoft.IdentityModel.Tokens` 8.19.2 (`dotnet nuget why`), and stayed there after the bump, so 10.0.16
+is referenced directly from `Kitaab.Infrastructure`, as Newtonsoft.Json is (MIT; in the dependency list).
+`System.Formats.Cbor` and `System.Text.Json` aren't restored as packages, so nothing flags them. After the fix:
+restore has no NU19xx, `dotnet list Kitaab.slnx package --vulnerable --include-transitive` reports nothing, the
+license gate passes, `openapi.json` is unchanged (no DTO regeneration). Not changed: the `dotnet-ef` local tool
+(10.0.15; tools aren't in `Directory.Packages.props` and NuGet's audit doesn't cover them) and the migrations'
+generated `ProductVersion` annotations (10.0.15; EF rewrites them with the next migration).
 
 **Every write of an audit or outbox row about an account** (owner's request, push 4; by `audit.Add` and
 `outbox.Add` in `Kitaab.Application`):
@@ -93,7 +129,8 @@ after it, "docker compose up, with the migrations and the API", was skipped: it 
   the 10.0.16 release of 2026-12-08, so the build stage moved to `sdk:10.0.405-noble`; the self-contained
   migration bundle takes its .NET runtime from there. `global.json` (10.0.401, `latestPatch`) is unchanged.
 - Nothing is silenced: no `.trivyignore`, the scan's flags and severities unchanged.
-- **The NuGet packages stay at 10.0.15 for Dependabot** (owner). 10.0.16 is a security release (23 CVEs). The
+- **The NuGet packages stay at 10.0.15 for Dependabot** (owner; **superseded on 2026-12-12**: they moved to
+  10.0.16 in push 6, see "NuGet advisories of 2026-12-12"). 10.0.16 is a security release (23 CVEs). The
   fixes it describes are in the runtime and the ASP.NET Core shared framework (Kestrel, MVC binding and
   validation, TLS on Linux, System.Text.Json, ASP.NET Core Identity's text normalization CVE-2026-133289 and
   passkey limits CVE-2026-136581), which the runtime image now brings: our build doesn't ship
@@ -1366,9 +1403,12 @@ Dart heap and engine allocations), native heap 25 MB. Points for the decision:
 - The .NET coverage gate is ≥ 90% on Domain and Application only (PLAN §17.1).
 - The norm-v1 details from step 2 (simple case mapping, Unicode White_Space, tag `#` then trim):
   approved by the owner on 2026-12-02 (PLAN §6.12).
-- **Docker runs only in CI for now** (owner, 2026-12-02). Tests that need Docker skip on a machine
-  without it, and must run in CI. When the owner says Docker is installed, run them locally too:
-  `docker compose up`, the Testcontainers tests, and the image test.
+- **Run the Docker checks locally before every push that changes backend code** (owner, 2026-12-12,
+  now that Docker Desktop is installed; it replaces 2026-12-02's "Docker runs only in CI for now"): the API image, the integration tests with `CI=true` and `KITAAB_API_IMAGE=kitaab-api:local`
+  (with `CI=true` a test fails instead of skipping when Docker doesn't answer), and CI's compose checks
+  ("docker compose up, with the migrations and the API" and "The migration bundle is safe to run
+  again"), one at a time (6 GB), then `down`. **CI stays the final check.** Tests that need Docker
+  still skip on a machine without it when `CI` isn't set (CLAUDE.md, Commands).
 - Goldens are generated and compared on Linux only: CI, or Docker locally. There's an **Update
   goldens** workflow (PLAN §17.1).
 
