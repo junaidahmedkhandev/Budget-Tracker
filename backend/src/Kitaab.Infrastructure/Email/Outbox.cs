@@ -228,7 +228,9 @@ public sealed partial class OutboxDispatchJob(
 
         var payload = JsonSerializer.Deserialize<OutboxPayload>(row.Payload, OutboxPayload.Json)
             ?? throw new InvalidOperationException("An outbox payload is empty.");
-        var recipient = await identity.GetRecipientAsync(payload.UserId, cancellationToken).ConfigureAwait(false);
+        // Whether this type goes to an account in its state (IIdentityEmailContent.GetRecipientAsync): email_changed whatever
+        // the state, the deletion email only while the account is still deactivated, everything else only while active.
+        var recipient = await identity.GetRecipientAsync(payload.UserId, type, cancellationToken).ConfigureAwait(false);
         if (recipient is null)
         {
             LogSkipped(logger, row.Id, row.Type);
@@ -259,11 +261,13 @@ public sealed partial class OutboxDispatchJob(
             EmailMessageType.EmailChangeAddressTaken => new EmailValues(Time: row.CreatedAt),
             EmailMessageType.VerifyEmail or EmailMessageType.VerifyEmailInApp =>
                 await LinkAsync(EmailLinkKind.VerifyEmail, "verify-email", payload.UserId, cancellationToken).ConfigureAwait(false),
-            EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp or EmailMessageType.GoogleLinkReset =>
+            EmailMessageType.PasswordResetLink or EmailMessageType.FinishSignUp or EmailMessageType.GoogleLinkReset
+                or EmailMessageType.AccountDeletionCancelled =>
                 await LinkAsync(EmailLinkKind.ResetPassword, "reset-password", payload.UserId, cancellationToken).ConfigureAwait(false),
             EmailMessageType.NewSignIn => await DeviceAsync(payload.SessionId, cancellationToken).ConfigureAwait(false),
             EmailMessageType.PasswordWasReset or EmailMessageType.GoogleLinked or EmailMessageType.PasswordChanged
-                or EmailMessageType.PasswordAdded or EmailMessageType.GoogleUnlinked => new EmailValues(Time: row.CreatedAt),
+                or EmailMessageType.PasswordAdded or EmailMessageType.GoogleUnlinked or EmailMessageType.AccountRestored => new EmailValues(Time: row.CreatedAt),
+            EmailMessageType.AccountDeletionScheduled => await DeletionAsync(payload, row.CreatedAt, cancellationToken).ConfigureAwait(false),
             _ => new EmailValues(),
         };
         if (values is null)
@@ -315,6 +319,23 @@ public sealed partial class OutboxDispatchJob(
             ? await identity.GetPendingAddressAsync(payload.UserId, requestId, cancellationToken).ConfigureAwait(false)
             : null;
         return address is null ? null : new EmailValues(Time: at, Address: address);
+    }
+
+    /// <summary>
+    /// The deletion email: the purge time, the "Keep my account" link (page /restore-account, valid until the purge),
+    /// and the device that deleted the account, which a resend from register or forgot doesn't have.
+    /// </summary>
+    private async Task<EmailValues?> DeletionAsync(OutboxPayload payload, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var notice = await identity.GetDeletionNoticeAsync(payload.UserId, payload.SessionId, cancellationToken).ConfigureAwait(false);
+        return notice is null
+            ? null
+            : new EmailValues(
+                Link: LinkTo("restore-account", payload.UserId, notice.RestoreToken),
+                Device: notice.DeletedFrom?.DeviceName,
+                Platform: notice.DeletedFrom?.Platform,
+                Time: at,
+                Until: notice.PurgeAfter);
     }
 
     private async Task<EmailValues?> DeviceAsync(Guid? sessionId, CancellationToken cancellationToken)

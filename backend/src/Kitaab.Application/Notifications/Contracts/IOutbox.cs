@@ -70,11 +70,30 @@ public enum EmailMessageType
     /// 7-day "this wasn't me" link that reverts it (ADR-0029).
     /// </summary>
     EmailChanged,
+
+    /// <summary>
+    /// To a deactivated account's address (F37, ADR-0029): when it will be purged, the device that deleted it
+    /// (<c>SessionId</c>; left out when register or forgot resent it), and the "Keep my account" link, which
+    /// lasts until the purge. Sent only while the account is still deactivated.
+    /// </summary>
+    AccountDeletionScheduled,
+
+    /// <summary>Security: the account was restored through "Keep my account", with a new password.</summary>
+    AccountRestored,
+
+    /// <summary>
+    /// To the restored address after an email-change revert cancelled a pending deletion (ADR-0029): the
+    /// deletion is cancelled, and a password-reset link (1 hour), which is the only way back in.
+    /// </summary>
+    AccountDeletionCancelled,
 }
 
 /// <param name="Type">What to send.</param>
 /// <param name="UserId">The recipient account; its current address and language are read at send time.</param>
-/// <param name="SessionId">For <see cref="EmailMessageType.NewSignIn"/>: the session whose device is named.</param>
+/// <param name="SessionId">
+/// For <see cref="EmailMessageType.NewSignIn"/> and <see cref="EmailMessageType.AccountDeletionScheduled"/>: the
+/// session whose device is named.
+/// </param>
 /// <param name="EmailChangeId">For the email-change emails: the pending request or the confirmed change.</param>
 public sealed record EmailMessage(EmailMessageType Type, Guid UserId, Guid? SessionId = null, Guid? EmailChangeId = null);
 

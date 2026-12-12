@@ -4,7 +4,12 @@ using Kitaab.Domain.Identity;
 
 namespace Kitaab.Application.Identity;
 
-/// <summary>POST /v1/auth/password/forgot. Always 202.</summary>
+/// <summary>
+/// POST /v1/auth/password/forgot. Always 202. The per-address limit is taken before the lookup, so it counts
+/// the same whatever the address. An active account gets the reset link; a deactivated one a fresh deletion
+/// email with a new "Keep my account" link (owner, 2B2 item 7); an address with no account (a reserved one
+/// included) nothing.
+/// </summary>
 public sealed record ForgotPasswordCommand(string Email);
 
 public sealed class ForgotPasswordHandler(
@@ -25,10 +30,28 @@ public sealed class ForgotPasswordHandler(
 
         await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
         var account = await accounts.FindByEmailAsync(normalizedEmail, cancellationToken).ConfigureAwait(false);
+
+        // The late-write guard (ADR-0020): an account purged since the read gets nothing written about it. Same 202.
+        if (account is not null && !await accounts.LockExistingForKeyShareAsync(account.Id, cancellationToken).ConfigureAwait(false))
+        {
+            account = null;
+        }
+
         if (account is { DeactivatedAt: null })
         {
             outbox.Add(new EmailMessage(EmailMessageType.PasswordResetLink, account.Id));
             audit.Add(new AuditEvent(AuditEvents.PasswordResetRequested, AuditEvents.ActorSystem, null, AuditEvents.TargetUser, account.Id, new Dictionary<string, string>()), now);
+        }
+        else if (account is not null)
+        {
+            // Deactivated: a fresh "Keep my account" link instead of a reset link (owner, 2B2 item 7), with no
+            // device line. The dispatcher sends it only while the account can still be brought back.
+            outbox.Add(new EmailMessage(EmailMessageType.AccountDeletionScheduled, account.Id));
+            audit.Add(
+                new AuditEvent(
+                    AuditEvents.AccountDeletionEmailResent, AuditEvents.ActorSystem, null, AuditEvents.TargetUser, account.Id,
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["via"] = "forgot" }),
+                now);
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

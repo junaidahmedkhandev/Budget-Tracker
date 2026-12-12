@@ -2,25 +2,380 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-07): 2B1 has started.** 2A and its close-out are merged: `main` is at
-  `f1936d2` (PR #9, the close-out; PR #8, 2A itself, is `0bc635a`). CI #14 and security #32 are green
-  on `f1936d2`.
+- **Current state (2026-12-12): all 2B2 pushes are done** on `phase-2-backend-deletion` (created from `main` at
+  `a25e9c2`, the merge commit of PR #10, 2B1; CI #28 and security #46 green there), **plus push 6** (2026-12-12:
+  the Microsoft packages to 10.0.16 for three new NuGet advisories, and the Urdu quotes; see "NuGet advisories
+  of 2026-12-12" below). **PR #11 waits** for two things: Microsoft's rebuilt `aspnet:10.0.16-noble-chiseled-extra` image (the only failing CI step is the image
+  scan's CVE-2026-136270 in `libc6`; see the next bullet but one), and **the owner's review of the emails** (the
+  "emails" artifact, Urdu included). **Revisit on Monday 14 December 2026.** 2C (the app) starts only after the
+  merge; the owner merges.
 - **2B is split into two PRs** (owner, 2026-12-07; the plan is under "2B plan" below):
-  - **2B1** on `phase-2-backend-account`, created from `main` at `f1936d2`: Google sign-in, re-auth,
-    `/v1/me`, password and email changes (with the revert link), entitlements.
-  - **2B2** on `phase-2-backend-deletion`, created from `main` after 2B1 merges: `DELETE /v1/me`,
-    cancelling a deletion, the deletion email, the purge and the retention jobs.
-- **Next step**: CI on push 5d (the probe password without an apostrophe, and the owner's Urdu wording;
-  "2B1 progress" below) on PR #10, 2B1's last push. Once 5d is green, the owner merges PR #10 with a merge
-  commit, and 2B2 starts from `main` on `phase-2-backend-deletion` (its plan is under "2B plan" below).
-  **5d's own CI result isn't in this file** (it can't be in 5d itself): it's recorded in 2B2's first docs
-  commit. Claude reads CI with `gh` after each push.
-- **GitHub CLI**: installed (2.106.1) and signed in, but not on the PATH of Claude's shells. Claude runs
-  it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read CI.
+  - **2B1** on `phase-2-backend-account`: Google sign-in, re-auth, `/v1/me`, password and email changes
+    (with the revert link), entitlements. **Merged** (PR #10, `a25e9c2`).
+  - **2B2** on `phase-2-backend-deletion`: `DELETE /v1/me`, the "Keep my account" restore, the revert
+    cancelling a deletion, the deletion emails, the purge and the retention jobs. **Its approved plan is
+    under "2B2 plan" below**; it changes parts of the 2B plan's deletion section.
+- **Next step**: nothing to build. At the start of every session (and every push), check the MCR digest below; when
+  it changes, pin it in its own `build(deps)` commit and read CI. After each push Claude reads CI with `gh`,
+  reports, and stops for the owner's review. Don't start 2C and don't merge.
+- **At the start of every session and every push** (owner, 2026-12-09): read the MCR digest of
+  `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. While it's `ec3eec86…`, the image scan fails
+  on CVE-2026-136270 (`libc6`; see "CI #30 on push 2c"). When it changes, pin the new digest (and the SDK image's,
+  if that changed) in its own `build(deps)` commit, and say in the report whether it changed.
+- **GitHub CLI**: installed (2.106.1) and signed in with a **read-only token** (owner, 2026-12-12), but not
+  on the PATH of Claude's shells. Claude runs it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read
+  CI. If it can't read CI, tell the owner, who sends the log zip.
+- **Docker Desktop** (4.102.0, WSL 2, memory capped at 6 GB; installed 2026-12-12) is a **per-user install**
+  (`%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe`) that **doesn't start on its own**: if `docker`
+  can't connect to `dockerDesktopLinuxEngine`, start it and wait for the engine. Run the Docker checks one at a
+  time (the rule "Run the Docker checks locally before every push…" under "Phase 1 plan", "Decisions in the approved plan").
 - **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
   recorded 2026-12-07 from PR #9's CI run summary ("Password hashing"), copied exactly by the owner:
   `One PBKDF2-HMAC-SHA512 hash at 210,000 iterations: median 109 ms of 5 (4 processors, Unix)`.
   This is CI's CPU, not staging's: staging measures again in Phase 4 (PLAN §19 Phase 4).
+
+### 2B2 progress (branch `phase-2-backend-deletion`)
+
+| Push | Contents | Local checks | CI |
+|---|---|---|---|
+| 1 | The approved 2B2 plan (below); push 5d's CI, the merge of PR #10 and `main`'s CI recorded; the 5d row's wording corrected to name the JSON escape for an apostrophe | the invisible-character check and its tests, `ci_changes_test.sh` | docs only (no PR yet, so no CI ran) |
+| 2 | First commit: the owner's two corrections to the plan (register's own budget, since put back in 2b; per-account scan needles). Then: migration `AccountPurge` (only indexes: `ix_users_purge_after` on (purge_after, id), `ix_refresh_tokens_expires_at`, `ix_outbox_processed`, `ix_audit_occurred_at`, `ix_audit_target`, and the expression indexes `ix_audit_details_user_id` and `ix_outbox_user` in its SQL); `DELETE /v1/me`; `POST /v1/auth/account/restore` (the `RestoreAccount` link kind and its own token path); the revert on a deactivated account cancelling the deletion; the dispatcher's per-type recipient rule; item 7 (register and forgot resend the deletion email; push 2 also gave register a separate budget, removed in 2b); the emails `account_deletion_scheduled` (an optional device paragraph), `account_restored`, `account_deletion_cancelled` (en/ur); the `AuditEvent` rule for `user_id`; the matrix rows for both endpoints (DELETE /v1/me in the full matrix already); mobile DTOs regenerated | backend: build, format, 948 tests (834 passed, 114 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | no CI: no PR was open yet |
+| 2b | The reviewer's correction: register's limit goes back to `main`'s rule exactly (the shared `IEmailRateLimiter`, after the password policy and HIBP, before the hash and the lookup, once per request); `IRegisterEmailBudget`, `RegisterEmailBudget`, the `RegisterEmailsPerAddressPerHour` option, its DI line and test-host setting, `FakeRegisterBudget` and the `sendEmail` flag removed; register's emails queued on every path again; item 7 kept; `main`'s versions of `The_per_address_limit_applies_to_new_and_existing_addresses_alike` and `One_email_normalization_…` restored; the two register-budget integration tests deleted; new unit tests for the uniform limit | backend: build, format, 941 tests (833 passed, 108 skipped: Docker), the coverage gate; the invisible-character check and both script suites; `openapi.json` unchanged | PR #11 (`79a82dc`, covering pushes 2 and 2b): **security #47 green; CI #29 failed** only in "Scan the image" (see below); every test passed: unit 599, architecture 10, integration 332, none skipped; the five mobile jobs and the OpenAPI check green. The failed scan skipped "docker compose up, with the migrations and the API" |
+| 2c | The owner's decision A: the base images move to .NET 10.0.16 (`build(deps)`, `2907efa`): `aspnet:10.0.16-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e` and `sdk:10.0.405-noble@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd` (multi-arch index digests, read from MCR and checked against the manifest bodies right before the commit); PLAN §4's table and the dependency list updated | Docker isn't available here, so CI is the check; the invisible-character check | PR #11 (`539f506`): **security #48 green; CI #30 failed** only in "Scan the image": the same `libc6` 2.39-0ubuntu8.12 in the 10.0.16 image (the log confirms the scanned image was built from `aspnet:10.0.16-…@sha256:ec3eec86…` and `sdk:10.0.405-…@sha256:aff8e563…`, runtime 10.0.16); every test passed: unit 599, architecture 10, integration 332, none skipped; the five mobile jobs and the OpenAPI check green. "docker compose up, with the migrations and the API" and "The migration bundle is safe to run again" were skipped again |
+| 2d | The owner's decision: wait for Microsoft's rebuild, and reorder the scan. In `backend.yml`, "Install Trivy 0.77.0" and "Scan the image (high and critical, with a fix available)" move, unchanged (same version, checksum, command, flags and severities, no `if:`), to after "The migration bundle is safe to run again" and before "Compose logs", with a comment: a finding no longer skips the compose acceptance, and it still fails the job. At the start of 2d the MCR digests were unchanged (`aspnet:10.0.16-noble-chiseled-extra` still `ec3eec86…`, `sdk:10.0.405-noble` still `aff8e563…`), so no `build(deps)` commit | the invisible-character check and both script suites | PR #11 (`806e3de`): **security #49 green; CI #31 failed only in "Scan the image"** (the known `libc6`); unit 599, architecture 10, integration 332, none skipped; **"docker compose up, with the migrations and the API" and "The migration bundle is safe to run again" both green** (the bundle applied `InitialCreate`, `IdentityAndOutbox`, `AccountAndEntitlements` and `AccountPurge`; the second run applied nothing; 155 currencies); the five mobile jobs and the OpenAPI check green |
+| 3 | The purge and retention: `PurgeAccountsHandler` (batches of 50 in (purge_after, id) order after the last seen, one transaction per account under `FOR UPDATE SKIP LOCKED`, a failing account skipped and retried next run), `IAccountPurgeStore` (the lookups inside JSON use exactly `details ->> 'user_id' = @id` and `payload ->> 'userId' = @id`), `IAccountPurgeStep` (Contracts) for later phases, `RunRetentionHandler`; the jobs `account-purge` (03:30 UTC) and `retention` (04:00 UTC), with no arguments; the metric `kitaab.account_purge.failed`; unit tests on the fakes; integration tests: the leftover scan through the real flows and Hangfire (before: every needle found; after: none, nor in the purge's logs and traces), a failing account, a held row, the `EXPLAIN` of the purge's statements, retention's cutoffs. At the start of push 3 the MCR digests were unchanged (`ec3eec86…`, `aff8e563…`) | backend: build, format, 954 tests (841 passed, 113 skipped: Docker), the coverage gate (607 unit); the invisible-character check and both script suites; `openapi.json` unchanged | PR #11 (`44a4600`): **security #50 green; CI #32 failed** in "Integration tests": 3 of 337 failed (unit 607 and architecture 10 passed), both causes mine (see below); so compose, the bundle check and the scan were skipped. The `EXPLAIN` test and the retention test passed. Fixed in push 3b |
+| 3b | CI #32's two fixes: `ListDueAsync` selects `id, purge_after` (EF maps the row type's properties to snake_case column names); the scan test's wait for the Hangfire job casts `invocationdata::text` (Hangfire.PostgreSql stores it as jsonb). MCR digests unchanged at the start | backend: build, format, 954 tests (841 passed, 113 skipped: Docker); the invisible-character check and both script suites | PR #11 (`09e2106`): **security #51 green; CI #33 failed only in "Scan the image"** (the known `libc6`); unit 607, architecture 10, **integration 337, none failed or skipped**; compose and the bundle check green; the five mobile jobs and the OpenAPI check green. The leftover scan: every required needle found before the purge, none after; the user ID's `N` form stored nowhere (`purge-leftover-scan.txt` in the "emails" artifact). **Approved by the owner**, with one finding (push 4) |
+| 4 | The owner's finding on push 3, **the late-write guard**: register and forgot (when the address has an account) and every failed login lock the account's row `FOR KEY SHARE` (`IAccountStore.LockExistingForKeyShareAsync`) in the transaction that writes, and write nothing if it's gone; an email-change request tells only an active holder. Then the plan's push 4: the restore in the email-link refusal test (`DELETE /v1/me` was already in the full matrix since push 2); the 2B2 whole-flow scrubbing test ending with the Sentry probe on a restore; the docs (PLAN §7, §10.2, §10.3, §10.4; ADR-0029; ADR-0020 with the guard; the backup pointer to ADR-0013). MCR digests unchanged at the start | backend: build, format, 965 tests (847 passed, 118 skipped: Docker), the coverage gate (613 unit); the invisible-character check and both script suites; `openapi.json` unchanged | PR #11 (`7202b37`): **security #52 green; CI #34 failed only in "Scan the image"** (CVE-2026-136270, `libc6` 2.39-0ubuntu8.12); unit 613, architecture 10, **integration 342** (the five new tests: the late-write guard for register, forgot and login, the restore refusals, 2B2's whole-flow scrubbing with its Sentry probe), none failed or skipped; compose and the bundle check green; the five mobile jobs and the OpenAPI check green. **Approved by the owner: no findings; 2B2's code is done** |
+| 5 | The last docs and the deletion email's wording (owner): `account_deletion_scheduled` (en/ur) says the account can be kept until `{{until}}` and is removed for good after that (the purge runs daily at 03:30 UTC, so removal can come up to a day later; only the link stops exactly then), the link is to be opened before `{{until}}`, and a new paragraph, shown with and without the device line, tells someone who never made an account (item 7's resend reaches them) that they can ignore it and sign up once it's removed, or keep it with their own password; the resent-email test checks that paragraph in both languages. PLAN §10.2: a deactivated holder isn't told of an email-change request, and the caller's side is unchanged. The resume point: all 2B2 pushes done. MCR digests unchanged at the start | backend: build, format, 965 tests (847 passed, 118 skipped: Docker); the invisible-character check and both script suites | PR #11 (`bd18678`): **security #53 green; CI #35 failed only in "Scan the image"** (only `libc6`, CVE-2026-136270); unit 613, architecture 10, **integration 342, none failed or skipped**; compose and the bundle check green; the three mobile jobs and the OpenAPI check green |
+| 6 | NuGet's three new advisories (see "NuGet advisories of 2026-12-12"): every Microsoft package at 10.0.15 moves to 10.0.16 (`build(deps)`); `Microsoft.Bcl.Cryptography` 10.0.16 referenced directly from `Kitaab.Infrastructure`. The Urdu `new_sign_in` and `account_deletion_scheduled` put straight quotes around the device name, as the other Urdu strings do (curly quotes aren't mirrored in right-to-left text; `fix(email)`). The Docker rule changed (owner): the Docker checks run locally before every push that changes backend code. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | **the first full local Docker run**: restore without NU19xx, `--vulnerable` empty, the license gate; Release build (0 warnings, 53 s), format (83 s), unit 613 with the coverage gate (34 s), architecture 10 (40 s); the API image (88 s); **integration 342 passed, 0 failed, 0 skipped** with `CI=true` and `KITAAB_API_IMAGE` (12 min 38 s); compose: ready in 5 s, postgres, seaweedfs and mailpit healthy, `minSupportedVersion` 0.1.0, the bundle applied the four migrations and its second run none, 155 currencies; `down` left no containers; the invisible-character check and both script suites; `openapi.json` unchanged | see the next report |
+
+**The first local Docker check** (2026-12-12, at `bd18678`, a check only): Docker Desktop 4.102.0 with the WSL 2
+backend and memory capped at 6 GB (the engine reports about 5.8 GiB and 4 CPUs). It wasn't running at first
+(`docker` couldn't reach `dockerDesktopLinuxEngine`) and answered once started. The MCR digests were unchanged.
+The API image's build **failed in `dotnet restore`** on NuGet advisories (warnings are errors), and the host's
+restore failed the same way, so the integration tests couldn't build and the compose stack's `--build` failed at
+the same step. Without the `api` profile, postgres (18.7), seaweedfs and mailpit were healthy within 10 s.
+Nothing tracked changed. `infra/.env` was made then from `.env.example` with `make-local-secrets.sh`
+(git-ignored, never printed).
+
+**NuGet advisories of 2026-12-12** (from .NET's 8 December patch; all fixed in 10.0.16). NuGet listed them after
+CI #35 ran, which restored cleanly; `main` has the same packages:
+- GHSA-47j5-f64q-w7xc (moderate): `Microsoft.AspNetCore.Identity.EntityFrameworkCore` and
+  `Microsoft.Extensions.Identity.Core` up to 10.0.15;
+- GHSA-fq9x-gv3c-8fxr (high): `Microsoft.Extensions.Identity.Core` up to 10.0.15;
+- GHSA-jhxf-6qff-p2jg (high): `Microsoft.Bcl.Cryptography`, `System.Formats.Cbor` and `System.Text.Json` up to
+  10.0.15.
+
+**The fix** (owner, push 6, in PR #11): in push 2c the packages stayed at 10.0.15 because the fixes were in the
+shared framework; NuGet's audit now flags the packages themselves, so they move now. All nine Microsoft packages
+at 10.0.15 in `Directory.Packages.props` go to 10.0.16 (each checked on nuget.org first). `Microsoft.Bcl.Cryptography`
+came in at 10.0.2 through `JwtBearer` → `Microsoft.IdentityModel.Protocols.OpenIdConnect`/`System.IdentityModel.Tokens.Jwt`
+8.19.2 → `Microsoft.IdentityModel.Tokens` 8.19.2 (`dotnet nuget why`), and stayed there after the bump, so 10.0.16
+is referenced directly from `Kitaab.Infrastructure`, as Newtonsoft.Json is (MIT; in the dependency list).
+`System.Formats.Cbor` and `System.Text.Json` aren't restored as packages, so nothing flags them. After the fix:
+restore has no NU19xx, `dotnet list Kitaab.slnx package --vulnerable --include-transitive` reports nothing, the
+license gate passes, `openapi.json` is unchanged (no DTO regeneration). Not changed: the `dotnet-ef` local tool
+(10.0.15; tools aren't in `Directory.Packages.props` and NuGet's audit doesn't cover them) and the migrations'
+generated `ProductVersion` annotations (10.0.15; EF rewrites them with the next migration).
+
+**Every write of an audit or outbox row about an account** (owner's request, push 4; by `audit.Add` and
+`outbox.Add` in `Kitaab.Application`):
+- **Under the account's row lock** (`FOR UPDATE`): deletion, restore, revert, the email-change request (the caller's
+  own row) and confirm, verify, reset, Google sign-in (it locks the row and throws for a deactivated account before
+  writing), password change, Google link and unlink, the purge itself.
+- **Under the new `FOR KEY SHARE` guard**: register (an existing address), forgot (an existing address), a failed
+  login (`sign_in_failed`, its own transaction).
+- **Only for an active account, with no lock needed** (an active account can't be past `purge_after`): refresh (it
+  throws for a deactivated account before writing, including the reuse event), re-auth, sessions, `/v1/me`, login's
+  success path (a deactivated account throws first), resend (it writes only for an active, unverified account).
+- **Changed**: the email-change request's `email_change_address_taken` to the holder of the address, now queued only
+  for an active holder; a deactivated holder's row isn't locked there (locking it could deadlock two accounts
+  changing to each other's addresses), and the dispatcher wouldn't send it to a deactivated account anyway.
+- Nothing else writes an audit or outbox row naming a deactivated account.
+
+**CI #32 on push 3** (`44a4600`): three integration tests failed, two causes, both in push 3's own code:
+1. `A_failing_account_…` and `The_purge_skips_an_account_whose_row_…` (`PurgeAsync`): "The required column
+   'purge_after' was not present in the results of a 'FromSql' operation". `ListDueAsync` aliased its columns
+   `"Id"` and `"PurgeAfter"`, but the context uses the snake_case naming convention, so EF expects `id` and
+   `purge_after` for the row type too. **A real bug in the purge**: it would have failed every run.
+2. The leftover scan (`PurgeFlowTests.cs:269`, its wait for the purge job): `42883: operator does not exist: jsonb ~~
+   unknown`. Hangfire.PostgreSql's `hangfire.job.invocationdata` is jsonb, so the test's `like` needs `::text`. The
+   scan's "before" checks ran and passed first: every required needle was found, and both throttle rows existed.
+
+**Decisions made while building push 3** (for the owner's review):
+- **The pseudonym is a v7 UUID, not v4** (the plan said v4). The source rule `New_ids_are_uuid_v7` (PLAN §6.12) refuses
+  `Guid.NewGuid()` anywhere, and it isn't weakened. A v7's time part is the purge time, which the `account_purged`
+  event already records in `occurred_at`, so it reveals nothing more; its 74 random bits can't be linked back.
+- **The failed logins of the leftover scan come after the deletion.** A successful sign-in or re-auth clears the
+  address's delay, so failed logins before the last success would leave no throttle row to check. Login claims
+  the attempt before it checks the password or the account, so a deactivated account's address still gets its row.
+- **The index check is an `EXPLAIN` of the very statements the store runs** (`EfAccountPurgeStore.PseudonymizeAuditSql`
+  and `DeleteOutboxSql`, run with parameters), with sequential scans off because the test tables are tiny: the plans
+  must name `ix_audit_details_user_id`, `ix_audit_target`, `ix_audit_actor` and `ix_outbox_user`.
+- **The scan's before/after report** (needle names, never values; tables with hits; the throttle rows by HMAC) is
+  written to CI's "emails" artifact as `purge-leftover-scan.txt`. The user ID's `N` form is the one needle not
+  required before the purge: every ID is stored as a uuid or as `D` text. It's still checked after.
+- **A failure is reported by type and SQLSTATE only**: the job logs a warning with both and counts
+  `kitaab.account_purge.failed` labelled with the exception type; the exception's message is never logged.
+
+**CI #29 on push 2b** (`79a82dc`, 2026-12-09): the only failure is the image scan. Trivy found one HIGH
+finding with a fix available: **CVE-2026-136270 in `libc6` 2.39-0ubuntu8.12** in
+`aspnet:10.0.15-noble-chiseled-extra` (fixed in 2.39-0ubuntu8.13). Our .NET packages and the .NET runtime
+were clean. Microsoft hadn't rebuilt the 10.0.15 tag (it still pointed at the pinned digest). `main` uses the
+same image until this PR merges, so its next scan would fail the same way. Because the scan failed, the step
+after it, "docker compose up, with the migrations and the API", was skipped: it hasn't run on 2B2 yet.
+**The owner chose option A** (move to 10.0.16; not waiting for a rebuild, and not ignoring the CVE).
+- The SDK image: Microsoft's 10.0 release metadata (`releases.json`) lists SDK **10.0.405** (and 10.0.116) for
+  the 10.0.16 release of 2026-12-08, so the build stage moved to `sdk:10.0.405-noble`; the self-contained
+  migration bundle takes its .NET runtime from there. `global.json` (10.0.401, `latestPatch`) is unchanged.
+- Nothing is silenced: no `.trivyignore`, the scan's flags and severities unchanged.
+- **The NuGet packages stay at 10.0.15 for Dependabot** (owner; **superseded on 2026-12-12**: they moved to
+  10.0.16 in push 6, see "NuGet advisories of 2026-12-12"). 10.0.16 is a security release (23 CVEs). The
+  fixes it describes are in the runtime and the ASP.NET Core shared framework (Kestrel, MVC binding and
+  validation, TLS on Linux, System.Text.Json, ASP.NET Core Identity's text normalization CVE-2026-133289 and
+  passkey limits CVE-2026-136581), which the runtime image now brings: our build doesn't ship
+  `Microsoft.Extensions.Identity.Core`/`.Stores` or `System.Text.Json` itself (they aren't in the output; they
+  load from the shared framework). The packages the app ships at 10.0.15 (JwtBearer, the EF Core packages,
+  DataProtection.EntityFrameworkCore, Identity.EntityFrameworkCore, OpenApi) all have 10.0.16 versions, but the
+  release notes tie no fix to them, and `dotnet list package --vulnerable` reports none. The SDK's NuGet fix
+  (CVE-2026-136567) comes with SDK 10.0.405, in the API image's build stage; a development machine and the CI runners get it
+  when their own SDK is 10.0.405 or later.
+
+**CI #30 on push 2c** (`539f506`, 2026-12-09) and **the owner's decision**:
+- **Cause** (owner's check): Ubuntu fixed CVE-2026-136270 in **USN-9730-1 on 8 December 2026** with `libc6`
+  2.39-0ubuntu8.13, the same day .NET 10.0.16 shipped, so Microsoft's 10.0.16 images were built just before the
+  fix and still carry 2.39-0ubuntu8.12.
+- **Impact**, as Ubuntu describes it: a local privilege escalation through AT_SECURE (setuid) programs. It
+  matters little here: the chiseled image has no shell and runs as a non-root user, and nothing is deployed
+  until Phase 4.
+- **Decision**: wait for Microsoft to rebuild the image. No ignore, no change to the scan, no packages added to
+  the chiseled image. The NuGet packages stay with Dependabot.
+- **The scan moves last** (push 2d), so a finding no longer skips "docker compose up, with the migrations and the
+  API" and "The migration bundle is safe to run again". It still fails the job, so CI stays red until the
+  rebuild.
+- **Standing check** (owner): at the start of every push, read the MCR digest of
+  `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. When it's no longer `ec3eec86…`, pin the new
+  digest (and the SDK image's current digest, if that changed too) in its own `build(deps)` commit, and say in
+  the report whether it changed.
+
+**Decisions and changed tests in push 2** (for the owner's review; the register-limit part was undone in 2b):
+- **Existing tests changed to new rules**, none weakened: the forgot and register tests for a deactivated
+  account now expect the fresh deletion email (item 7). Push 2 had also changed two limit tests for register's
+  separate budget; 2b restored `main`'s versions.
+- **The matrix and a successful delete**: a delete ends every session, so the "used reauthToken" case for
+  `DELETE /v1/me` records the token's `jti` directly (as a parallel request that won would) and checks the 403
+  and that nothing was deleted. In the verified-only test, the request without a token now goes first and the
+  delete is the last row.
+- **The deletion email's time**: the device paragraph says when and from which device it was deleted
+  (`{{time}}`); the purge date is `{{until}}`. A resend has neither the device nor that time, so its paragraph
+  goes (`{{if_device}}` marks it in the templates).
+- **Correction to the plan's wording**: after the owner's revert, the attacker's Google account can't sign in
+  to the owner's account, but signing in with it isn't a 401: its `sub` is no longer linked and its Gmail
+  address has no account, so Google sign-in creates a separate new account, as for anyone. The test checks it
+  never reaches the owner's account.
+- **Audit events**: `account_deletion_requested`, `account_restored` and `account_deletion_email_resent` (with
+  `via: register|forgot`); `email_reverted` gains `deletion_cancelled`.
+
+### 2B2 plan (approved by the owner on 2026-12-09, with changes)
+
+Builds on the 2B plan's "Deletion and purge" section and "Notes for 2B2". Where they differ, this plan wins.
+Scope: `DELETE /v1/me`, the "Keep my account" restore, the revert cancelling a deletion, the deletion
+emails, the purge, the retention jobs (F37, ADR-0020, ADR-0029).
+
+**Found while planning** (fixed in push 2):
+- **The dispatcher dropped `email_changed` for a deactivated account** (`GetRecipientAsync` returns null for
+  one). Whoever confirmed a change and then called `DELETE /v1/me` before the dispatch stopped the owner
+  from ever getting the revert link.
+- **`refresh_reuse_detected` keeps the user ID in `details.user_id`** (`Refresh.cs`), so the purge must
+  pseudonymize `details` too, not only `actor_id` and `target_id`.
+
+**Owner's answers** (2026-12-09):
+1. The reset stays as merged (password policy before the token). The restore checks the token first.
+2. `account_deletion_scheduled` names the device that deleted the account, in `<bdi>`.
+3. On the revert path, one email: `account_deletion_cancelled` with the 1-hour reset link.
+
+**1. Deleting after an email change: the revert cancels the deletion.** The alternative, sending the
+deletion email to the previous address too, was rejected: its "Keep my account" link would restore the
+account under the attacker's address, which Forgot password could then take back.
+- The revert works on a deactivated account while `now < purge_after` and its change record is unexpired.
+  It does everything 2B1's revert does (old address back, password and every Google link removed, every
+  session ended, a new stamp, change records and request deleted), and also clears `deactivated_at` and
+  `purge_after`.
+- It then sends `account_deletion_cancelled` (the address is back, the deletion is cancelled, set a
+  password with this 1-hour reset link) instead of `password_reset_link`. The audit event is
+  `email_reverted` with `deletion_cancelled: true`.
+- **The restore keeps the `email_changes` rows**, so a later revert still wins.
+- Tests, both orders (integration, with unit twins on the fakes):
+  - The attacker changes the address, deletes, restores with "Keep my account", signs in and links a
+    Google account. The owner's revert still wins: the old address back, no password, no `user_logins`,
+    every session ended (`email_reverted`), including the attacker's new one. The attacker's password and
+    Google sign-in get 401.
+  - The owner reverts first: the attacker's "Keep my account" link gets the identical `token_invalid` body,
+    and nothing changes.
+  - The attacker confirms and deletes before the dispatch: `email_changed` is still sent, and its revert
+    cancels the deletion.
+
+**2. The purge leaves no ID behind.**
+- **Audit events are kept, pseudonymized** (ADR-0020): one random v4 UUID per account, no mapping kept.
+  - The account's rows are found by `actor_id`, `target_id` and `details->>'user_id'` (indexed), never by
+    a text search of `details`, which would read every audit row for every purged account (owner's change
+    1). In those rows, the ID is replaced in `actor_id`, `target_id` and anywhere in `details`.
+  - **The rule, written in `AuditEvent`'s doc comment**: a user ID goes in `details` only under the key
+    `user_id`. The leftover scan catches anything else.
+- **The purge job takes no user ID**: a recurring job with no arguments that sweeps every account past
+  `purge_after`. A failure on one account is caught in the job and logged with only the exception type and
+  the SQLSTATE (Npgsql's `Detail` can quote key values), so no ID reaches Hangfire's state, the logs or
+  Sentry.
+- **The leftover scan** (integration): every table of every non-system schema, from
+  `information_schema.tables` (so later schemas are covered), with `x::text ilike any(@needles)` over the
+  whole row. It runs in a host with Hangfire on, after the dispatches went through Hangfire and the purge
+  job was triggered through Hangfire, so `hangfire` holds real job rows.
+  - **Needles**, each unique to the purged account (owner's change 3, corrected 2026-12-09): the user ID in
+    `D` and `N` formats, the current and every old address, the Google address
+    (`user_logins.provider_display_name`), the device name and the device ID (which stays the same across
+    accounts on a phone). The purged user gets its own device ID, never shared with another user in the
+    same test, so the scan can't match another account's session by chance.
+  - **The login-throttle row for every address** (current and old) is checked gone by its HMAC: a text
+    search can't find a hashed address.
+  - **The purge's own logs and traces** are checked for the user ID and every address (owner's change 4).
+- **What stays** holds no user ID: the pseudonymized audit rows, and session IDs as targets of
+  session-level audit events (random IDs whose rows are gone). Database backups: ADR-0013 (up to 60 days
+  after deletion).
+
+**3. The restore** (`POST /v1/auth/account/restore {userId, token, newPassword}` → 204): anonymous (the
+token is the proof), the email-link rate class, no device headers (added to `DeviceHeaders`' exemptions).
+- **Its own token path** (owner's change 5): the kind `RestoreAccount`, bound to the stamp after the
+  deletion and the address, expiring exactly at `purge_after`, created only for a deactivated account.
+  `CreateLinkTokenAsync` keeps refusing deactivated accounts for every other kind.
+- **Order**: the token check without a lock (payload, user ID, deactivated, `now < purge_after`, binding);
+  then the password policy and HIBP (with a valid link, a weak password gets the `password_*` 400s and the
+  link stays usable); the hash with nothing open; then a short transaction that locks the row and checks
+  everything again with a fresh clock reading.
+- **In the transaction**: `deactivated_at` and `purge_after` cleared; the password set through the link (the
+  address verified, `password_unconfirmed = false`) with a new stamp; the unproven Google links removed;
+  the login delay cleared; `email_changes` kept; `account_restored`; an audit event.
+- **Every refusal is the single `token_invalid`**: malformed, tampered, another kind, another user's, at
+  or after `purge_after`, used, a rotated stamp, an active account, a purged account.
+
+**4–6.** The Google address is a scan needle. **The reservation ends with the purge** (it deletes
+`email_changes`; the test then registers the old address and gets an account); deactivation keeps those rows
+and deletes only the pending request. **Lock order**: `DELETE /v1/me`, the restore and the purge take only
+the row lock (they claim no address; the purge only releases); the revert keeps 2B1's order (addresses,
+then the row).
+
+**7. A fresh restore link from register and forgot** (owner's decision; replaces the 2B plan's "register,
+forgot and resend: 202 with no email"). Anyone can register someone else's address, re-authenticate with
+their own password and delete at once; the real owner would then be locked out of their address for 30
+days with one email, maybe in spam, as their only way back.
+- `POST /v1/auth/register` and `POST /v1/auth/password/forgot` on a **deactivated** account send a fresh
+  `account_deletion_scheduled` (a new "Keep my account" link) to its current address. Always 202, with
+  the same timing as today. `/email/resend` stays silent. An address reserved by another account's change
+  record stays silent (2B1's rule).
+- **Limits** (the reviewer's correction, 2026-12-09, push 2b): Register and forgot keep the shared per-address
+  limit (3 an hour, `IEmailRateLimiter`), taken for every address before the lookup, as since 2A, so its 429
+  says nothing about the address. Item 7 changes no limit. (Push 1 and push 2 had given register a separate,
+  silent budget because an earlier instruction misread `main` as register not taking the shared limit; on
+  `main` (`Register.cs:58` at `a25e9c2`) it already did. Push 2b put `main`'s rule back exactly.)
+  - Tests (unit): register takes the shared limit exactly once for a new, an active, a deactivated and a
+    reserved address, before the lookup and the hash, and not again on the race retry; with the limiter full,
+    it answers 429 for all four alike, before any hash, account or email.
+- A resent email has no session behind it, so it leaves out the "deleted from this device" line (tested in
+  both languages).
+- Tests: someone registers A and deletes; the owner registers A, gets the email and restores (verified,
+  `password_unconfirmed` false, the first person's password 401). Forgot on a deactivated account sends
+  it; a reserved address sends nothing. The "same 202 and timing" checks include the deactivated case. The
+  limit tests are listed under Limits.
+
+**8. The matrix and scrubbing.** `DELETE /v1/me` (`delete_account`) gets the full matrix (anonymous, another
+user including B's reauthToken with A's access token, a revoked session, a deactivated account, every bad
+reauthToken including a used one, a reauthToken as the bearer; an unverified account allowed) and joins the
+lists' coverage test. The restore joins the email-link refusal test. The 2B2 whole-flow scrubbing test
+(register, verify, re-auth, delete, the deletion email, restore, re-auth, delete again) ends with the Sentry
+probe: a restore with a valid link while `ThrowingPasswordHashing` is armed. Every secret is letters, digits
+and spaces only.
+
+**The dispatcher and deactivated accounts** (owner's change 5):
+- `email_changed` is sent whatever the account's state.
+- `account_deletion_scheduled` is sent only while the account is still deactivated (a restore before the
+  dispatch sends no "will be deleted" email with a dead link).
+- Everything else is skipped as today. Tested: a `new_sign_in` queued just before the deletion isn't sent.
+
+**Deletion** (`DELETE /v1/me`, signed in and `delete_account`; verification not required) → 202, one
+transaction: the `jti` consumed; `deactivated_at`, `purge_after = now + 30 days` and a new stamp (every older
+link dies, a previous restore link too); every session ended (`account_deactivated`), revoking every refresh
+token and erasing the kept copies; the pending request deleted, `email_changes` kept; an audit event;
+`account_deletion_scheduled` with the deleting session's ID. Elsewhere: login and Google → 401
+`auth_account_deactivated`; every email link → `token_invalid` except the restore and the revert.
+
+**The 30-day edge.** The restore and the revert are refused once `now ≥ purge_after`, checked again under the
+row lock, whether or not the purge has run (for the revert this is redundant: its 7-day record expires
+first). The purge locks each row with `SKIP LOCKED` and checks `deactivated_at is not null and purge_after
+<= now` again; a restore or revert holding the row makes it skip the account (and clears `purge_after`), and
+a purge holding it makes the restore wait and find no row (`token_invalid`). Tests (`FakeTimeProvider`): a
+restore one tick before succeeds, at `purge_after` it's refused without a purge, a purge skips a row another
+transaction holds, a restore after the purge is `token_invalid`.
+
+**The purge** (daily, 03:30 UTC):
+- **Order and failures** (owner's change 2): candidates in order of `purge_after`, then `id`, always after
+  the last one seen, in batches of 50, one transaction per account. A failing account is skipped in this
+  run and tried again the next day, so it can't stop the run or make it loop. Failures are counted in a
+  metric and a warning, with no IDs. Tested with one account that always fails while the others are purged.
+- **Each account**: the row locked and checked again; audit rows pseudonymized; its outbox rows
+  (`payload->>'userId'`); the login-throttle rows of its current and old addresses; `email_change_requests`
+  and `email_changes`; `IAccountPurgeStep`s (later phases); the user, with the cascade (`used_reauth_tokens`,
+  `user_plans`, refresh tokens, sessions, `user_logins`, `user_tokens`, `user_claims`); `account_purged`
+  against the pseudonym. Logs carry counts only.
+- Tests: the approved list (the edge, a re-run is a no-op, other users untouched, two pseudonyms, one
+  account's failure rolls back only it) plus the scan.
+
+**Retention** (daily, 04:00 UTC): audit events 12 months; processed outbox rows 7 days; refresh tokens 30 days
+after expiry; expired `email_change_requests` and `email_changes`; `used_reauth_tokens` after their expiry.
+
+**Migration `AccountPurge`** (merged migrations untouched): `ix_users_purge_after` (partial), the audit
+indexes for `target_id`, `occurred_at` and a partial expression index on `details->>'user_id'`, an outbox
+index on `payload->>'userId'` and one for processed rows. Each is checked against the existing indexes while
+building; the migration test covers the upgrade from 2B1's schema.
+
+**Emails** (en/ur, in the previews, any address or device name in `<bdi>` asserted in both languages; Urdu
+listed below for review; `/restore-account` joins 2F's pages):
+
+| Type | To | Contents |
+|---|---|---|
+| `account_deletion_scheduled` | the deactivated account's address | the purge date, the device that deleted it (left out when resent from register or forgot), the "Keep my account" link (`/restore-account`) |
+| `account_restored` | the account's address | restored and a new password set; if this wasn't you, reset your password |
+| `account_deletion_cancelled` | the restored address | the address is back and the deletion cancelled; set a password (1-hour link, `/reset-password`) |
+
+**Docs** (owner's change 6):
+- PLAN §10.3: a row for `POST /v1/auth/account/restore`; the revert row says it also cancels a pending
+  deletion; the `POST /v1/auth/google` row lists `409 auth_link_requires_sign_in`.
+- PLAN §7: retention rows for `email_change_requests`, `email_changes` (7 days) and `used_reauth_tokens`
+  (after expiry).
+- PLAN §10.2: the deactivated-account rules, including item 7. §10.4: the restore in the email-link class
+  and the device-header exemptions (register's limit is unchanged: Register and forgot keep the shared
+  per-address limit (3 an hour, `IEmailRateLimiter`), taken for every address before the lookup, as since 2A,
+  so its 429 says nothing about the address. Item 7 changes no limit).
+- ADR-0029: the "Keep my account" link lasts until `purge_after`; the revert cancels a deletion;
+  `email_changed` reaches a deactivated account; item 7.
+- ADR-0020: `details` pseudonymized; no user ID in job arguments.
+- Database backups: a pointer to ADR-0013, no new text.
+
+**Pushes** (each after build, format, `dotnet test`, the coverage gate, the invisible-character check after
+every `git add`, and the script tests; CI read with `gh`, reported, then the owner's review):
+1. This plan and the records.
+2. Migration `AccountPurge`; `DELETE /v1/me`; the restore; the revert on a deactivated account; the
+   dispatcher rules; item 7; the three emails; `openapi.json` and mobile's DTOs in the same commit.
+3. The purge, retention, and the scan, edge, race and failing-account tests.
+4. The matrix, the refusal and scrubbing tests, and the docs.
+
+**Risks**: CI is the first to run the Docker tests (pushes per part). The whole-row `::text` scan is slow on
+big tables, which only matters in a test database. Register and forgot keep the shared per-address limit
+(3 an hour, `IEmailRateLimiter`), taken for every address before the lookup, as since 2A, so its 429 says
+nothing about the address. Item 7 changes no limit (the reviewer's correction: an earlier instruction misread
+`main`).
+
+**For push 3** (reviewer, 2026-12-09): the purge's queries use exactly `details ->> 'user_id' = '<id>'` and
+`payload ->> 'userId' = '<id>'`, the same expressions as the partial indexes `ix_audit_details_user_id` and
+`ix_outbox_user`, with no cast on the column side, or PostgreSQL won't use those indexes.
 
 ### 2B1 progress (branch `phase-2-backend-account`)
 
@@ -36,7 +391,7 @@
 | 5 | `GET /v1/entitlements` (`{plan, features, quotas}`, `Cache-Control: private, no-cache`; mobile DTOs regenerated); **a fix found by the matrix**: the re-auth filter also refuses an already-used `jti` (see below); the matrix for every 2B1 endpoint (a session revoked from another device, a deactivated account, a reauthToken as the bearer, every bad reauthToken on every reauth endpoint, an unverified address, another user's token) and a test that the lists cover every signed-in and reauth row; the email-change links refusing every wrong token with one identical answer; the scrubbing of 2B1's secrets in logs, traces, Sentry, audit events and Hangfire's stored jobs; the entitlement flows | backend: build, format, 898 tests (799 passed, 99 skipped: Docker), the coverage gate; mobile: format, analyze, 493 tests; the invisible-character check and both script suites | `d9e04d4`: security #42 green; **CI #24 failed** with 2 of 309 integration tests (unit 579 and architecture 10 passed), both mistakes in the new tests (see below). Fixed in push 5b |
 | 5b | CI #24's two test fixes; PLAN §10.2 and ADR-0028 note that a body that doesn't bind is ASP.NET Core's 400 before the filters | backend: build, format, 898 tests (799 passed, 99 skipped: Docker); the invisible-character check | **green** on PR #10 (`f900317`): CI #25 and security #43, all 11 checks; unit 579, architecture 10, integration 309, none skipped. The owner agreed with both test fixes (2026-12-08) |
 | 5c | The owner's review of 5b. **The Sentry check now runs on a real error event**: both whole-flow scrubbing tests (2A's and 2B1's) end with a request that hits an unhandled exception whose message holds the password (a wrapper of `IPasswordHashing`, armed for one hash): 2B1's is a signed-in `/v1/me/password` with a valid `X-Reauth-Token`, 2A's a reset with a fresh link's token. Each asserts the envelopes aren't empty and hold `ScrubbingProbeException`, then runs the secrets check on them; breadcrumbs are kept in these tests (production keeps none), so the earlier requests' ride along. The test class joins the Sentry collection (one SDK per process). **The previews name an address** (`ali.new@example.com`) in `email_change_requested` and `email_changed`, asserted inside `<bdi>` in both languages | backend: build, format, 898 tests (799 passed, 99 skipped: Docker), the previews rendered locally; the invisible-character check | **green** on PR #10 (`3edd2a4`): CI #26 and security #44, all 11 checks; unit 579, architecture 10, integration 309, none skipped. Both whole-flow tests saw the probe's error event and no secret in it. **Approved by the owner**, with two last changes (5d) |
-| 5d | The owner's review of 5c: the probe password is letters, digits and spaces only (`"the probe secret pass 9393"`), since a JSON encoder may write an apostrophe as `'`, which a plain `ShouldNotContain` wouldn't match; the owner's Urdu wording in `ur.json` for `email_change_requested`, `email_changed` and `email_change_address_taken`, and "Google سائن اِن" as a noun in `google_linked`, `google_unlinked` and `email_changed` (the English is unchanged) | backend: build, format, 898 tests (799 passed, 99 skipped: Docker), the previews rendered locally; the invisible-character check | recorded in 2B2's first docs commit |
+| 5d | The owner's review of 5c: the probe password is letters, digits and spaces only (`"the probe secret pass 9393"`), since a JSON encoder may write an apostrophe as the escape `\u0027`, which a plain `ShouldNotContain` wouldn't match; the owner's Urdu wording in `ur.json` for `email_change_requested`, `email_changed` and `email_change_address_taken`, and "Google سائن اِن" as a noun in `google_linked`, `google_unlinked` and `email_changed` (the English is unchanged) | backend: build, format, 898 tests (799 passed, 99 skipped: Docker), the previews rendered locally; the invisible-character check | **green** on PR #10 (`1ba78fb`): CI #27 and security #45, all 11 checks; unit 579, architecture 10, integration 309, none skipped (recorded in 2B2's first docs commit). **The owner merged PR #10** with the merge commit `a25e9c2`: CI #28 and security #46 green on `main`, all 11 checks, the same counts |
 
 **CI round on push 5** (`d9e04d4`, CI #24), two failures in the new matrix tests, both the tests' own mistakes:
 1. `Another_users_token_only_ever_reads_or_changes_its_own_account` (`IdentityHost.cs:181`, from line 334:
@@ -372,7 +727,8 @@ Phase 2 items 1, 2, 8, 11 and 13, SPEC F2, F36 and F37, ADR-0012 and ADR-0020. *
     email-change request deleted (the `email_changes` rows are kept: see "Notes for 2B2"); an audit event; the `account_deletion_scheduled` email with the "Keep my account" link.
   - The dispatcher sends that one type to a deactivated account (an explicit, tested exception).
 - **A deactivated account elsewhere** (no enumeration):
-  - Register, forgot and resend: 202 with no email.
+  - Register, forgot and resend: 202 with no email. **Replaced by the 2B2 plan's item 7**: register and
+    forgot resend `account_deletion_scheduled`.
   - Login: the right password → 401 `auth_account_deactivated`.
   - Google → 401 `auth_account_deactivated`.
   - Every email link → `token_invalid`, except the cancel link.
@@ -1047,9 +1403,12 @@ Dart heap and engine allocations), native heap 25 MB. Points for the decision:
 - The .NET coverage gate is ≥ 90% on Domain and Application only (PLAN §17.1).
 - The norm-v1 details from step 2 (simple case mapping, Unicode White_Space, tag `#` then trim):
   approved by the owner on 2026-12-02 (PLAN §6.12).
-- **Docker runs only in CI for now** (owner, 2026-12-02). Tests that need Docker skip on a machine
-  without it, and must run in CI. When the owner says Docker is installed, run them locally too:
-  `docker compose up`, the Testcontainers tests, and the image test.
+- **Run the Docker checks locally before every push that changes backend code** (owner, 2026-12-12,
+  now that Docker Desktop is installed; it replaces 2026-12-02's "Docker runs only in CI for now"): the API image, the integration tests with `CI=true` and `KITAAB_API_IMAGE=kitaab-api:local`
+  (with `CI=true` a test fails instead of skipping when Docker doesn't answer), and CI's compose checks
+  ("docker compose up, with the migrations and the API" and "The migration bundle is safe to run
+  again"), one at a time (6 GB), then `down`. **CI stays the final check.** Tests that need Docker
+  still skip on a machine without it when `CI` isn't set (CLAUDE.md, Commands).
 - Goldens are generated and compared on Linux only: CI, or Docker locally. There's an **Update
   goldens** workflow (PLAN §17.1).
 
@@ -1328,8 +1687,8 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | xunit.v3 | 4.0.3 | Apache-2.0 | Test framework, on the Microsoft Testing Platform | 1 |
 | Shouldly | 4.3.0 | BSD-3-Clause | Test assertions | 1 |
 | coverlet.MTP | 10.1.1 | MIT | Coverage and the ≥ 90% gate on Domain and Application | 1 |
-| Microsoft.AspNetCore.OpenApi | 10.0.15 | MIT | OpenAPI document | 1 |
-| Microsoft.Extensions.ApiDescription.Server | 10.0.15 | MIT | Writes `contracts/openapi.json` on every build | 1 |
+| Microsoft.AspNetCore.OpenApi | 10.0.16 | MIT | OpenAPI document | 1 |
+| Microsoft.Extensions.ApiDescription.Server | 10.0.16 | MIT | Writes `contracts/openapi.json` on every build | 1 |
 | Scalar.AspNetCore | 3.4.1 | MIT | API reference page, Development only | 1 |
 | Serilog | 4.3.0 | Apache-2.0 | The scrubbing enricher in Infrastructure | 1 |
 | Serilog.AspNetCore | 10.0.0 | Apache-2.0 | Logging host integration and request logging | 1 |
@@ -1337,13 +1696,13 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | Serilog.Sinks.OpenTelemetry | 4.3.0 | Apache-2.0 | Logs over OTLP when an endpoint is set | 1 |
 | OpenTelemetry.Extensions.Hosting, .Instrumentation.AspNetCore, .Instrumentation.Http, .Exporter.OpenTelemetryProtocol | 1.21.0 | Apache-2.0 | Traces and metrics; exported only when an endpoint is set | 1 |
 | Sentry, Sentry.AspNetCore | 7.1.0 | MIT | Error reporting, off without a DSN; events scrubbed (ADR-0003) | 1 |
-| Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | In-memory API host for tests | 1 |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.16 | MIT | In-memory API host for tests | 1 |
 | TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests | 1 |
-| Microsoft.EntityFrameworkCore, .Design | 10.0.15 | MIT | ORM and migrations (Design is build-time only) | 1 |
+| Microsoft.EntityFrameworkCore, .Design | 10.0.16 | MIT | ORM and migrations (Design is build-time only) | 1 |
 | Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | PostgreSQL | EF Core provider | 1 |
 | Npgsql.OpenTelemetry | 10.0.4 | PostgreSQL | Database tracing | 1 |
 | EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names | 1 |
-| Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore | 10.0.15 | MIT | Database readiness check | 1 |
+| Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore | 10.0.16 | MIT | Database readiness check | 1 |
 | AWSSDK.S3 | 4.1.3.1 | Apache-2.0 | Object storage (bucket readiness now; attachments in Phase 4) | 1 |
 | Testcontainers, Testcontainers.PostgreSql | 4.17.0 | MIT (dependencies: Docker.DotNet.Enhanced, SSH.NET, SharpZipLib, BouncyCastle.Cryptography, all MIT) | PostgreSQL, SeaweedFS and the API image in integration tests | 1 |
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and the migration bundle | 1 |
@@ -1372,7 +1731,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | riverpod_lint (analyzer plugin) | 3.2.0 | MIT | Riverpod lints through `plugins:` in `analysis_options.yaml` | 1 |
 | integration_test (SDK, dev) | SDK | BSD-3-Clause | The memory scenario (11.5) | 1 |
 | Android Gradle Plugin / Kotlin Gradle Plugin / Gradle | 9.3.3 / 2.4.20 / 9.5.0 | Apache-2.0 | The Android build (Flutter 3.50.1 template versions, with AGP raised from 9.3.1 for the 9.3.2 and 9.3.3 fixes) | 1 |
-| Images: `postgres:18.7`, `chrislusf/seaweedfs:4.56`, `axllent/mailpit:v1.34.1`, `dotnet/sdk:10.0.404-noble`, `dotnet/aspnet:10.0.15-noble-chiseled-extra` | by digest | PostgreSQL, Apache-2.0, MIT, MIT, MIT | Local services, tests and the API image (Testcontainers also pulls its `testcontainers/ryuk` cleanup image, MIT) | 1 |
+| Images: `postgres:18.7`, `chrislusf/seaweedfs:4.56`, `axllent/mailpit:v1.34.1`, `dotnet/sdk:10.0.405-noble`, `dotnet/aspnet:10.0.16-noble-chiseled-extra` (both moved from 10.0.404 and 10.0.15 in 2B2 push 2c) | by digest | PostgreSQL, Apache-2.0, MIT, MIT, MIT | Local services, tests and the API image (Testcontainers also pulls its `testcontainers/ryuk` cleanup image, MIT) | 1 |
 | CI: actions/checkout 7.0.1, actions/setup-dotnet 6.1.0 | by SHA | MIT | Workflows | 1 |
 | CI: actions/cache (`restore` and `save`) 6.1.0 | by SHA (`55cc834`) | MIT | Gradle cache in the `android` job, after Maven Central returned HTTP 429 on PR #3. Chosen over gradle/actions/setup-gradle 6.4.1, whose default cache provider (`gradle-actions-caching`) is proprietary | 1 |
 | CI tools: gitleaks 8.30.1, Trivy 0.77.0, oasdiff 1.41.0 | by SHA-256 | MIT, Apache-2.0, Apache-2.0 | Secret scan, image scan, OpenAPI breaking changes. Not updated by Dependabot | 1 |
@@ -1380,10 +1739,11 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | Hangfire.Core / Hangfire.AspNetCore / Hangfire.NetCore | 1.8.25 | LGPL-3.0-or-later (or a paid commercial licence; we use LGPL), under ADR-0021 (amended: NetCore comes with AspNetCore) | Background jobs in the API process (PLAN §3.3): the outbox, the grace-copy erasure, the throttle purge. The licence gate allows exactly these versions through `backend/license-overrides.json` | 2 |
 | Hangfire.PostgreSql | 1.21.1 | LGPL-3.0 (ADR-0021) | Hangfire storage in the `hangfire` schema | 2 |
 | Newtonsoft.Json | 13.0.4 | MIT | Hangfire.Core needs it (≥ 11.0.1); referenced directly because 11.0.1 has a high-severity advisory (GHSA-5crp-9r3c-p9vr) | 2 |
+| Microsoft.Bcl.Cryptography | 10.0.16 | MIT | Microsoft.IdentityModel.Tokens 8.19.2 (from JwtBearer) needs it (≥ 10.0.2); referenced directly because 10.0.2 has a high-severity advisory (GHSA-jhxf-6qff-p2jg) | 2 |
 | MailKit (with MimeKit.Core 5.0.0, BouncyCastle.Cryptography 2.7.0) | 5.0.0 | MIT | SMTP to Mailpit and, from Phase 4, Postmark (PLAN §4.2). MailKit 5 sends a `SendRequest` (checked in its XML docs) | 2 |
-| Microsoft.AspNetCore.Authentication.JwtBearer (with Microsoft.IdentityModel.* 8.19.2) | 10.0.15 | MIT | ES256 access tokens: issuing (JsonWebTokenHandler) and validating | 2 |
-| Microsoft.AspNetCore.Identity.EntityFrameworkCore (with Microsoft.Extensions.Identity.Core/Stores) | 10.0.15 | MIT | Identity's user model and tables (SPEC F2) and its PBKDF2 hasher | 2 |
-| Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.15 | MIT | Data Protection keys in `identity.data_protection_keys`, encrypted with an X.509 certificate | 2 |
+| Microsoft.AspNetCore.Authentication.JwtBearer (with Microsoft.IdentityModel.* 8.19.2) | 10.0.16 | MIT | ES256 access tokens: issuing (JsonWebTokenHandler) and validating | 2 |
+| Microsoft.AspNetCore.Identity.EntityFrameworkCore (with Microsoft.Extensions.Identity.Core/Stores) | 10.0.16 | MIT | Identity's user model and tables (SPEC F2) and its PBKDF2 hasher | 2 |
+| Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.16 | MIT | Data Protection keys in `identity.data_protection_keys`, encrypted with an X.509 certificate | 2 |
 | Microsoft.Extensions.TimeProvider.Testing (tests) | 10.11.1 | MIT | `FakeTimeProvider` for the token, throttle and link-lifetime tests | 2 |
 | Common-password list: SecLists `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` | commit `6169e3d4ed5e894505f024c83a56d10fdc2ee025` (github.com/danielmiessler/SecLists, `master`, read 2026-12-06); 99,840 lines, 835,538 bytes, SHA-256 `c2e5696882c603b76bb67a47ee970897e5a76fc4c3f5547abe3d0ca340c576e0` | MIT (Copyright (c) 2018 Daniel Miessler; the licence file is next to it, `SecLists-LICENSE.txt`) | The password policy's common list (PLAN §10.2). Embedded unmodified in `Kitaab.Domain` (`Identity/Resources/`); a unit test checks the hash. The source NCSC list's own origin isn't stated in the SecLists folder README. Only the 9,307 entries with 10 or more characters matter (shorter ones fail the length rule). Checked with `check_invisible_chars.pl`: clean | 2 |
 
@@ -1417,6 +1777,13 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
   wasn't the owner) and `verify_email_in_app` (push 2b: confirm in the app; the link doesn't work in a
   browser). Push 3: `password_changed`, `password_added` and `google_unlinked`. Push 4: `email_change_verify`,
   `email_change_requested`, `email_change_address_taken` and `email_changed`. All are in CI's "emails" artifact.
+- The same file (Phase 2, 2B2 push 2), same style: `account_deletion_scheduled` (the account will be deleted on
+  a date; the device that deleted it; "Keep my account" with a new password), its resent form without the
+  device line (`account_deletion_scheduled.resent.ur.html` in the artifact), `account_restored` (restored with a
+  new password; reset now if it wasn't you) and `account_deletion_cancelled` (the address is back, the deletion
+  cancelled; a 1-hour link to choose a password). "حذف" for delete, "بحال" for restore. 2B2 push 5 reworded
+  `account_deletion_scheduled` ("آپ کے پاس {{until}} تک کا وقت ہے", the link to open "{{until}} سے پہلے") and
+  added the paragraph for someone who never made an account.
 
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).

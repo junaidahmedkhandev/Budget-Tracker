@@ -86,6 +86,8 @@ public sealed class IdentityFakes : IUnitOfWork
     /// <summary>Snapshots taken at Begin, restored if the transaction ends without a commit.</summary>
     private Action? _rollback;
 
+    private FakeAccountPurgeStore? _purge;
+
     public Task<IUnitOfWorkTransaction> BeginAsync(CancellationToken cancellationToken)
     {
         var accounts = Accounts.Rows.ToDictionary();
@@ -129,6 +131,13 @@ public sealed class IdentityFakes : IUnitOfWork
     public RegisterHandler Register() =>
         new(this, Accounts, EmailChanges, AddressLocks, Hashing, Breached, EmailHasher, EmailLimiter, Outbox, Audit, Entitlements, Time);
 
+    public ForgotPasswordHandler ForgotPassword() => new(this, Accounts, EmailHasher, EmailLimiter, Outbox, Audit, Time);
+
+    public DeleteAccountHandler DeleteAccount() => new(this, Accounts, Sessions, EmailChanges, UsedReauth, Outbox, Audit, Time);
+
+    public RestoreAccountHandler RestoreAccount() =>
+        new(this, Accounts, Logins, LinkTokens, Hashing, Breached, EmailHasher, Throttle, Outbox, Audit, Time);
+
     public GoogleSignInHandler GoogleSignIn() =>
         new(this, Accounts, EmailChanges, AddressLocks, Logins, Sessions, RefreshTokens, Google, EmailHasher, EmailLimiter, AccessTokens, Entitlements, Outbox, Audit, Time);
 
@@ -163,6 +172,13 @@ public sealed class IdentityFakes : IUnitOfWork
 
     public RevertEmailChangeHandler RevertEmailChange() =>
         new(this, Accounts, Sessions, EmailChanges, AddressLocks, Logins, LinkTokens, Outbox, Audit, Time);
+
+    public FakeAccountPurgeStore Purge => _purge ??= new FakeAccountPurgeStore(this);
+
+    public PurgeAccountsHandler PurgeAccounts(params Kitaab.Application.Identity.Contracts.IAccountPurgeStep[] steps) =>
+        new(this, Purge, EmailChanges, Throttle, EmailHasher, steps, Audit, Time);
+
+    public RunRetentionHandler RunRetention(FakeRetentionStore store) => new(this, store, Time);
 
     public LoginHandler Login() =>
         new(this, Accounts, Sessions, RefreshTokens, Hashing, EmailHasher, Throttle, AccessTokens, Outbox, Audit, Time);
@@ -313,6 +329,48 @@ public sealed class FakeAccounts(IdentityFakes db) : IAccountStore
         };
         return Task.CompletedTask;
     }
+
+    public Task DeactivateAsync(Guid id, DateTimeOffset at, DateTimeOffset purgeAfter, string newSecurityStamp, CancellationToken cancellationToken)
+    {
+        Rows[id] = Rows[id] with { DeactivatedAt = at, PurgeAfter = purgeAfter, SecurityStamp = newSecurityStamp };
+        return Task.CompletedTask;
+    }
+
+    public Task RestoreAsync(Guid id, string passwordHash, string newSecurityStamp, CancellationToken cancellationToken)
+    {
+        Rows[id] = Rows[id] with
+        {
+            DeactivatedAt = null,
+            PurgeAfter = null,
+            PasswordHash = passwordHash,
+            SecurityStamp = newSecurityStamp,
+            EmailConfirmed = true,
+            PasswordUnconfirmed = false,
+        };
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Runs as the next key-share lock is taken (to play a purge that committed just before it).</summary>
+    public Action? BeforeKeyShare { get; set; }
+
+    public int KeyShareLocks { get; private set; }
+
+    public Task<bool> LockExistingForKeyShareAsync(Guid id, CancellationToken cancellationToken)
+    {
+        db.TransactionOpen.ShouldBeTrue("the lock lasts until the writer's transaction ends");
+        var before = BeforeKeyShare;
+        BeforeKeyShare = null;
+        before?.Invoke();
+        db.RowLockHeld = true;
+        KeyShareLocks++;
+        return Task.FromResult(Rows.ContainsKey(id));
+    }
+
+    public Task ReactivateAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Rows[id] = Rows[id] with { DeactivatedAt = null, PurgeAfter = null };
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class FakeSessions(IdentityFakes db) : ISessionStore
@@ -460,11 +518,15 @@ public sealed class FakeHashing(IdentityFakes db) : IPasswordHashing
 
     public bool Busy { get; set; }
 
+    /// <summary>Runs during each <see cref="HashAsync"/> (to let time pass while a hash runs, as PBKDF2 takes ~100 ms).</summary>
+    public Action? OnHash { get; set; }
+
     public static string HashOf(string password) => "hash:" + password;
 
     public async Task<string> HashAsync(string normalizedPassword, CancellationToken cancellationToken)
     {
         using var slot = await AcquireAsync(cancellationToken);
+        OnHash?.Invoke();
         return slot.Hash(normalizedPassword);
     }
 
@@ -515,8 +577,14 @@ public sealed class FakeBreached : IBreachedPasswords
 {
     public HashSet<string> Breached { get; } = new(StringComparer.Ordinal);
 
-    public Task<bool> IsBreachedAsync(string normalizedPassword, CancellationToken cancellationToken) =>
-        Task.FromResult(Breached.Contains(normalizedPassword));
+    /// <summary>How many times HIBP would have been asked.</summary>
+    public int Checks { get; private set; }
+
+    public Task<bool> IsBreachedAsync(string normalizedPassword, CancellationToken cancellationToken)
+    {
+        Checks++;
+        return Task.FromResult(Breached.Contains(normalizedPassword));
+    }
 }
 
 public sealed class FakeEmailHasher : IEmailHasher
@@ -583,8 +651,12 @@ public sealed class FakeEmailLimiter : IEmailRateLimiter
 
     public bool Full { get; set; }
 
+    /// <summary>Runs as the limit is taken (to check what has and hasn't happened yet).</summary>
+    public Action? OnAcquire { get; set; }
+
     public void Acquire(byte[] emailHash)
     {
+        OnAcquire?.Invoke();
         if (Full)
         {
             throw new RateLimitedException(TimeSpan.FromMinutes(20), "account_emails_per_address");
@@ -841,5 +913,116 @@ public sealed class FakeAddressLocks(IdentityFakes db) : IAddressLocks
         WhileWaiting = null;
         waiting?.Invoke();
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// The purge's store over the shared fakes. <see cref="HeldByAnother"/> plays a row another transaction has locked
+/// (SKIP LOCKED passes it by). Deleting the account removes what the database's cascade would.
+/// </summary>
+public sealed class FakeAccountPurgeStore(IdentityFakes db) : IAccountPurgeStore
+{
+    public HashSet<Guid> HeldByAnother { get; } = [];
+
+    /// <summary>Every cursor <see cref="ListDueAsync"/> was called with, in order.</summary>
+    public List<PurgeCandidate?> Cursors { get; } = [];
+
+    public Task<IReadOnlyList<PurgeCandidate>> ListDueAsync(DateTimeOffset now, PurgeCandidate? after, int limit, CancellationToken cancellationToken)
+    {
+        Cursors.Add(after);
+        IReadOnlyList<PurgeCandidate> due =
+        [
+            .. db.Accounts.Rows.Values
+                .Where(a => AccountDeletion.IsDue(a.DeactivatedAt, a.PurgeAfter, now))
+                .Select(a => new PurgeCandidate(a.Id, a.PurgeAfter!.Value))
+                .Where(c => after is null || c.PurgeAfter > after.PurgeAfter || (c.PurgeAfter == after.PurgeAfter && c.Id.CompareTo(after.Id) > 0))
+                .OrderBy(c => c.PurgeAfter).ThenBy(c => c.Id)
+                .Take(limit),
+        ];
+        return Task.FromResult(due);
+    }
+
+    public Task<Account?> LockDueAsync(Guid id, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        db.TransactionOpen.ShouldBeTrue("the row lock lasts until the account's transaction ends");
+        if (HeldByAnother.Contains(id) || db.Accounts.Rows.GetValueOrDefault(id) is not { } account
+            || !AccountDeletion.IsDue(account.DeactivatedAt, account.PurgeAfter, now))
+        {
+            return Task.FromResult<Account?>(null);
+        }
+
+        db.RowLockHeld = true;
+        return Task.FromResult<Account?>(account);
+    }
+
+    public Task<int> PseudonymizeAuditAsync(Guid userId, Guid pseudonym, CancellationToken cancellationToken)
+    {
+        var id = userId.ToString("D");
+        var changed = 0;
+        for (var i = 0; i < db.Audit.Events.Count; i++)
+        {
+            var e = db.Audit.Events[i];
+            if (e.ActorId != userId && e.TargetId != userId && !(e.Details.TryGetValue("user_id", out var named) && named == id))
+            {
+                continue;
+            }
+
+            db.Audit.Events[i] = e with
+            {
+                ActorId = e.ActorId == userId ? pseudonym : e.ActorId,
+                TargetId = e.TargetId == userId ? pseudonym : e.TargetId,
+                Details = e.Details.ToDictionary(p => p.Key, p => p.Value.Replace(id, pseudonym.ToString("D"), StringComparison.Ordinal), StringComparer.Ordinal),
+            };
+            changed++;
+        }
+
+        return Task.FromResult(changed);
+    }
+
+    public Task<int> DeleteOutboxAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(db.Outbox.Messages.RemoveAll(m => m.UserId == userId));
+
+    public Task DeleteAccountAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        db.Accounts.Rows.Remove(userId);
+        foreach (var session in db.Sessions.Rows.Values.Where(s => s.UserId == userId).ToList())
+        {
+            db.Sessions.Rows.Remove(session.Id);
+            foreach (var token in db.RefreshTokens.Rows.Where(t => t.Value.Row.SessionId == session.Id).Select(t => t.Key).ToList())
+            {
+                db.RefreshTokens.Rows.Remove(token);
+            }
+        }
+
+        db.Logins.Rows.RemoveAll(l => l.UserId == userId);
+        db.Entitlements.Assigned.RemoveAll(u => u == userId);
+        db.EmailChanges.Requests.Remove(userId);
+        db.EmailChanges.Changes.RemoveAll(c => c.UserId == userId);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Records each retention cutoff and answers a fixed count per kind.</summary>
+public sealed class FakeRetentionStore(IdentityFakes db) : IRetentionStore
+{
+    public Dictionary<string, DateTimeOffset> Cutoffs { get; } = new(StringComparer.Ordinal);
+
+    public Task<int> DeleteAuditEventsBeforeAsync(DateTimeOffset occurredBefore, CancellationToken cancellationToken) => Record("audit", occurredBefore, 1);
+
+    public Task<int> DeleteProcessedOutboxBeforeAsync(DateTimeOffset processedBefore, CancellationToken cancellationToken) => Record("outbox", processedBefore, 2);
+
+    public Task<int> DeleteRefreshTokensExpiredBeforeAsync(DateTimeOffset expiredBefore, CancellationToken cancellationToken) => Record("refresh", expiredBefore, 3);
+
+    public Task<int> DeleteExpiredEmailChangeRequestsAsync(DateTimeOffset now, CancellationToken cancellationToken) => Record("requests", now, 4);
+
+    public Task<int> DeleteExpiredEmailChangesAsync(DateTimeOffset now, CancellationToken cancellationToken) => Record("changes", now, 5);
+
+    public Task<int> DeleteExpiredUsedReauthTokensAsync(DateTimeOffset now, CancellationToken cancellationToken) => Record("reauth", now, 6);
+
+    private Task<int> Record(string kind, DateTimeOffset cutoff, int count)
+    {
+        db.TransactionOpen.ShouldBeTrue("each delete runs in its own transaction");
+        Cutoffs[kind] = cutoff;
+        return Task.FromResult(count);
     }
 }

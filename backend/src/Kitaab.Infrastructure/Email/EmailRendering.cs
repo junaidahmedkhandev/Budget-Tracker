@@ -43,7 +43,9 @@ public sealed record RenderedEmail(string To, string Subject, string Text, strin
 
 /// <summary>What goes into a template's placeholders. Everything is HTML-encoded in the HTML part.</summary>
 /// <param name="Address">An email address named in the text (the new address of a change), shown isolated in the HTML.</param>
-public sealed record EmailValues(string? Link = null, string? Device = null, string? Platform = null, DateTimeOffset? Time = null, string? Address = null);
+/// <param name="Until">A second time (the deletion email's purge time, <c>{{until}}</c>), shown like <paramref name="Time"/>.</param>
+public sealed record EmailValues(
+    string? Link = null, string? Device = null, string? Platform = null, DateTimeOffset? Time = null, string? Address = null, DateTimeOffset? Until = null);
 
 /// <summary>
 /// The email templates, English and Urdu (Email/Templates/*.json, embedded). The text part is the
@@ -76,6 +78,9 @@ public static class EmailTemplates
         EmailMessageType.EmailChangeRequested => "email_change_requested",
         EmailMessageType.EmailChangeAddressTaken => "email_change_address_taken",
         EmailMessageType.EmailChanged => "email_changed",
+        EmailMessageType.AccountDeletionScheduled => "account_deletion_scheduled",
+        EmailMessageType.AccountRestored => "account_restored",
+        EmailMessageType.AccountDeletionCancelled => "account_deletion_cancelled",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 
@@ -86,23 +91,26 @@ public static class EmailTemplates
         ArgumentNullException.ThrowIfNull(values);
         var set = Sets.Value.TryGetValue(language, out var found) ? found : Sets.Value["en"];
         var template = set.Messages[StoredType(type)];
+        var body = WithDeviceParagraphs(template.Text, !string.IsNullOrEmpty(values.Device));
 
-        var time = values.Time is { } at ? at.ToOffset(PakistanOffset).ToString("yyyy-MM-dd HH:mm 'PKT'", System.Globalization.CultureInfo.InvariantCulture) : null;
+        var time = Format(values.Time);
+        var until = Format(values.Until);
         string Fill(string text, Func<string, string> encode, Func<string, string> isolate) => text
             .Replace("{{product}}", encode(set.Product), StringComparison.Ordinal)
             .Replace("{{device}}", isolate(encode(values.Device ?? string.Empty)), StringComparison.Ordinal)
             .Replace("{{platform}}", isolate(encode(PlatformName(values.Platform))), StringComparison.Ordinal)
-            .Replace("{{time}}", isolate(encode(time ?? string.Empty)), StringComparison.Ordinal)
+            .Replace("{{time}}", isolate(encode(time)), StringComparison.Ordinal)
+            .Replace("{{until}}", isolate(encode(until)), StringComparison.Ordinal)
             .Replace("{{address}}", isolate(encode(values.Address ?? string.Empty)), StringComparison.Ordinal);
 
         var subject = Fill(template.Subject, s => s, s => s);
-        var text = Fill(template.Text, s => s, s => s).Replace("{{link}}", values.Link ?? string.Empty, StringComparison.Ordinal);
+        var text = Fill(body, s => s, s => s).Replace("{{link}}", values.Link ?? string.Empty, StringComparison.Ordinal);
 
         var html = new StringBuilder()
             .Append(CultureInvariant($"<!doctype html><html lang=\"{set.Language}\" dir=\"{set.Direction}\"><head><meta charset=\"utf-8\"><title>"))
             .Append(WebUtility.HtmlEncode(subject))
             .Append("</title></head><body style=\"font-family:Arial,Helvetica,sans-serif;line-height:1.6;\">");
-        foreach (var paragraph in Fill(template.Text, WebUtility.HtmlEncode, s => "<bdi>" + s + "</bdi>").Split("\n\n"))
+        foreach (var paragraph in Fill(body, WebUtility.HtmlEncode, s => "<bdi>" + s + "</bdi>").Split("\n\n"))
         {
             var content = paragraph == "{{link}}" && values.Link is { } link
                 ? $"<a href=\"{WebUtility.HtmlEncode(link)}\" data-pm-no-track dir=\"ltr\">{WebUtility.HtmlEncode(link)}</a>"
@@ -113,6 +121,24 @@ public static class EmailTemplates
         html.Append("</body></html>");
         return new RenderedEmail(to, subject, text, html.ToString(), set.Language);
     }
+
+    /// <summary>The marker that starts a paragraph shown only when the email names a device.</summary>
+    private const string IfDevice = "{{if_device}}";
+
+    /// <summary>
+    /// Keeps the paragraphs that start with <see cref="IfDevice"/> (without the marker) when there's a device to
+    /// name, and drops them when there isn't: the deletion email resent from register or forgot has no session
+    /// behind it, so it leaves out "deleted from this device".
+    /// </summary>
+    private static string WithDeviceParagraphs(string text, bool hasDevice) =>
+        string.Join(
+            "\n\n",
+            text.Split("\n\n")
+                .Where(p => hasDevice || !p.StartsWith(IfDevice, StringComparison.Ordinal))
+                .Select(p => p.StartsWith(IfDevice, StringComparison.Ordinal) ? p[IfDevice.Length..] : p));
+
+    private static string Format(DateTimeOffset? at) =>
+        at is { } value ? value.ToOffset(PakistanOffset).ToString("yyyy-MM-dd HH:mm 'PKT'", System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
 
     /// <summary>
     /// The platform as users know it, the same in both languages. Only the display changes: the stored

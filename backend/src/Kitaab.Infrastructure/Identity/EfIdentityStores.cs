@@ -120,13 +120,47 @@ internal sealed class EfAccountStore(KitaabDbContext db) : IAccountStore
         user.PasswordUnconfirmed = false;
     }
 
+    public async Task DeactivateAsync(Guid id, DateTimeOffset at, DateTimeOffset purgeAfter, string newSecurityStamp, CancellationToken cancellationToken)
+    {
+        var user = await RequireAsync(id, cancellationToken).ConfigureAwait(false);
+        user.DeactivatedAt = at;
+        user.PurgeAfter = purgeAfter;
+        user.SecurityStamp = newSecurityStamp;
+    }
+
+    public async Task RestoreAsync(Guid id, string passwordHash, string newSecurityStamp, CancellationToken cancellationToken)
+    {
+        var user = await RequireAsync(id, cancellationToken).ConfigureAwait(false);
+        user.DeactivatedAt = null;
+        user.PurgeAfter = null;
+        user.PasswordHash = passwordHash;
+        user.SecurityStamp = newSecurityStamp;
+        user.EmailConfirmed = true; // set through an emailed link, which proves the inbox
+        user.PasswordUnconfirmed = false;
+    }
+
+    public async Task<bool> LockExistingForKeyShareAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var locked = await db.Database
+            .SqlQuery<int>($"select 1 as \"Value\" from identity.users where id = {id} for key share")
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return locked.Count == 1;
+    }
+
+    public async Task ReactivateAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var user = await RequireAsync(id, cancellationToken).ConfigureAwait(false);
+        user.DeactivatedAt = null;
+        user.PurgeAfter = null;
+    }
+
     private async Task<User> RequireAsync(Guid id, CancellationToken cancellationToken) =>
         await db.Users.FindAsync([id], cancellationToken).ConfigureAwait(false)
         ?? throw new InvalidOperationException("The account doesn't exist.");
 
-    private static Account ToAccount(User user) => new(
+    internal static Account ToAccount(User user) => new(
         user.Id, user.Email!, user.NormalizedEmail!, user.EmailConfirmed, user.PasswordHash, user.SecurityStamp!, user.Locale, user.DeactivatedAt, user.PasswordUnconfirmed,
-        user.CreatedAt);
+        user.CreatedAt, user.PurgeAfter);
 }
 
 /// <summary>identity.user_logins (Identity's standard table), keyed by (provider, provider key).</summary>

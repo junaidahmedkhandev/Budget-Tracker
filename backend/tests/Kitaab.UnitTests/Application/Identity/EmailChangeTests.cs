@@ -66,21 +66,25 @@ public sealed class EmailChangeTests
         _db.Accounts.Rows[account.Id].Email.ShouldBe("ali@example.com", "nothing changes until the new address confirms");
     }
 
-    [Fact]
-    public async Task A_taken_address_gets_a_request_like_any_other_no_confirm_link_and_its_owner_is_told()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_taken_address_gets_a_request_like_any_other_no_confirm_link_and_only_an_active_owner_is_told(bool holderDeactivated)
     {
-        var holder = _db.AddAccount(NewAddress, deactivatedAt: IdentityFakes.Start);
+        var holder = _db.AddAccount(NewAddress, deactivatedAt: holderDeactivated ? IdentityFakes.Start : null);
         var (account, caller) = await SignedInAsync();
 
         await RequestAsync(caller);
 
+        // The caller's side is the same either way (the request, the notice naming the typed address, the audit).
+        // A deactivated holder isn't told: its row isn't locked here, so the outbox row could outlive its purge
+        // (owner's review of 2B2 push 3), and the dispatcher wouldn't send it to a deactivated account anyway.
         var request = _db.EmailChanges.Requests[account.Id];
         request.NewEmail.ShouldBe(NewAddress);
+        var callerSide = new EmailMessage(EmailMessageType.EmailChangeRequested, account.Id, EmailChangeId: request.Id);
         _db.Outbox.Messages.ShouldBe(
-        [
-            new EmailMessage(EmailMessageType.EmailChangeAddressTaken, holder.Id),
-            new EmailMessage(EmailMessageType.EmailChangeRequested, account.Id, EmailChangeId: request.Id),
-        ]);
+            holderDeactivated ? [callerSide] : [new EmailMessage(EmailMessageType.EmailChangeAddressTaken, holder.Id), callerSide]);
+        _db.Audit.Events.Single(e => e.EventType == AuditEvents.EmailChangeRequested).Details["address_taken"].ShouldBe("true");
         _db.UsedReauth.Used.ShouldHaveSingleItem("spent either way, so the answer looks the same");
     }
 

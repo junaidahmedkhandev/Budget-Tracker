@@ -441,13 +441,13 @@ PROGRESS.md.
 | Package | Version | License | Purpose |
 |---|---|---|---|
 | .NET SDK / runtime | SDK **10.0.401** (installed); runtime 10.0.x | MIT | `global.json` pins `10.0.401` with `rollForward: latestPatch`, so any newer 10.0.4xx patch also works (owner, Phase 1 plan). It's needed because .NET 11 is also installed on the dev machine |
-| Microsoft.AspNetCore.OpenApi | 10.0.15 | MIT | OpenAPI document |
-| Microsoft.Extensions.ApiDescription.Server | 10.0.15 | MIT | Exports `openapi.json` at build time to `contracts/` |
+| Microsoft.AspNetCore.OpenApi | 10.0.16 | MIT | OpenAPI document |
+| Microsoft.Extensions.ApiDescription.Server | 10.0.16 | MIT | Exports `openapi.json` at build time to `contracts/` |
 | Scalar.AspNetCore | 3.4.1 | MIT | API reference UI, outside production only |
-| Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT | ES256 JWT validation; also validates Google ID tokens through its IdentityModel dependency |
-| Microsoft.AspNetCore.Identity.EntityFrameworkCore | 10.0.15 | MIT | Users, password hashing, external logins (`IdentityUserContext`, no roles) |
-| Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.15 | MIT | Data Protection keys in PostgreSQL (email tokens, refresh-token grace payload) |
-| Microsoft.EntityFrameworkCore / .Design | 10.0.15 | MIT | ORM, migrations |
+| Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.16 | MIT | ES256 JWT validation; also validates Google ID tokens through its IdentityModel dependency |
+| Microsoft.AspNetCore.Identity.EntityFrameworkCore | 10.0.16 | MIT | Users, password hashing, external logins (`IdentityUserContext`, no roles) |
+| Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.16 | MIT | Data Protection keys in PostgreSQL (email tokens, refresh-token grace payload) |
+| Microsoft.EntityFrameworkCore / .Design | 10.0.16 | MIT | ORM, migrations |
 | Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | PostgreSQL | EF Core provider |
 | EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names |
 | FluentValidation (+ .DependencyInjectionExtensions) | 12.2.0 | Apache-2.0 | Validation |
@@ -463,6 +463,7 @@ PROGRESS.md.
 | MailKit | 5.0.0 | MIT | SMTP to Mailpit locally and Postmark in the cloud |
 | Microsoft.Extensions.Http.Resilience | — | — | **Not used** (Phase 2, 2A): the HIBP client makes its own two 1-second attempts, so no Polly types appear in our code; JwtBearer caches Google's keys (2B) |
 | Newtonsoft.Json | 13.0.4 | MIT | Referenced directly so Hangfire.Core doesn't resolve the vulnerable 11.0.1 (Phase 2) |
+| Microsoft.Bcl.Cryptography | 10.0.16 | MIT | Referenced directly so Microsoft.IdentityModel.Tokens 8.19.2 (from JwtBearer) doesn't resolve the vulnerable 10.0.2 (GHSA-jhxf-6qff-p2jg; 2B2 push 6) |
 
 Test and tooling packages:
 
@@ -472,7 +473,7 @@ Test and tooling packages:
 | Shouldly | 4.3.0 | BSD-3-Clause | Assertions (chosen over AwesomeAssertions: smaller) |
 | Testcontainers.PostgreSql | 4.17.0 | MIT | Real PostgreSQL 18 in integration tests |
 | Testcontainers | 4.17.0 | MIT | Generic containers in integration tests: SeaweedFS and the built API image |
-| Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | In-memory API host |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.16 | MIT | In-memory API host |
 | Microsoft.Extensions.TimeProvider.Testing | 10.11.1 | MIT | `FakeTimeProvider` |
 | TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests (NetArchTest has had no release since 2021) |
 | Respawn | — | — | **Not used** (Phase 2): each integration test gets its own new database instead |
@@ -558,8 +559,8 @@ go_router and sentry_flutter).
 | PostgreSQL | 18 (image `postgres:18.7`) | PostgreSQL | Local and Testcontainers; DO Managed PostgreSQL 18 in the cloud |
 | Mailpit | `axllent/mailpit:v1.34.1` | MIT | Local email |
 | SeaweedFS (S3 gateway) | `chrislusf/seaweedfs:4.56`, by digest | Apache-2.0 | Local object storage (ADR-0018). RustFS is the fallback. Runs as `weed mini` (one process); the keys come from `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` and the bucket from `S3_BUCKET`, so no config file holds credentials. `-s3.autoCreateBucket=false`, like Spaces |
-| ASP.NET runtime image | `mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra`, by digest | MIT | API container and migration bundle (`backend/Dockerfile` targets `api` and `migrations`). Must be the **`-extra`** variant, which includes ICU and tzdata. The plain chiseled image runs in invariant-globalization mode, which breaks NFKC (norm-v1, §6.12) |
-| .NET SDK image | `mcr.microsoft.com/dotnet/sdk:10.0.404-noble`, by digest | MIT | Build stage of `backend/Dockerfile` |
+| ASP.NET runtime image | `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`, by digest (10.0.15 until 2B2 push 2c: CVE-2026-136270 in its libc6) | MIT | API container and migration bundle (`backend/Dockerfile` targets `api` and `migrations`). Must be the **`-extra`** variant, which includes ICU and tzdata. The plain chiseled image runs in invariant-globalization mode, which breaks NFKC (norm-v1, §6.12) |
+| .NET SDK image | `mcr.microsoft.com/dotnet/sdk:10.0.405-noble`, by digest (the SDK of the 10.0.16 release; 10.0.404 until 2B2 push 2c) | MIT | Build stage of `backend/Dockerfile` |
 | Aspire dashboard (optional) | pinned in Phase 1 | MIT | Viewing OpenTelemetry data locally |
 | gitleaks | 8.30.1 | MIT | Secret scanning of the whole history (GitHub's own secret scanning is paid for private repos) |
 | OSV-Scanner | pinned in Phase 1 Part B | Apache-2.0 | `pubspec.lock` vulnerabilities |
@@ -1230,7 +1231,10 @@ create table admin.exports (id uuid primary key, user_id uuid not null,
 | Exports | Files deleted 72 hours after `ready_at` |
 | Feedback | 12 months |
 | Audit events | 12 months (ADR-0020) |
-| Deleted accounts | Purged at `purge_after` (30 days). In the same transaction, their `actor_id` / `target_id` in audit events are replaced with one new random UUID per account, and no mapping is kept (ADR-0020) |
+| `identity.email_change_requests` | Deleted once expired (24 hours) |
+| `identity.email_changes` | Deleted once expired (7 days); an expired record no longer reserves its old address or reverts anything |
+| `identity.used_reauth_tokens` | Deleted after the token's `exp` (5 minutes) |
+| Deleted accounts | Purged at `purge_after` (30 days) by the daily `account-purge` job (03:30 UTC, no arguments), one transaction per account (2B2). The account's audit events are found by `actor_id`, `target_id` and `details->>'user_id'` and get one new UUID per account (a v7, PLAN §6.12: its time part is the purge time) in those columns and anywhere in `details`; no mapping is kept (ADR-0020). Its outbox rows, the login-throttle rows of its current and old addresses, and its email-change rows are deleted, then the user with the cascade. Database backups keep the data for up to 60 days (ADR-0013) |
 | Deleted books | Purged at `purge_after` (30 days) |
 
 ## 8. Drift schema (device)
@@ -1721,6 +1725,46 @@ most users never meet this.
   account may have signed in already. It sends `google_unlinked` and writes an audit event. Without a
   Google link it changes nothing.
 
+**Deleting the account** (2B2; F37, ADR-0020, ADR-0029).
+- `DELETE /v1/me` (signed in, `delete_account` re-auth; verification not required), in one transaction under the
+  row lock: `deactivated_at` now and `purge_after` 30 days on, a new stamp (every outstanding link dies, a previous
+  deletion's restore link too), every session ended (`account_deactivated`), the pending email-change request
+  deleted. The confirmed changes (`email_changes`) are **kept**: they reserve the old address, and their revert
+  cancels the deletion. The `account_deletion_scheduled` email names the purge date and the device that deleted
+  it, and carries the "Keep my account" link (page `/restore-account`).
+- **"Keep my account"** (`POST /v1/auth/account/restore`): a `RestoreAccount` link bound to the stamp and the
+  address, expiring exactly at `purge_after`, created only for a deactivated account (the ordinary link path
+  refuses deactivated accounts). The token is checked first (every refusal is the one `token_invalid`), then the
+  password policy and HIBP, the hash with nothing open, and a short transaction that checks again under the row
+  lock: no longer deactivated, the password set through the link (the address verified, the password confirmed),
+  the unproven Google links removed, the login delay cleared, `email_changes` kept, `account_restored` sent.
+- **The revert cancels a deletion**: until `purge_after`, the email-change revert also works on a deactivated
+  account; it does what it always does and also reactivates it, sending `account_deletion_cancelled` (with the
+  1-hour reset link) instead of the plain reset link. So whoever changed the address and deleted the account
+  can't keep it with the "Keep my account" link that went to them; in either order, the owner's revert wins.
+- **The 30-day edge**: the restore and the revert are refused once `now ≥ purge_after`, checked under the row lock,
+  whether or not the purge has run. The purge locks the row `FOR UPDATE SKIP LOCKED` and checks again, so the two
+  never both apply.
+- **A deactivated account elsewhere**:
+  - Register and forgot send a fresh `account_deletion_scheduled` (a new "Keep my account" link, no device line)
+    to its address (owner, 2B2 item 7): someone who registered the address without the inbox and deleted the account
+    at once must not leave the owner one email, perhaps in spam, as the only way back. Always 202. Register and
+    forgot keep the shared per-address limit (3 an hour), taken for every address before the lookup, as since 2A.
+    `/email/resend` stays silent, and an address reserved by another account's change record stays silent.
+  - Login with the right password and Google: `401 auth_account_deactivated`.
+  - Every email link is `token_invalid`, except the restore and the revert.
+  - The dispatcher sends `email_changed` whatever the account's state (a deletion right after a confirm can't
+    stop the revert link), `account_deletion_scheduled` only while the account can still be brought back, and
+    everything else only to active accounts. An email-change request to an address a deactivated account holds
+    doesn't tell that account's owner; the caller's side is unchanged (the same 202, their own
+    `email_change_requested` notice naming the typed address, the request row, the audit event).
+- **The late-write guard** (owner's review of 2B2 push 3, ADR-0020): register, forgot and a failed login read the
+  account without a lock, so before adding an audit or outbox row about it they lock its row `FOR KEY SHARE` in the
+  same transaction and write nothing if it's gone. A purge committing between the read and the write can't leave
+  a row naming the real ID behind. Register takes it after its address lock (`IAddressLocks`' order).
+- **The purge** (§7's retention table; daily at 03:30 UTC) and **retention** (04:00 UTC) run as Hangfire jobs with no
+  arguments, so no user ID is stored with a job.
+
 **Sessions.**
 - One active session per (user, device); one signed-in account per device.
 - Signing in on a new device sends a "new sign-in" email (device name, platform, time) through the outbox.
@@ -1737,11 +1781,12 @@ email, adding a password, exporting data and linking Google (§2.4).
 | `POST /v1/auth/email/verify` | anonymous | `{userId, token}` → 204 |
 | `POST /v1/auth/email/resend` | anonymous | `{email}` → 202 |
 | `POST /v1/auth/login` | anonymous | `{email, password, device}` → 200 `TokenPair` |
-| `POST /v1/auth/google` | anonymous | `{idToken, device, locale?}` → 200 `TokenPair` (`isNewAccount`) / 409 `auth_link_requires_verification`, `auth_provider_conflict` / 503 `auth_provider_unavailable` |
+| `POST /v1/auth/google` | anonymous | `{idToken, device, locale?}` → 200 `TokenPair` (`isNewAccount`) / 409 `auth_link_requires_verification`, `auth_link_requires_sign_in`, `auth_provider_conflict` / 503 `auth_provider_unavailable` |
 | `POST /v1/auth/refresh` | refresh token | `{refreshToken, deviceId}` → 200 `TokenPair` |
 | `POST /v1/auth/logout` | user | → 204 (revokes the current session) |
 | `POST /v1/auth/password/forgot` | anonymous | `{email}` → 202 |
 | `POST /v1/auth/password/reset` | anonymous | `{userId, token, newPassword}` → 204 (revokes all sessions) |
+| `POST /v1/auth/account/restore` | anonymous (token) | `{userId, token, newPassword}` → 204 ("Keep my account", ADR-0029: brings a deleted account back before `purge_after` with a new password; the token is checked first, every refusal is `token: ["token_invalid"]`). 2B2 |
 | `POST /v1/auth/reauth` | user | `{purpose, password}` or `{purpose, googleIdToken}` → 200 `{reauthToken, expiresAt}`; the token goes in `X-Reauth-Token` (§10.2) |
 | `GET /v1/me` | user | → `{id, email, emailVerified, hasPassword, providers: [{provider, displayName}], locale, createdAt}` |
 | `PATCH /v1/me` | user | `{locale}` → 200 |
@@ -1750,10 +1795,10 @@ email, adding a password, exporting data and linking Google (§2.4).
 | `POST /v1/me/password` | user + re-auth + verified | `{newPassword}` → 200 `{removedSignInMethods}` (adds or changes the password; §10.2) |
 | `POST /v1/me/email` | user + re-auth + verified | `{newEmail}` → 202 (verification to the new address, notice to the old one) |
 | `POST /v1/me/email/confirm` | anonymous (token) | `{userId, token}` → 204 |
-| `POST /v1/me/email/revert` | anonymous (token) | `{userId, token}` → 204 (ADR-0029; the 7-day "this wasn't me" link) |
+| `POST /v1/me/email/revert` | anonymous (token) | `{userId, token}` → 204 (ADR-0029; the 7-day "this wasn't me" link; it also works on a deleted account until `purge_after` and cancels the pending deletion, 2B2) |
 | `GET /v1/sessions` | user | → `[{id, deviceName, platform, appVersion, createdAt, lastSeenAt, current}]` |
 | `DELETE /v1/sessions/{id}` · `DELETE /v1/sessions` | user | → 204 (one session, or all except the current one) |
-| `DELETE /v1/me` | user + re-auth | → 202 (deactivated now, purged after 30 days) |
+| `DELETE /v1/me` | user + re-auth `delete_account` | → 202 (deactivated now, purged after 30 days; every session ended; the deletion email with the "Keep my account" link, §10.2). Verification not required. 2B2 |
 | `POST /v1/me/exports` · `GET /v1/me/exports/{id}` | user + verified | → 202 `{exportId}` · `{status, downloadUrl?, expiresAt?}` |
 | `GET /v1/books` | user | → `[{id, type, name, currencyCode, monthStartDay, weekStartDay, role, status, deletionRequestedAt}]` |
 | `PUT /v1/books/{bookId}` | user | `{type, name, currencyCode, monthStartDay, weekStartDay, createdAt}` → 201/200 (idempotent create) |
@@ -1786,8 +1831,8 @@ v1).
 
 **Device headers** (owner, 2A design review): `X-Device-Id` and `X-App-Version` are required on app
 calls. `GET /v1/config` and the health endpoints accept them but never require them (old apps learn they
-must update from `/v1/config`), and neither do `email/verify`, `password/reset`, `me/email/confirm` and
-`me/email/revert`, which the website's pages call from a browser. The 426 rule applies wherever `X-App-Version` is sent.
+must update from `/v1/config`), and neither do `email/verify`, `password/reset`, `me/email/confirm`,
+`me/email/revert` and `auth/account/restore` (2B2), which the website's pages call from a browser. The 426 rule applies wherever `X-App-Version` is sent.
 
 **The client address** (owner, 2A review item 9): every per-IP limit keys IPv4 by the full address (an
 IPv4-mapped IPv6 address counts as IPv4) and IPv6 by its /64 prefix, because an IPv6 client usually
@@ -1797,7 +1842,7 @@ controls a whole /64 and could use a new address for every request.
 |---|---|---|
 | Sign-in | `login`, `google`, `reauth`, `me/google` (POST) | 10/min per IP, plus the per-email progressive delay (§10.2) |
 | Account emails | `register`, `email/resend`, `password/forgot`, `me/email` | 5/h per IP and 3/h per normalized-email hash |
-| Email-link tokens | `email/verify`, `password/reset`, `me/email/confirm`, `me/email/revert` | 10/min per IP (owner, 2A design review) |
+| Email-link tokens | `email/verify`, `password/reset`, `me/email/confirm`, `me/email/revert`, `auth/account/restore` | 10/min per IP (owner, 2A design review) |
 | Refresh | `auth/refresh` | 30/min per device, and a ceiling of 120/min per client address over it (owner, 2A review item 4: a new `X-Device-Id` each time can't get round it) |
 | Sync | pull · push | 120/min · 30/min per user |
 | Attachments | presign, complete | 120/min per user |
@@ -2770,6 +2815,7 @@ CLAUDE.md's default order, with team books first:
 | Phase 1, stop point 2 | Android Studio with SDK 36 and two emulators for the memory test (ADR-0026): Android 7.0 (API 24) x86_64 with 1 GB RAM, and Android 16 (API 36) x86_64 with 2 GB RAM. Claude gives the exact steps then. Plus the reference phone with USB debugging | $0 |
 | Before Phase 2 | Buy the domain and put DNS on Cloudflare · Google Cloud project with OAuth clients (web, plus Android dev/staging with debug SHA-1) · PostHog Cloud EU project (free) | Domain about $10–40/yr |
 | Phase 2, as planned (owner, 2026-12-06; replaces the row above) | GitHub CLI with a read-only fine-grained token, used only to read CI (before 2A's first CI run) · the domain and app name, PostgreSQL 18 and Mailpit installed natively (no Docker), the Google web client and the Android dev client with the debug key's SHA-1 (before 2C) · the PostHog EU project key (before 2D) · the Sentry DSN and the `SENTRY_AUTH_TOKEN` Actions secret (2F). The staging Google client moves to Phase 4 | Domain about $10–40/yr; the rest $0 |
+| Phase 2, as planned (owner, 2026-12-12; replaces the row above) | GitHub CLI with a read-only fine-grained token, used only to read CI (before 2A's first CI run) · the domain and app name, the local services (PostgreSQL 18, SeaweedFS and Mailpit) from docker compose (`infra/docker-compose.yml`) with Docker Desktop, the Google web client and the Android dev client with the debug key's SHA-1 (before 2C) · the PostHog EU project key (before 2D) · the Sentry DSN and the `SENTRY_AUTH_TOKEN` Actions secret (2F). The staging Google client moves to Phase 4 | Domain about $10–40/yr; the rest $0 |
 | Phase 3 | Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
 | Phase 4 | DigitalOcean account with a billing alert · approve the staging cost · Postmark account when real email is needed · the website on the free static tier (moved from Phase 2) · the staging Google OAuth Android client (moved from Phase 2) | §16.6 |
 | Phase 5 | Start recruiting 12+ closed testers | $0 |

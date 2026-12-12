@@ -65,8 +65,12 @@ public sealed class RequestEmailChangeHandler(
         {
             outbox.Add(new EmailMessage(EmailMessageType.EmailChangeVerify, account.Id, EmailChangeId: request.Id));
         }
-        else if (holder is not null)
+        else if (holder is { DeactivatedAt: null })
         {
+            // Only an active holder is told (owner's review of 2B2 push 3): a deactivated one would never be sent the
+            // email (IdentityEmailContent), and its row isn't locked here, so the row could outlive a purge of the
+            // holder with the real ID in it. Locking the holder's row too could deadlock two accounts changing to each
+            // other's addresses. Nothing the caller sees changes: the same 202, notice, request row and audit.
             outbox.Add(new EmailMessage(EmailMessageType.EmailChangeAddressTaken, holder.Id));
         }
 
@@ -195,6 +199,11 @@ public sealed record RevertEmailChangeCommand(Guid UserId, string Token);
 /// a new stamp, the account's change records and any pending request deleted, and a password-reset link
 /// sent to the restored address, which then is the only way in. The link is bound to the change's own
 /// random stamp and the old address, so a later password change can't kill it.
+/// <para>
+/// It also works on a deactivated account until its <c>purge_after</c>, and then cancels the deletion (owner, 2B2
+/// item 1), sending <see cref="EmailMessageType.AccountDeletionCancelled"/> (with the reset link) instead. A restore
+/// by "Keep my account" keeps the change records, so this still wins after one.
+/// </para>
 /// </summary>
 public sealed class RevertEmailChangeHandler(
     IUnitOfWork unitOfWork,
@@ -234,7 +243,15 @@ public sealed class RevertEmailChangeHandler(
             await addressLocks.LockAsync([seen.OldNormalizedEmail, unlocked.NormalizedEmail], cancellationToken).ConfigureAwait(false);
             var account = await accounts.FindByIdForUpdateAsync(command.UserId, cancellationToken).ConfigureAwait(false);
             var match = account is null ? null : await MatchAsync(account.Id, payload, now, cancellationToken).ConfigureAwait(false);
-            if (account is not { DeactivatedAt: null } || match is null || match.Id != seen.Id
+
+            // A deactivated account is reverted too while it can still be brought back, and the revert cancels its
+            // deletion (owner, 2B2 item 1): whoever changed the address may have deleted the account so that the
+            // "Keep my account" link goes to them. From purge_after on it's refused, whether or not the purge ran
+            // (checked with the row locked, so the purge, which locks it too, can't apply as well).
+            var deletionPending = account is { DeactivatedAt: not null };
+            if (account is null
+                || (deletionPending && !AccountDeletion.IsRecoverable(account.DeactivatedAt, account.PurgeAfter, time.GetUtcNow()))
+                || match is null || match.Id != seen.Id
                 || !string.Equals(account.NormalizedEmail, unlocked.NormalizedEmail, StringComparison.Ordinal))
             {
                 throw EmailLinkCheck.Invalid();
@@ -247,12 +264,18 @@ public sealed class RevertEmailChangeHandler(
             }
 
             await accounts.RevertEmailAsync(account.Id, match.OldEmail, match.OldNormalizedEmail, SecurityStamps.Create(), cancellationToken).ConfigureAwait(false);
+            if (deletionPending)
+            {
+                await accounts.ReactivateAsync(account.Id, cancellationToken).ConfigureAwait(false);
+            }
+
             var unlinked = await logins.RemoveAllAsync(account.Id, cancellationToken).ConfigureAwait(false);
             var ended = await sessions.EndAllAsync(account.Id, except: null, SessionEndReason.EmailReverted, now, cancellationToken).ConfigureAwait(false);
             await emailChanges.DeleteChangesAsync(account.Id, cancellationToken).ConfigureAwait(false);
             await emailChanges.DeleteRequestAsync(account.Id, cancellationToken).ConfigureAwait(false);
 
-            outbox.Add(new EmailMessage(EmailMessageType.PasswordResetLink, account.Id));
+            // The reset link is the only way back in; after a cancelled deletion its email says so too.
+            outbox.Add(new EmailMessage(deletionPending ? EmailMessageType.AccountDeletionCancelled : EmailMessageType.PasswordResetLink, account.Id));
             audit.Add(
                 new AuditEvent(
                     AuditEvents.EmailReverted, AuditEvents.ActorUser, account.Id, AuditEvents.TargetUser, account.Id,
@@ -260,6 +283,7 @@ public sealed class RevertEmailChangeHandler(
                     {
                         ["sessions_ended"] = ended.ToString(CultureInfo.InvariantCulture),
                         ["google_links_removed"] = unlinked.ToString(CultureInfo.InvariantCulture),
+                        ["deletion_cancelled"] = deletionPending ? "true" : "false",
                     }),
                 now);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

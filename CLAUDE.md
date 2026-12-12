@@ -56,8 +56,14 @@ current.
 - Backend (run in `backend/`; `dotnet tool restore` once):
   - build: `dotnet build` (warnings are errors; also regenerates `contracts/openapi.json`)
   - test: `dotnet test`, or one project with `dotnet test --project tests/Kitaab.UnitTests`. Tests
-    that need Docker skip without it (they always run in CI); the image test also needs the API image
-    built and `KITAAB_API_IMAGE=kitaab-api:local`
+    that need Docker skip without it, except with `CI=true` (CI sets it); the image test also needs the
+    API image built and `KITAAB_API_IMAGE=kitaab-api:local`
+  - Docker checks before every push that changes backend code (owner, 2026-12-12; CI stays the final
+    check; one at a time, Docker Desktop has 6 GB): the API image, then `CI=true
+    KITAAB_API_IMAGE=kitaab-api:local dotnet test --project tests/Kitaab.IntegrationTests`, then CI's
+    compose checks (`backend.yml`: "docker compose up, with the migrations and the API" and "The
+    migration bundle is safe to run again"), then `docker compose --file infra/docker-compose.yml
+    --profile api down`
   - licenses: `dotnet nuget-license --input Kitaab.slnx --include-transitive --allowed-license-types allowed-licenses.json --override-package-information license-overrides.json`
   - vulnerabilities: `dotnet list Kitaab.slnx package --vulnerable --include-transitive`
   - coverage gate: `dotnet test --project tests/Kitaab.UnitTests --coverlet --coverlet-include "[Kitaab.Domain]*" --coverlet-include "[Kitaab.Application]*" --coverlet-threshold 90`

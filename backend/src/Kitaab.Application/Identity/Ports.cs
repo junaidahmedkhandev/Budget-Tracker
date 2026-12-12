@@ -7,6 +7,8 @@ namespace Kitaab.Application.Identity;
 /// password was set without proof that its setter controls the inbox (registration with the address
 /// unverified): only an emailed link (reset, finish sign-up), or a verify made while signed in to this
 /// account, clears it (PLAN §10.2, owner's 2A review item 10).
+/// <see cref="DeactivatedAt"/> and <see cref="PurgeAfter"/> are set together by a deletion (F37): the account is
+/// purged at <see cref="PurgeAfter"/> unless it's brought back first (ADR-0029).
 /// </summary>
 public sealed record Account(
     Guid Id,
@@ -18,7 +20,8 @@ public sealed record Account(
     string Locale,
     DateTimeOffset? DeactivatedAt,
     bool PasswordUnconfirmed,
-    DateTimeOffset CreatedAt = default);
+    DateTimeOffset CreatedAt = default,
+    DateTimeOffset? PurgeAfter = null);
 
 /// <summary>A sign-in on one device (identity.sessions).</summary>
 public sealed record Session(
@@ -98,6 +101,32 @@ public interface IAccountStore
     Task RevertEmailAsync(Guid id, string email, string normalizedEmail, string newSecurityStamp, CancellationToken cancellationToken);
 
     Task RecordSignInAsync(Guid id, DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The deletion (DELETE /v1/me): <see cref="Account.DeactivatedAt"/> and <see cref="Account.PurgeAfter"/> set,
+    /// and a new stamp, so every outstanding email link dies (a previous deletion's restore link too).
+    /// </summary>
+    Task DeactivateAsync(Guid id, DateTimeOffset at, DateTimeOffset purgeAfter, string newSecurityStamp, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The "Keep my account" restore (ADR-0029): no longer deactivated, and a password set through the emailed
+    /// link (a new hash and stamp, the address verified, <see cref="Account.PasswordUnconfirmed"/> cleared).
+    /// </summary>
+    Task RestoreAsync(Guid id, string passwordHash, string newSecurityStamp, CancellationToken cancellationToken);
+
+    /// <summary>Clears <see cref="Account.DeactivatedAt"/> and <see cref="Account.PurgeAfter"/> (an email-change revert cancelling a deletion).</summary>
+    Task ReactivateAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The late-write guard (owner's review of 2B2 push 3, ADR-0020): locks the account's row FOR KEY SHARE until the
+    /// caller's transaction ends, and returns whether it still exists. A handler that read the account without a lock
+    /// takes it before adding an audit or outbox row about it, and writes nothing when the row is gone: otherwise a
+    /// purge committing between the read and the write would leave a row naming the real ID behind. If the writer
+    /// holds the lock first, the purge (SKIP LOCKED) skips the account until its next run; if the purge holds it
+    /// first, the writer waits and then finds no row. It doesn't block ordinary updates of the row. It's a row lock:
+    /// take it after any address locks (<see cref="IAddressLocks"/>).
+    /// </summary>
+    Task<bool> LockExistingForKeyShareAsync(Guid id, CancellationToken cancellationToken);
 }
 
 public interface ISessionStore
@@ -260,7 +289,15 @@ public interface IEmailLinkTokens
 
 public sealed record EmailLinkPayload(Guid UserId, byte[] Binding, DateTimeOffset ExpiresAt);
 
-/// <summary>A security-relevant event (identity.audit_events). Details hold IDs, enums and counts only, never PII.</summary>
+/// <summary>
+/// A security-relevant event (identity.audit_events). Details hold IDs, enums and counts only, never PII.
+/// <para>
+/// <b>A user ID goes in <see cref="Details"/> only under the key <c>user_id</c></b> (2B2): the account purge finds
+/// an account's events by <see cref="ActorId"/>, <see cref="TargetId"/> and <c>details-&gt;&gt;'user_id'</c> (all
+/// indexed) and pseudonymizes the ID in them (ADR-0020). An ID under any other key would survive the purge;
+/// the purge's leftover-ID scan test catches one.
+/// </para>
+/// </summary>
 public sealed record AuditEvent(
     string EventType,
     string ActorType,

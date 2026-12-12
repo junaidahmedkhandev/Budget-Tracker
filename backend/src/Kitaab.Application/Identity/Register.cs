@@ -23,6 +23,17 @@ public static class IdentityConstraints
 /// instead, so the caller learns nothing. When that account is still unverified, the owner gets a
 /// finish-sign-up email with a link to set the password: whoever registered first can't keep the account
 /// by having the real owner verify it (owner's 2A review item 1).
+/// <para>
+/// A <b>deactivated</b> account's owner gets a fresh deletion email with a new "Keep my account" link (owner,
+/// 2B2 item 7): someone who registered the address without the inbox and deleted the account at once mustn't
+/// leave the real owner with one email, perhaps in spam, as the only way back for 30 days. An address reserved
+/// for another account's revert stays silent.
+/// </para>
+/// <para>
+/// Register takes the shared per-address limit (<see cref="IEmailRateLimiter"/>, 3 an hour, PLAN §10.4) once per
+/// request, after the input checks and before the hash and the lookup, for every address alike, as since 2A: its
+/// 429 says nothing about whether the address has an account.
+/// </para>
 /// </summary>
 public sealed class RegisterHandler(
     IUnitOfWork unitOfWork,
@@ -41,6 +52,7 @@ public sealed class RegisterHandler(
     public static readonly IReadOnlyList<string> Locales = ["en", "ur"];
 
     private static readonly Dictionary<string, string> Empty = [];
+    private static readonly Dictionary<string, string> ViaRegister = new(StringComparer.Ordinal) { ["via"] = "register" };
 
     public async Task<Done> HandleAsync(RegisterCommand command, CancellationToken cancellationToken)
     {
@@ -96,11 +108,23 @@ public sealed class RegisterHandler(
             outbox.Add(new EmailMessage(EmailMessageType.VerifyEmail, id));
             audit.Add(new AuditEvent(AuditEvents.AccountRegistered, AuditEvents.ActorUser, id, AuditEvents.TargetUser, id, Empty), now);
         }
+        else if (!await accounts.LockExistingForKeyShareAsync(existing.Id, cancellationToken).ConfigureAwait(false))
+        {
+            // The late-write guard (ADR-0020), after the address lock (IAddressLocks' order): the account was purged
+            // since the read, so nothing is written about it. The answer is the same 202.
+        }
         else if (existing.DeactivatedAt is null)
         {
             // The owner of the address hears about it; the caller learns nothing. The password isn't changed.
             outbox.Add(new EmailMessage(existing.EmailConfirmed ? EmailMessageType.AlreadyRegistered : EmailMessageType.FinishSignUp, existing.Id));
             audit.Add(new AuditEvent(AuditEvents.RegistrationExistingEmail, AuditEvents.ActorSystem, null, AuditEvents.TargetUser, existing.Id, Empty), now);
+        }
+        else
+        {
+            // Deactivated: a fresh "Keep my account" link to its address (2B2 item 7). No session asked for it, so
+            // the email has no "deleted from this device" line.
+            outbox.Add(new EmailMessage(EmailMessageType.AccountDeletionScheduled, existing.Id));
+            audit.Add(new AuditEvent(AuditEvents.AccountDeletionEmailResent, AuditEvents.ActorSystem, null, AuditEvents.TargetUser, existing.Id, ViaRegister), now);
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

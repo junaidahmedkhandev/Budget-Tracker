@@ -24,6 +24,7 @@ public sealed class KitaabMetrics : IDisposable
         RateLimited = _meter.CreateCounter<long>("kitaab.rate_limited", description: "429 responses, by rate-limit class");
         HibpUnavailable = _meter.CreateCounter<long>("kitaab.hibp.unavailable", description: "Breach checks skipped because HIBP couldn't be reached");
         GoogleTokenRejected = _meter.CreateCounter<long>("kitaab.google.token_rejected", description: "Google ID tokens refused, by reason");
+        AccountPurgeFailed = _meter.CreateCounter<long>("kitaab.account_purge.failed", description: "Accounts the daily purge couldn't purge (tried again on the next run), by exception type");
     }
 
     public Counter<long> RateLimited { get; }
@@ -31,6 +32,8 @@ public sealed class KitaabMetrics : IDisposable
     public Counter<long> HibpUnavailable { get; }
 
     public Counter<long> GoogleTokenRejected { get; }
+
+    public Counter<long> AccountPurgeFailed { get; }
 
     public void CountRateLimited(string limitClass) =>
         RateLimited.Add(1, new KeyValuePair<string, object?>("class", limitClass));

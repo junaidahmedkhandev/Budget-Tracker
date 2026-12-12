@@ -69,4 +69,12 @@ public static class AuditEvents
     public const string EmailChangeRequested = "email_change_requested";
     public const string EmailChanged = "email_changed";
     public const string EmailReverted = "email_reverted";
+    public const string AccountDeletionRequested = "account_deletion_requested";
+    public const string AccountRestored = "account_restored";
+
+    /// <summary>The purge deleted an account; the target is the pseudonym its audit events now carry (ADR-0020).</summary>
+    public const string AccountPurged = "account_purged";
+
+    /// <summary>Register or forgot on a deactivated account sent a fresh "Keep my account" link (2B2 item 7).</summary>
+    public const string AccountDeletionEmailResent = "account_deletion_email_resent";
 }

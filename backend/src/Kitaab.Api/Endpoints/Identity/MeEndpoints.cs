@@ -67,6 +67,12 @@ public static class MeEndpoints
             .Produces(StatusCodes.Status204NoContent).ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
+        me.MapDelete(string.Empty, DeleteAsync)
+            .WithName("DeleteAccount").WithSummary("Delete the account: deactivated now, purged after 30 days; a \"Keep my account\" link is emailed (F37)")
+            .RequireRateLimiting(RateLimits.SignedIn)
+            .RequireReauth(ReauthPurpose.DeleteAccount)
+            .Produces(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status403Forbidden);
         me.MapDelete("/google", UnlinkGoogleAsync)
             .WithName("UnlinkGoogle").WithSummary("Remove Google sign-in; ends every other session; only while a password remains")
             .RequireRateLimiting(RateLimits.SignedIn)
@@ -102,6 +108,12 @@ public static class MeEndpoints
         await handler.HandleAsync(new LinkGoogleCommand(Authentication.CallerOf(http), body.IdToken!, Reauthentication.GrantOf(http)), cancellationToken)
             .ConfigureAwait(false);
         return TypedResults.NoContent();
+    }
+
+    private static async Task<IResult> DeleteAsync(HttpContext http, ICommandHandler<DeleteAccountCommand, Done> handler, CancellationToken cancellationToken)
+    {
+        await handler.HandleAsync(new DeleteAccountCommand(Authentication.CallerOf(http), Reauthentication.GrantOf(http)), cancellationToken).ConfigureAwait(false);
+        return TypedResults.Accepted((string?)null);
     }
 
     private static async Task<IResult> UnlinkGoogleAsync(HttpContext http, ICommandHandler<UnlinkGoogleCommand, Done> handler, CancellationToken cancellationToken)

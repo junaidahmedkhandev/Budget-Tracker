@@ -121,6 +121,65 @@ public sealed class MigrationTests(PostgresServer postgres)
         }
     }
 
+    /// <summary>2B2's AccountPurge adds only indexes: over 2B1's schema with a deleted account, its audit events and outbox rows in it.</summary>
+    [Fact]
+    public async Task AccountPurge_applies_over_2B1s_schema_with_its_data_and_reverts()
+    {
+        var connectionString = await postgres.NewDatabaseAsync(Cancel);
+        var userId = Guid.CreateVersion7();
+        var at = new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero);
+        var id = userId.ToString("D");
+        var details = $$"""{"user_id":"{{id}}"}""";
+        var payload = $$"""{"userId":"{{id}}","sessionId":null}""";
+        await using (var db = PostgresServer.CreateContext(connectionString))
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261207190410_AccountAndEntitlements", Cancel);
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                 insert into identity.users (id, email, normalized_email, email_confirmed, security_stamp, phone_number_confirmed,
+                     two_factor_enabled, lockout_enabled, access_failed_count, locale, password_unconfirmed, created_at, deactivated_at, purge_after)
+                 values ({userId}, 'ali@example.com', 'ALI@EXAMPLE.COM', true, 'stamp', false, false, false, 0, 'en', false, {at}, {at}, {at.AddDays(30)})
+                 """,
+                Cancel);
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                 insert into identity.audit_events (occurred_at, actor_type, actor_id, event_type, target_type, target_id, details)
+                 values ({at}, 'system', null, 'refresh_reuse_detected', 'session', {Guid.CreateVersion7()}, {details}::jsonb)
+                 """,
+                Cancel);
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                 insert into notifications.outbox_messages (id, type, payload, created_at, available_at, attempts, processed_at)
+                 values ({Guid.CreateVersion7()}, 'account_deletion_scheduled', {payload}::jsonb, {at}, {at}, 0, {at})
+                 """,
+                Cancel);
+        }
+
+        string[] added = ["ix_users_purge_after", "ix_refresh_tokens_expires_at", "ix_outbox_processed", "ix_audit_occurred_at", "ix_audit_target", "ix_audit_details_user_id", "ix_outbox_user"];
+        await using (var db = PostgresServer.CreateContext(connectionString))
+        {
+            await db.Database.MigrateAsync(Cancel);
+            (await db.Database.GetPendingMigrationsAsync(Cancel)).ShouldBeEmpty();
+            (await IndexesAsync(db, added)).ShouldBe(added.Order(StringComparer.Ordinal));
+
+            // The purge's lookups find the rows by the new expression indexes' expressions.
+            (await db.Database.SqlQuery<int>($"select count(*)::int as \"Value\" from identity.audit_events where details ->> 'user_id' = {id}").SingleAsync(Cancel)).ShouldBe(1);
+            (await db.Database.SqlQuery<int>($"select count(*)::int as \"Value\" from notifications.outbox_messages where payload ->> 'userId' = {id}").SingleAsync(Cancel)).ShouldBe(1);
+            (await db.Users.AsNoTracking().SingleAsync(Cancel)).PurgeAfter.ShouldBe(at.AddDays(30));
+
+            await db.GetService<IMigrator>().MigrateAsync("20261207190410_AccountAndEntitlements", Cancel);
+            (await IndexesAsync(db, added)).ShouldBeEmpty();
+        }
+    }
+
+    private static async Task<List<string>> IndexesAsync(KitaabDbContext db, string[] names)
+    {
+        var found = await db.Database
+            .SqlQuery<string>($"select indexname as \"Value\" from pg_indexes where indexname = any({names})")
+            .ToListAsync(Cancel);
+        return found.Order(StringComparer.Ordinal).ToList();
+    }
+
     [Fact]
     public async Task Only_one_plan_can_be_the_default()
     {

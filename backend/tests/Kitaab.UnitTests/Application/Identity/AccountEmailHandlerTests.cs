@@ -79,28 +79,98 @@ public sealed class AccountEmailHandlerTests
         _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.FinishSignUp, existing.Id)]);
     }
 
-    [Fact]
-    public async Task A_new_and_an_existing_address_take_the_same_path_one_hash_each()
+    /// <summary>A new, an active, a deactivated and a reserved address (the reservation is the active account's old address).</summary>
+    private static readonly string[] FourAddresses = ["new@example.com", "ali@example.com", "d@example.com", "old@example.com"];
+
+    private (Account Active, Account Deactivated) AddActiveDeactivatedAndReserved()
     {
-        _db.AddAccount();
-
-        await RegisterAsync("ali@example.com");
-        await RegisterAsync("new@example.com");
-
-        _db.Hashing.Hashes.ShouldBe(2);
-        _db.EmailLimiter.Acquired.Count.ShouldBe(2);
-        _db.Commits.ShouldBe(2);
+        var active = _db.AddAccount();
+        var deactivated = _db.AddAccount("d@example.com", deactivatedAt: IdentityFakes.Start);
+        _db.EmailChanges.AddChange(new EmailChangeRecord(
+            Guid.CreateVersion7(), active.Id, "old@example.com", "OLD@EXAMPLE.COM", SecurityStamps.Create(), IdentityFakes.Start, IdentityFakes.Start.AddDays(7)));
+        return (active, deactivated);
     }
 
     [Fact]
-    public async Task A_deactivated_address_gets_nothing()
+    public async Task Register_takes_the_shared_limit_once_for_a_new_an_active_a_deactivated_and_a_reserved_address_before_the_lookup()
     {
-        _db.AddAccount(deactivatedAt: IdentityFakes.Start);
+        var (active, deactivated) = AddActiveDeactivatedAndReserved();
+        var hashesBefore = new List<int>();
+        _db.EmailLimiter.OnAcquire = () =>
+        {
+            _db.TransactionOpen.ShouldBeFalse("taken before the lookup, which runs in the transaction");
+            hashesBefore.Add(_db.Hashing.Hashes);
+        };
+
+        foreach (var email in FourAddresses)
+        {
+            await RegisterAsync(email);
+        }
+
+        // One take per request, keyed by the address, before its hash; then the same work (one hash, one address
+        // lock, one commit) whatever the address, as since 2A.
+        _db.EmailLimiter.Acquired.ShouldBe([.. FourAddresses.Select(e => Convert.ToHexString(_db.EmailHasher.Hash(EmailAddresses.Normalize(e))))]);
+        hashesBefore.ShouldBe([0, 1, 2, 3]);
+        _db.Hashing.Hashes.ShouldBe(4);
+        _db.AddressLocks.Locked.Count.ShouldBe(4);
+        _db.Commits.ShouldBe(4);
+
+        // Emails on every path again: the verify link, the owner told, the deletion email resent (item 7); a reserved
+        // address stays silent.
+        var created = _db.Accounts.Rows.Values.Single(a => a.NormalizedEmail == "NEW@EXAMPLE.COM");
+        _db.Outbox.Messages.ShouldBe(
+        [
+            new EmailMessage(EmailMessageType.VerifyEmail, created.Id),
+            new EmailMessage(EmailMessageType.AlreadyRegistered, active.Id),
+            new EmailMessage(EmailMessageType.AccountDeletionScheduled, deactivated.Id),
+        ]);
+    }
+
+    [Fact]
+    public async Task With_the_limit_used_up_register_answers_429_for_all_four_alike_before_any_hash_account_or_email()
+    {
+        AddActiveDeactivatedAndReserved();
+        var accounts = _db.Accounts.Rows.Count;
+        _db.EmailLimiter.Full = true;
+
+        foreach (var email in FourAddresses)
+        {
+            await Should.ThrowAsync<RateLimitedException>(() => RegisterAsync(email), email);
+        }
+
+        _db.Hashing.Hashes.ShouldBe(0);
+        _db.Accounts.Rows.Count.ShouldBe(accounts);
+        _db.AddressLocks.Locked.ShouldBeEmpty();
+        _db.Outbox.Messages.ShouldBeEmpty();
+        _db.Audit.Events.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_limit_is_taken_once_even_when_a_parallel_registration_wins_the_race()
+    {
+        _db.CommitFailures.Enqueue(new UniqueViolationException(IdentityConstraints.UsersNormalizedEmail, new InvalidOperationException("raced")));
+        _db.AfterRollback = () => _db.AddAccount("ali@example.com");
 
         await RegisterAsync("ali@example.com");
 
-        _db.Outbox.Messages.ShouldBeEmpty();
-        _db.Accounts.Rows.Count.ShouldBe(1);
+        _db.EmailLimiter.Acquired.ShouldHaveSingleItem("not again on the retry");
+        _db.Hashing.Hashes.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_deactivated_address_gets_a_fresh_deletion_email_with_no_device_and_nothing_else()
+    {
+        var deleted = _db.AddAccount(deactivatedAt: IdentityFakes.Start);
+
+        await RegisterAsync("ali@example.com", "another long password");
+
+        // 2B2 item 7: whoever registered and deleted the account mustn't leave the owner one email as the only way back.
+        _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.AccountDeletionScheduled, deleted.Id)]);
+        _db.Accounts.Rows.Values.ShouldHaveSingleItem().ShouldBe(deleted);
+        _db.Audit.Events.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            e => e.EventType.ShouldBe(AuditEvents.AccountDeletionEmailResent),
+            e => e.TargetId.ShouldBe(deleted.Id),
+            e => e.Details["via"].ShouldBe("register"));
     }
 
     [Theory]
@@ -169,17 +239,27 @@ public sealed class AccountEmailHandlerTests
     }
 
     [Fact]
-    public async Task Forgot_queues_a_reset_link_only_for_an_active_account()
+    public async Task Forgot_queues_a_reset_link_for_an_active_account_and_a_fresh_deletion_email_for_a_deactivated_one()
     {
         var account = _db.AddAccount();
-        _db.AddAccount("d@example.com", deactivatedAt: IdentityFakes.Start);
+        var deleted = _db.AddAccount("d@example.com", deactivatedAt: IdentityFakes.Start);
+        _db.EmailChanges.AddChange(new EmailChangeRecord(
+            Guid.CreateVersion7(), account.Id, "old@example.com", "OLD@EXAMPLE.COM", SecurityStamps.Create(), IdentityFakes.Start, IdentityFakes.Start.AddDays(7)));
 
         await ForgotAsync("ali@example.com");
         await ForgotAsync("d@example.com");
         await ForgotAsync("nobody@example.com");
+        await ForgotAsync("old@example.com");
 
-        _db.Outbox.Messages.ShouldBe([new EmailMessage(EmailMessageType.PasswordResetLink, account.Id)]);
-        _db.Audit.Types.ShouldBe([AuditEvents.PasswordResetRequested]);
+        // A reserved address has no account, so it stays silent (2B1's rule); every call took the limit alike.
+        _db.Outbox.Messages.ShouldBe(
+        [
+            new EmailMessage(EmailMessageType.PasswordResetLink, account.Id),
+            new EmailMessage(EmailMessageType.AccountDeletionScheduled, deleted.Id),
+        ]);
+        _db.Audit.Types.ShouldBe([AuditEvents.PasswordResetRequested, AuditEvents.AccountDeletionEmailResent]);
+        _db.Audit.Events.Last().Details["via"].ShouldBe("forgot");
+        _db.EmailLimiter.Acquired.Count.ShouldBe(4);
     }
 
     [Fact]
@@ -242,7 +322,7 @@ public sealed class AccountEmailHandlerTests
         _db.Accounts.Rows[account.Id] = account with { DeactivatedAt = IdentityFakes.Start };
 
         (await EmailContent().CreateLinkTokenAsync(EmailLinkKind.VerifyEmail, account.Id, CancellationToken.None)).ShouldBeNull();
-        (await EmailContent().GetRecipientAsync(account.Id, CancellationToken.None)).ShouldBeNull();
+        (await EmailContent().GetRecipientAsync(account.Id, EmailMessageType.VerifyEmail, CancellationToken.None)).ShouldBeNull();
         await ShouldBeTokenInvalidAsync(() => VerifyAsync(account.Id, token));
     }
 
@@ -304,7 +384,7 @@ public sealed class AccountEmailHandlerTests
         (await EmailContent().GetSignInDeviceAsync(sessionId, CancellationToken.None))
             .ShouldBe(new Kitaab.Application.Identity.Contracts.SignInDevice("Redmi Note 11", "android", IdentityFakes.Start));
         (await EmailContent().GetSignInDeviceAsync(Guid.CreateVersion7(), CancellationToken.None)).ShouldBeNull();
-        (await EmailContent().GetRecipientAsync(account.Id, CancellationToken.None))
+        (await EmailContent().GetRecipientAsync(account.Id, EmailMessageType.NewSignIn, CancellationToken.None))
             .ShouldBe(new Kitaab.Application.Identity.Contracts.EmailRecipient("ali@example.com", "en"));
     }
 

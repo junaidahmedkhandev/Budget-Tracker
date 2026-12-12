@@ -133,6 +133,14 @@ public sealed class LoginHandler(
     private async Task AuditFailureAsync(Account account, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
+
+        // The late-write guard (ADR-0020), on every failed attempt: the account was read before the ~100 ms check,
+        // and a purge may have committed since. Then nothing is written; the answer is the same 401.
+        if (!await accounts.LockExistingForKeyShareAsync(account.Id, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
         var reason = account.PasswordHash is null ? "no_password" : "wrong_password";
         audit.Add(
             new AuditEvent(

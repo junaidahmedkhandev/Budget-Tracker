@@ -66,6 +66,18 @@
     "verify_email_in_app": {
       "subject": "Confirm your email for {{product}} in the app",
       "text": "Hello,\n\nYour {{product}} account was created with Google sign-in. Please confirm that this is your email address. Open this link within 24 hours, on the phone where you're signed in to {{product}}:\n\n{{link}}\n\nThe link works only in the app, while you're signed in. Opening it in a browser won't confirm your email.\n\nIf you didn't create a {{product}} account, you can ignore this email."
+    },
+    "account_deletion_scheduled": {
+      "subject": "Your {{product}} account will be deleted",
+      "text": "Hello,\n\nYour {{product}} account has been deleted, and every device was signed out. You have until {{until}} to keep it. After that, it will be removed for good, with all its data.\n\n{{if_device}}It was deleted at {{time}} from this device: “{{device}}” ({{platform}}).\n\nTo keep your account, open this link before {{until}} and choose a new password:\n\n{{link}}\n\nIf you deleted it and want it gone, there's nothing to do.\n\nIf you didn't delete it, someone else may know your password. Use the link above to keep your account: it sets a new password.\n\nIf you never made a {{product}} account, someone made one with this email address and then deleted it. You can ignore this email: once the account is removed, you can sign up with this address yourself. Or open the link above to keep the account with a password of your own."
+    },
+    "account_restored": {
+      "subject": "Your {{product}} account was restored",
+      "text": "Hello,\n\nYour {{product}} account was restored at {{time}} with a new password, and it won't be deleted. You can sign in with the new password.\n\nIf you didn't do this, reset your password right away: choose \"Forgot password\" in the app."
+    },
+    "account_deletion_cancelled": {
+      "subject": "Your {{product}} email address is back, and your account won't be deleted",
+      "text": "Hello,\n\nThe change of your {{product}} account's email address was undone: the account is back at this address, and the deletion asked for after the change is cancelled. Every device was signed out, and the account's password and Google sign-in were removed.\n\nTo sign in again, choose a new password with this link within 1 hour:\n\n{{link}}\n\nIf the link has expired, choose \"Forgot password\" in the app."
     }
   }
 }
