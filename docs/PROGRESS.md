@@ -13,9 +13,11 @@
   debug key's fingerprints are under "Development machine" → "After the Windows reinstall". The owner backs up
   the keystore outside the repo and makes the Google dev clients (needed at stop B). That record is a local
   commit that goes up with push 2.
-- **Push 2 (the auth core) is pushed** (2026-12-13), with stop A's records: see row 2 of "2C progress".
-- **Next step**: the owner's review of push 2, then push 3 (the email and password screens) when the owner
-  says so. After each push Claude reads CI with `gh`, reports and stops for the owner's review. Never merge,
+- **Push 2 (the auth core) is pushed** (2026-12-13), with stop A's records: see row 2 of "2C progress";
+  the owner reviewed it ("fine") with two fixes, done in push 3.
+- **Push 3 (the email and password screens) is pushed** (2026-12-13): see row 3 of "2C progress".
+- **Next step**: the owner's review of push 3, then push 4 (B1, then re-auth and the account actions) when
+  the owner says so. After each push Claude reads CI with `gh`, reports and stops for the owner's review. Never merge,
   never force-push, new commits only (no amend).
 - **At the start of every session and every push** (owner, 2026-12-09): read the MCR digest of
   `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. While it's `ec3eec86…`, the image scan fails
@@ -39,6 +41,8 @@
 |---|---|---|---|
 | 1 | The approved 2C plan (below); the 2B2 close-out records; the ADR-0016 amendment (the placeholder app ID through 2C, the real one before Phase 3's first Play upload); PLAN §10.2 (register, then sign in), §10.5 (the 409 row's misplaced parenthesis), §19 Phase 3 item 11 and Phase 6 item 9, §20; the development machine after the Windows reinstall. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | the invisible-character check, `ci_changes_test.sh` | PR #12 (`71323bf`): **CI #38 green** (Changed areas `backend=false mobile=false`; Backend and Mobile skipped; "CI result" passed) and **security #56 green** |
 | 2 | **The auth core.** Backend: the device-name rule moves to `Kitaab.Domain/Identity/DeviceNames.cs` (`AuthEndpoints.IsValidDeviceName` calls it); a lone surrogate is now refused explicitly (before, `EnumerateRunes` turned it into U+FFFD and it passed). Contracts: `auth.device_name` (27 cases: the four cleaning steps in its description) and `auth.device_name_chars` (.NET 10's Cc, Cf, Zl and Zp ranges, checked by a C# test over every code point, so Dart's table can't drift; .NET 11 gives the same ranges); `auth.password_policy` now runs in Dart too (`password_common` skipped there: only the server has the list). App (`lib/core/auth`, `lib/core/api`): the device ID and the session in secure storage (the refresh token, never the access token; a damaged or unreadable entry is replaced, never fatal), `AuthSession` (single-flight refresh 60 s before expiry, one immediate retry with the same token after a lost answer for the grace, a generation check so an answer after sign-out is dropped; reuse, invalid or revoked → signed out, `auth_account_deactivated` → signed out as deleted), `AuthInterceptor` (Bearer, one retry after `auth_token_expired`/`auth_token_invalid`, never for a call with `X-Reauth-Token`), `AuthApi` (every 2C endpoint), `AuthService` (the device in each sign-in, one ASCII-only retry on `device_name_invalid`, best-effort logout with a 5 s limit), `ApiProblem` and the `error*` texts (29 keys, en and ur) for every 2C code; `X-Device-Id` on every request; the startup loads the session after the first frame. Crash scrubbing: an HTTP breadcrumb's URL keeps only scheme, host, port and path, with UUID and long-number segments replaced by `:id` (no query, fragment or userinfo). `config/dev.json` → `http://localhost:8080` and `GOOGLE_SERVER_CLIENT_ID` (empty in all three files, so the Google button stays hidden until stop B); `AppConfig` checks the ID's form. `tool/dev_phone.ps1` (adb reverse for 8080 and 8025, then `/health/ready` on the PC and through the phone). Tests: `test/api/auth_flow_api_test.dart` (tag `api`, 8 ordered tests against the real API and Mailpit), the scrubbing test (every flow, success and failure, through the real `scrubEvent`; no `LogInterceptor`). CI: `ci_changes.sh`'s `app_api` output (true when backend or mobile is), `ci.yml` calls `mobile.yml` with `checks` and `app_api` inputs, and `mobile.yml`'s new job **"App against the API"** (compose with the API, then `flutter test --tags api`). **Deviation from the plan's wording**: the `api` tag isn't excluded in `dart_test.yaml`, because package:test's `exclude_tags` wins over `--tags`; the tests skip themselves unless `KITAAB_API_URL` is set. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | backend: build (0 warnings), format, unit 667, architecture 10, the coverage gate (passed); the API image, then **integration 342 (none failed or skipped)** with `CI=true` and the image; compose up with the migrations and the API (all healthy, `minSupportedVersion` 0.1.0), the bundle again (no migration, 155 currencies), down. Mobile: format, analyze clean, generated code current, **628 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%, goldens dry run 168; **`flutter test --tags api` against compose: 8 passed** (the last test waits about 60 s for the sign-in limit, 10/min per IP, through `Retry-After`); `tool/dev_phone.ps1` on the phone `88594fbf`: the API answers 200 through the phone, and with compose down it exits 1. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20, memory parser 5; `check_scripts_test.sh` 52 and `ci_tools_test.sh` 11 in an `ubuntu:24.04` container, because the Git for Windows installed after the reinstall has no `unzip`. The invisible-character check after `git add` | see the log |
+| 3 | **The email and password screens.** App (`lib/features/account`, `lib/features/settings`): **Sign in**; **Create account** (one tap registers, then signs in automatically; a refused sign-in, whatever its reason, opens the same Check your email screen: the accepted leak in PLAN §10.2 "Register, then sign in" is the only difference between addresses); **Forgot password**; **Check your email** (the same text for every address, reason and answer, 429 included, and no link lifetime, because Create account can send a 24 h verify link, a finish-sign-up link, the "already registered" notice, a "Keep my account" link or nothing, and Forgot password a 1 h reset link, a "Keep my account" link or nothing (`Register.cs`, `PasswordReset.cs`): "If one arrives, open it and follow its steps. The email says how long its link works"; Send again asks the same endpoint again: resend after sign-up, forgot after Forgot password); **the verify banner** (Home and Settings › Account: the PLAN §10.2 risk in its text, Send the link again, Paste the link); **Paste the link**; **the five link screens** (verify and confirm run at once; reset and restore ask for a new password; revert asks first; `verify_requires_sign_in` offers Sign in, then tries again signed in, and Forgot password; `token_invalid` on reset offers Forgot password; reset and revert sign this device out when it was that account); **Settings** (minimal: one row, Account, reached from a new first row in More); **Settings › Account** (read-only until push 4: the address and whether it's confirmed, the sign-in methods, Sessions, Sign out with a confirmation; offline it shows the cached `/v1/me`, never another account's); **Sessions** (this device first and without a sign-out, sign out one other device or all of them, each confirmed); **`PATCH /v1/me {locale}`** on a language change while signed in (offline, kept and sent with the next refresh). Every form counts down a 429 from `Retry-After` and shows field codes under their fields. **Links** (owner's additions a and b): the router's first step moves a link into an in-memory holder (`PendingEmailLink`) and goes to the bare path, before any page is built; it takes the whole URL (what Flutter 3.50.1's Android embedding sends: `intent.getData().toString()`, since flutter/engine#41836) and the path-only form (`/reset-password#u=…&t=…`, what older embeddings sent), with the same checks, and refuses anything else; pasted text must be the whole URL; the link screen takes it once and drops it when it closes; deep linking is on (no `flutter_deeplinking_enabled` in the manifest, so the embedding's default, true); `MainActivity` drops the intent's data after Flutter reads it (`onStart`), and before Flutter can read it on a launch from Recents or a recreated activity; the dev flavor's intent filters (`src/dev/AndroidManifest.xml`: `http://localhost:8080`, the five paths); the paste field doesn't let the keyboard learn and reads the clipboard only on a tap; after a pasted link succeeds, the clipboard is emptied through the `kitaab/platform` channel (`clearPrimaryClip` on API 28+, an empty clip below). Design system: `PasswordField`, `NoticeBanner`, `ProgressButton` (in the gallery), and `AppTextField`'s new options. Theme: the app bar's back button is Lucide's arrow (`arrow_right` in RTL), like every other icon; the default Material arrow was the only Material icon on these screens. **Goldens**: 128 new images (13 screens and the 3 new components, 8 variants each), made in local Docker with `tool/update_goldens.ps1`; of the existing images only the 8 of More changed (its new first row, Settings); Home's and every other image came out byte-identical. **Push 2's two fixes**: the comment in `test/api/auth_flow_api_test.dart` (3 calls under the account-email limit each run, 5 an hour per IP and 3 per address; restart the api container before a second run within the hour), and `errorAuthLinkRequiresVerification` (en and ur) now says what the `google_link_reset` email does. The api test now reads Mailpit's links with the app's own parser. **Found and fixed while testing**: (1) a failing `device_info_plus` call made sign-in throw; the name now falls back to the platform's (`android`); (2) the reset and restore screens set state while closing; (3) the banner made Home overflow in Urdu at 200 % text: Home now scrolls (the existing Home images are unchanged); (4) with no cached profile, a start signed in didn't fetch the account, so Home showed no banner until Account was opened: it's fetched once at start; (5) the forced-update test "a 426 during use…" hung: `AuthSession`'s stream is synchronous, so the first session load (inside `tester.runAsync`, by the request interceptor) ran the new `AccountProfile` listener in the fake-async zone, whose database deletes then waited for fake-zone microtasks that `runAsync` never runs, and the config refresh's own database write queued behind them; a sign-out now clears the cache only when something is stored, so a start with nothing cached writes nothing. **The owner's finding before the push**: the router took only the whole URL, so a path-only location would have lost its token; fixed as above, with tests for both forms at a cold start and while running, in the router and the scrubbing test. **Deviations from the plan's wording**: the link and the check-email address live in in-memory holders (Riverpod, never saved); the intent is cleaned by `MainActivity` itself, with no call from Dart. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **739 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 296 made and compared in local Docker (`tool/update_goldens.ps1`, Linux), dry run 296; **`flutter test --tags api` against compose: 8 passed** (a fresh api container; the emailed links read with `EmailLink.fromUri`), then compose down; `flutter build apk --flavor dev --debug` (the Kotlin and the dev manifest compile; the merged manifest has the five-path filter and no `flutter_deeplinking_enabled`). No backend change, so no Docker checks for the backend. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20, memory parser 5; `check_scripts_test.sh` 52 and `ci_tools_test.sh` 11 in an `ubuntu:24.04` container. The invisible-character check after `git add` | see the log |
+
 
 ### 2C plan (approved by the owner on 2026-12-12, with answers and additions)
 
@@ -1951,6 +1955,10 @@ small class of ours (`GoogleSigningKeys`), not by IdentityModel's `Configuration
 `RequestRefresh` only refreshes in the background in 8.19.2 (PLAN §10.2). The entitlements cache uses
 `IMemoryCache` from the ASP.NET Core shared framework.
 
+**2C push 3 adds no package.** The clipboard is read with Flutter's own `Clipboard` and emptied through the
+app's `kitaab/platform` channel (`MainActivity.kt`); deep links come through Flutter's built-in deep linking,
+so `app_links` isn't needed (PLAN 2C §8).
+
 **2C push 2 adds no package.** The device name's grapheme-safe cut uses `characters` through Flutter's own
 re-export (`package:flutter/widgets.dart` shows `StringCharacters`), so it isn't a direct dependency (PLAN 2C
 §8). `device_info_plus` 13.3.0 (already here) gives Android's user-set device name (`AndroidDeviceInfo.name`),
@@ -1989,6 +1997,18 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
   sign-in, session, Google, re-auth, email, password and link codes). "Settings, then Account" and "Forgot
   password" use the email templates' own Urdu (`ur.json`) word for word; a test checks both against the
   template file.
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 3): **the replaced `errorAuthLinkRequiresVerification`** (owner's
+  fix 2 on push 2), now "اپنی ای میل دیکھیں: ہمارے بھیجے گئے لنک سے ایک گھنٹے کے اندر اپنا پاس ورڈ بنائیں، پھر
+  Google سے دوبارہ کوشش کریں۔" (English: "Check your email: choose your password with the link we sent (it
+  lasts 1 hour), then try Google again."). And the 77 new texts of the push 3 screens: the buttons (سائن اِن
+  کریں، اکاؤنٹ بنائیں، سائن آؤٹ کریں، لنک پیسٹ کریں، دوبارہ بھیجیں and the rest, `action*`), the fields and the
+  live password hint (`field*`, `passwordRuleHelper`, `errorFieldRequired`), Create account, Forgot password
+  and Check your email (`createAccount*`, `forgotPasswordBody`, `checkEmail*`: they never say whether an
+  account exists, nor how long a link lasts), the verify banner (`verifyBanner*`, `verifyLinkSent`), Paste the
+  link (`pasteLink*`), the five link screens (`link*`), Settings and Account (`settingsTitle` "سیٹنگز" and
+  `settingsAccount` "اکاؤنٹ", as the emails write them, checked by a test against `ur.json`; `account*`),
+  Sessions and Sign out (`session*`, `signOut*`, `signedOut`). "Google" stays in Latin letters, as in the
+  emails.
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
 - `mobile/l10n/app_ur.arb` (Phase 1, step 13.2): hidden amount, keypad key labels, pending and
@@ -2104,6 +2124,13 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
 
 ## Unverified items
 
+- **Email links on the phone** (2C push 3; checked at stop C, 2C plan §9): with compose and
+  `tool/dev_phone.ps1`, a link from Mailpit opens its screen (through "Add links" in App info → Open by default
+  for the dev filters, which may not be offered on HyperOS: risk R5; or `adb shell am start -W -a
+  android.intent.action.VIEW -d '<link>' com.example.kitaab.dev`); then back, rotating, and reopening from
+  Recents don't bring the link back (`MainActivity` drops the intent's data); a pasted link that succeeds
+  leaves the clipboard empty, and one that fails leaves it. Tests cover the router side for both the whole URL
+  and the path-only form, at a cold start and while running; the Kotlin side is checked only on the phone.
 - **Golden images** (step 13.3): made by the Update goldens workflow on PR #3 and committed by the bot
   (`da4e9ae`, 128 images); the owner pulled them. Still to see: `goldens` passing against them on the
   next `mobile` run. The local route, `tool/update_goldens.ps1`, still waits for Docker Desktop.
@@ -2196,6 +2223,21 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-13** (2C push 3)
+  - The owner reviewed push 2 ("fine") with two fixes (the api test's limit comment, `errorAuthLinkRequiresVerification`),
+    and before the push found that the router refused a path-only link location; all three are in push 3 (row 3
+    of "2C progress"). MCR digests unchanged. Docker Desktop was already running.
+  - Root cause of the forced-update test hang, found while running the suite: `AuthSession`'s change stream
+    is synchronous, so the first session load inside `tester.runAsync` ran the new `AccountProfile` listener in
+    the fake-async zone; its database deletes waited for fake-zone microtasks that `runAsync` doesn't run, and
+    the config refresh's write queued behind them. A sign-out now clears the cache only when one is stored.
+  - Flutter 3.50.1's Android embedding sends a deep link as `intent.getData().toString()` (the whole URL, at a
+    cold start through the initial route and later through `pushRouteInformation`), after its own check that
+    the intent is self-sent or matches a declared filter (`IntentUtils`); embeddings before flutter/engine#41836
+    sent the path, query and fragment only. The router now takes both.
+  - Push 2's Urdu `errorVerifyRequiresSignIn` writes "Google" in Urdu script (گوگل), unlike the emails and the
+    other texts; left as reviewed, raised in the report.
 
 - **2026-12-13** (2C push 2)
   - PROGRESS's Android SDK row corrected (owner): android-35 and android-36 installed; android-37.0, seen
