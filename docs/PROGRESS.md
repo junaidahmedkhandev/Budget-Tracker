@@ -13,8 +13,10 @@
   debug key's fingerprints are under "Development machine" → "After the Windows reinstall". The owner backs up
   the keystore outside the repo and makes the Google dev clients (needed at stop B). That record is a local
   commit that goes up with push 2.
-- **Next step**: push 2 (the auth core), when the owner says so. After each push Claude reads CI with `gh`,
-  reports and stops for the owner's review. Never merge, never force-push, new commits only (no amend).
+- **Push 2 (the auth core) is pushed** (2026-12-13), with stop A's records: see row 2 of "2C progress".
+- **Next step**: the owner's review of push 2, then push 3 (the email and password screens) when the owner
+  says so. After each push Claude reads CI with `gh`, reports and stops for the owner's review. Never merge,
+  never force-push, new commits only (no amend).
 - **At the start of every session and every push** (owner, 2026-12-09): read the MCR digest of
   `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. While it's `ec3eec86…`, the image scan fails
   on CVE-2026-136270 (`libc6`; see "CI #30 on push 2c"). When it changes, pin the new digest (and the SDK image's,
@@ -36,6 +38,7 @@
 | Push | Contents | Local checks | CI |
 |---|---|---|---|
 | 1 | The approved 2C plan (below); the 2B2 close-out records; the ADR-0016 amendment (the placeholder app ID through 2C, the real one before Phase 3's first Play upload); PLAN §10.2 (register, then sign in), §10.5 (the 409 row's misplaced parenthesis), §19 Phase 3 item 11 and Phase 6 item 9, §20; the development machine after the Windows reinstall. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | the invisible-character check, `ci_changes_test.sh` | PR #12 (`71323bf`): **CI #38 green** (Changed areas `backend=false mobile=false`; Backend and Mobile skipped; "CI result" passed) and **security #56 green** |
+| 2 | **The auth core.** Backend: the device-name rule moves to `Kitaab.Domain/Identity/DeviceNames.cs` (`AuthEndpoints.IsValidDeviceName` calls it); a lone surrogate is now refused explicitly (before, `EnumerateRunes` turned it into U+FFFD and it passed). Contracts: `auth.device_name` (27 cases: the four cleaning steps in its description) and `auth.device_name_chars` (.NET 10's Cc, Cf, Zl and Zp ranges, checked by a C# test over every code point, so Dart's table can't drift; .NET 11 gives the same ranges); `auth.password_policy` now runs in Dart too (`password_common` skipped there: only the server has the list). App (`lib/core/auth`, `lib/core/api`): the device ID and the session in secure storage (the refresh token, never the access token; a damaged or unreadable entry is replaced, never fatal), `AuthSession` (single-flight refresh 60 s before expiry, one immediate retry with the same token after a lost answer for the grace, a generation check so an answer after sign-out is dropped; reuse, invalid or revoked → signed out, `auth_account_deactivated` → signed out as deleted), `AuthInterceptor` (Bearer, one retry after `auth_token_expired`/`auth_token_invalid`, never for a call with `X-Reauth-Token`), `AuthApi` (every 2C endpoint), `AuthService` (the device in each sign-in, one ASCII-only retry on `device_name_invalid`, best-effort logout with a 5 s limit), `ApiProblem` and the `error*` texts (29 keys, en and ur) for every 2C code; `X-Device-Id` on every request; the startup loads the session after the first frame. Crash scrubbing: an HTTP breadcrumb's URL keeps only scheme, host, port and path, with UUID and long-number segments replaced by `:id` (no query, fragment or userinfo). `config/dev.json` → `http://localhost:8080` and `GOOGLE_SERVER_CLIENT_ID` (empty in all three files, so the Google button stays hidden until stop B); `AppConfig` checks the ID's form. `tool/dev_phone.ps1` (adb reverse for 8080 and 8025, then `/health/ready` on the PC and through the phone). Tests: `test/api/auth_flow_api_test.dart` (tag `api`, 8 ordered tests against the real API and Mailpit), the scrubbing test (every flow, success and failure, through the real `scrubEvent`; no `LogInterceptor`). CI: `ci_changes.sh`'s `app_api` output (true when backend or mobile is), `ci.yml` calls `mobile.yml` with `checks` and `app_api` inputs, and `mobile.yml`'s new job **"App against the API"** (compose with the API, then `flutter test --tags api`). **Deviation from the plan's wording**: the `api` tag isn't excluded in `dart_test.yaml`, because package:test's `exclude_tags` wins over `--tags`; the tests skip themselves unless `KITAAB_API_URL` is set. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | backend: build (0 warnings), format, unit 667, architecture 10, the coverage gate (passed); the API image, then **integration 342 (none failed or skipped)** with `CI=true` and the image; compose up with the migrations and the API (all healthy, `minSupportedVersion` 0.1.0), the bundle again (no migration, 155 currencies), down. Mobile: format, analyze clean, generated code current, **628 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%, goldens dry run 168; **`flutter test --tags api` against compose: 8 passed** (the last test waits about 60 s for the sign-in limit, 10/min per IP, through `Retry-After`); `tool/dev_phone.ps1` on the phone `88594fbf`: the API answers 200 through the phone, and with compose down it exits 1. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20, memory parser 5; `check_scripts_test.sh` 52 and `ci_tools_test.sh` 11 in an `ubuntu:24.04` container, because the Git for Windows installed after the reinstall has no `unzip`. The invisible-character check after `git add` | see the log |
 
 ### 2C plan (approved by the owner on 2026-12-12, with answers and additions)
 
@@ -1948,6 +1951,12 @@ small class of ours (`GoogleSigningKeys`), not by IdentityModel's `Configuration
 `RequestRefresh` only refreshes in the background in 8.19.2 (PLAN §10.2). The entitlements cache uses
 `IMemoryCache` from the ASP.NET Core shared framework.
 
+**2C push 2 adds no package.** The device name's grapheme-safe cut uses `characters` through Flutter's own
+re-export (`package:flutter/widgets.dart` shows `StringCharacters`), so it isn't a direct dependency (PLAN 2C
+§8). `device_info_plus` 13.3.0 (already here) gives Android's user-set device name (`AndroidDeviceInfo.name`),
+the manufacturer and the model; `flutter_secure_storage` 11.2.0 (already here) holds the device ID and the
+session with the database key's options.
+
 **Rejected in Phase 1:** JsonSchema.Net 9.7.1. Its nuspec license is the Open Source Maintenance Fee EULA
 (`OSMFEULA.txt`), which isn't permissive. The catalog test checks the schema rules itself instead.
 
@@ -1975,6 +1984,11 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
   `account_deletion_scheduled` ("آپ کے پاس {{until}} تک کا وقت ہے", the link to open "{{until}} سے پہلے") and
   added the paragraph for someone who never made an account.
 
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 2): the 29 `error*` texts for the API's codes (offline, rate
+  limited, service unavailable, update required, the generic error with and without its reference, the
+  sign-in, session, Google, re-auth, email, password and link codes). "Settings, then Account" and "Forgot
+  password" use the email templates' own Urdu (`ur.json`) word for word; a test checks both against the
+  template file.
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
 - `mobile/l10n/app_ur.arb` (Phase 1, step 13.2): hidden amount, keypad key labels, pending and
@@ -2140,13 +2154,13 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   Urdu, restarted, and it stayed Urdu; the spike reads the Keystore in 0.9 ms). Still open: if a device
   that loses its Keystore key after an OS update can be found, that it shows the data error screen and
   keeps the file.
-- **Remote config and the forced update against a real API on a phone** (stop point 2): no Docker on
-  this PC, so the API can't run here (`/v1/config` needs PostgreSQL), and nothing was tried over
-  `adb reverse`. The app was checked offline only: it opens normally in Airplane mode. To check once
-  Docker is installed: `docker compose --profile api up`, `adb reverse tcp:8080 tcp:8080`, run with
-  `--dart-define=API_BASE_URL=http://localhost:8080` after the dev file, and see `/v1/config` arrive
-  and a forced update show when `minSupportedVersion` in the Android versions entry of
-  `admin.remote_config` is raised above 0.1.0.
+- **Remote config and the forced update against a real API on a phone** (stop point 2; taken by 2C, checked
+  at stop C): the app was checked offline only: it opens normally in Airplane mode. **Since 2C push 2 the phone
+  reaches the API** (2026-12-13: `tool/dev_phone.ps1` set up `adb reverse` and `/health/ready` answered 200
+  through the phone `88594fbf`), and `config/dev.json` points at `http://localhost:8080`. Still to do: compose
+  with `--profile api`, `tool/dev_phone.ps1`, `flutter run --flavor dev --dart-define-from-file=config/dev.json`,
+  see `/v1/config` arrive, and a forced update show when `minSupportedVersion` in the Android versions entry of
+  `admin.remote_config` is raised above 0.1.0, then lift when it's lowered.
 
 - **The memory budget on a device** (Phase 1 step 11.5, ADR-0026, ADR-0027): **verified on the
   development phone** (2026-12-05) with the accepted method: Home 92.8 MiB (budget 110), scenario
@@ -2182,6 +2196,13 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-13** (2C push 2)
+  - PROGRESS's Android SDK row corrected (owner): android-35 and android-36 installed; android-37.0, seen
+    before the setup, was removed during it.
+  - Push 2, the auth core (row 2 of "2C progress"). MCR digests unchanged. Docker Desktop had to be started
+    by hand again. Every local check passed, including the Docker checks in order and the `api` tests against
+    compose.
 
 - **2026-12-13** (2C stop A)
   - Push 1 on PR #12: CI #38 and security #56 green (docs only; Backend and Mobile skipped).
