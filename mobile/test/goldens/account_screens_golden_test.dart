@@ -168,7 +168,11 @@ void main() {
                 email: email,
                 hasPassword: false,
                 providers: [
-                  {'provider': 'google', 'displayName': 'ayesha@gmail.com'},
+                  {
+                    'provider': 'google',
+                    'displayName': 'ayesha@gmail.com',
+                    'inboxProven': true,
+                  },
                 ],
               ),
             );
@@ -185,7 +189,11 @@ void main() {
               me: meJson(
                 email: email,
                 providers: [
-                  {'provider': 'google', 'displayName': 'ayesha@gmail.com'},
+                  {
+                    'provider': 'google',
+                    'displayName': 'ayesha@gmail.com',
+                    'inboxProven': true,
+                  },
                 ],
               ),
             );

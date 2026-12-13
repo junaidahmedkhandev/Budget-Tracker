@@ -100,7 +100,11 @@ void main() {
         me: meJson(
           hasPassword: false,
           providers: [
-            {'provider': 'google', 'displayName': 'someone@gmail.com'},
+            {
+              'provider': 'google',
+              'displayName': 'someone@gmail.com',
+              'inboxProven': true,
+            },
           ],
         ),
       );

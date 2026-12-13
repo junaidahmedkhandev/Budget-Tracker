@@ -6,8 +6,13 @@ using Kitaab.Domain.SharedKernel.Errors;
 
 namespace Kitaab.Application.Identity;
 
-/// <summary>A way to sign in to the account: <c>password</c>, or <c>google</c> with the Google account's address.</summary>
-public sealed record SignInMethodDto(string Provider, string? DisplayName);
+/// <summary>
+/// A way to sign in to the account: <c>password</c>, or <c>google</c> with the Google account's address.
+/// <paramref name="InboxProven"/> (B1, PLAN §10.3) is the link's flag (identity.user_logins.inbox_proven): an
+/// external link that isn't inbox-proven is removed by the next password change, so the app warns before it.
+/// It's always false for <c>password</c>, which is never removed that way.
+/// </summary>
+public sealed record SignInMethodDto(string Provider, string? DisplayName, bool InboxProven);
 
 /// <summary>GET /v1/me (PLAN §10.3).</summary>
 public sealed record MeDto(
@@ -27,14 +32,14 @@ internal static class MeView
     /// <summary>The wire name of a stored provider (identity.user_logins.login_provider): lower case.</summary>
     public static string WireName(string provider) => provider.ToLowerInvariant();
 
-    public static SignInMethodDto ToDto(ExternalLogin login) => new(WireName(login.Provider), login.DisplayName);
+    public static SignInMethodDto ToDto(ExternalLogin login) => new(WireName(login.Provider), login.DisplayName, login.InboxProven);
 
     public static async Task<MeDto> BuildAsync(IAccountStore accounts, IExternalLoginStore logins, Guid userId, CancellationToken cancellationToken)
     {
         var account = await accounts.FindByIdAsync(userId, cancellationToken).ConfigureAwait(false)
                       ?? throw new AuthenticationFailedException(AuthCodes.TokenInvalid);
         var linked = await logins.ListAsync(userId, cancellationToken).ConfigureAwait(false);
-        List<SignInMethodDto> providers = account.PasswordHash is null ? [] : [new SignInMethodDto(PasswordProvider, null)];
+        List<SignInMethodDto> providers = account.PasswordHash is null ? [] : [new SignInMethodDto(PasswordProvider, null, InboxProven: false)];
         providers.AddRange(linked.Select(ToDto));
         return new MeDto(account.Id, account.Email, account.EmailConfirmed, account.PasswordHash is not null, providers, account.Locale, account.CreatedAt);
     }

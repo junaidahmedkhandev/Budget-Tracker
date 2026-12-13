@@ -56,7 +56,7 @@ public sealed class AccountSettingsTests
         me.Email.ShouldBe("ali@gmail.com");
         me.EmailVerified.ShouldBeTrue();
         me.HasPassword.ShouldBeTrue();
-        me.Providers.ShouldBe([new SignInMethodDto("password", null), new SignInMethodDto("google", "ali@gmail.com")]);
+        me.Providers.ShouldBe([new SignInMethodDto("password", null, InboxProven: false), new SignInMethodDto("google", "ali@gmail.com", InboxProven: true)]);
         me.Locale.ShouldBe("en");
     }
 
@@ -151,7 +151,7 @@ public sealed class AccountSettingsTests
 
         var result = await ChangePasswordAsync(caller);
 
-        result.RemovedSignInMethods.ShouldBe([new SignInMethodDto("google", "ali.personal@gmail.com")]);
+        result.RemovedSignInMethods.ShouldBe([new SignInMethodDto("google", "ali.personal@gmail.com", InboxProven: false)]);
         _db.Logins.Rows.ShouldBeEmpty();
         _db.Audit.Events.Last().Details["google_links_removed"].ShouldBe("1");
 

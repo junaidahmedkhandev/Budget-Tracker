@@ -1973,7 +1973,8 @@
       "SignInMethodDto": {
         "required": [
           "provider",
-          "displayName"
+          "displayName",
+          "inboxProven"
         ],
         "type": "object",
         "properties": {
@@ -1985,6 +1986,9 @@
               "null",
               "string"
             ]
+          },
+          "inboxProven": {
+            "type": "boolean"
           }
         }
       },

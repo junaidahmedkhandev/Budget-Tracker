@@ -279,7 +279,29 @@ public sealed class AccountSettingsFlowTests(PostgresServer postgres, MailServer
         result.GetProperty("removedSignInMethods").GetArrayLength().ShouldBe(0);
         UserIdOf(await JsonAsync(await host.GoogleSignInAsync(Guid.CreateVersion7(), sub, email))).ShouldBe(UserIdOf(pair));
         var me = await JsonAsync(await client.GetAsync("/v1/me", Cancel));
-        me.GetProperty("providers").EnumerateArray().Select(p => p.GetProperty("provider").GetString()).ShouldBe(["password", "google"]);
+        me.GetProperty("providers").EnumerateArray().Select(p => (p.GetProperty("provider").GetString(), p.GetProperty("inboxProven").GetBoolean()))
+            .ShouldBe([("password", false), ("google", true)]);
+    }
+
+    [Fact]
+    public async Task Me_says_a_Google_link_for_another_address_is_not_inbox_proven_so_the_app_can_warn_before_a_password_change()
+    {
+        await using var host = await IdentityHost.StartAsync(postgres, mail);
+        var phone = Guid.CreateVersion7();
+        var pair = await host.CreateSignedInConfirmedAccountAsync(mail, NewEmail(), phone);
+        var client = host.Authorized(phone, AccessOf(pair));
+        var otherGmail = NewGmail("personal");
+        (await LinkGoogleAsync(host, client, await IdentityHost.ReauthAsync(client, "link_google"), Guid.CreateVersion7().ToString("N"), otherGmail))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var google = (await JsonAsync(await client.GetAsync("/v1/me", Cancel))).GetProperty("providers").EnumerateArray()
+            .Single(p => p.GetProperty("provider").GetString() == "google");
+        (google.GetProperty("displayName").GetString(), google.GetProperty("inboxProven").GetBoolean()).ShouldBe((otherGmail, false));
+
+        var removed = (await JsonAsync(await ChangePasswordAsync(client, await IdentityHost.ReauthAsync(client, "change_password"))))
+            .GetProperty("removedSignInMethods").EnumerateArray().ShouldHaveSingleItem();
+        (removed.GetProperty("displayName").GetString(), removed.GetProperty("inboxProven").GetBoolean())
+            .ShouldBe((otherGmail, false), "what the warning named is what went");
     }
 
     [Fact]

@@ -86,7 +86,11 @@ void main() {
           }),
           '/v1/me/password' => FakeHttpAdapter.json({
             'removedSignInMethods': [
-              {'provider': 'google', 'displayName': email},
+              {
+                'provider': 'google',
+                'displayName': email,
+                'inboxProven': false,
+              },
             ],
           }),
           _ => FakeHttpAdapter.json(tokenPairJson(email: email)),

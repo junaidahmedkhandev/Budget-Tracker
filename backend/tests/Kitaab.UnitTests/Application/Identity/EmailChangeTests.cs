@@ -328,7 +328,7 @@ public sealed class EmailChangeTests
         await ConfirmAsync(changedAccount.Id, await ConfirmTokenAsync(changedAccount.Id));
         var result = await _db.ChangePassword().HandleAsync(
             new ChangePasswordCommand(changedCaller, "a brand new passphrase", Grant(changedCaller, ReauthPurpose.ChangePassword)), CancellationToken.None);
-        result.RemovedSignInMethods.ShouldBe([new SignInMethodDto("google", "bilal@gmail.com")]);
+        result.RemovedSignInMethods.ShouldBe([new SignInMethodDto("google", "bilal@gmail.com", InboxProven: false)]);
     }
 
     [Fact]

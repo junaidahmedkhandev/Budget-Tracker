@@ -286,6 +286,8 @@ public sealed class EmailChangeFlowTests(PostgresServer postgres, MailServer mai
         (await host.Browser().PostAsJsonAsync("/v1/me/email/confirm", new { userId, token }, Cancel)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         (await InboxProvenAsync(host, userId)).ShouldBe(false);
+        (await JsonAsync(await client.GetAsync("/v1/me", Cancel))).GetProperty("providers").EnumerateArray().ShouldHaveSingleItem()
+            .GetProperty("inboxProven").GetBoolean().ShouldBeFalse("GET /v1/me says so, so the app warns before a password change (B1)");
         UserIdOf(await JsonAsync(await host.GoogleSignInAsync(Guid.CreateVersion7(), sub, gmail))).ShouldBe(userId, "the link still works until the inbox is proven again");
 
         // (a) Forgot password on the new address.

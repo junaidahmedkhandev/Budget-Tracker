@@ -1719,8 +1719,9 @@ most users never meet this.
   - ends every other session (`password_changed`)
   - removes the account's Google links that aren't inbox-proven
   - sends `password_changed` or `password_added`
-  - answers `200 {removedSignInMethods: [{provider, displayName}]}`, so the app can say which Google
-    sign-in went (`displayName` is the Google account's address, stored with the link)
+  - answers `200 {removedSignInMethods: [{provider, displayName, inboxProven}]}`, so the app can say which Google
+    sign-in went (`displayName` is the Google account's address, stored with the link; `inboxProven` is
+    always false here)
   - leaves `password_unconfirmed` as it was
 - `POST /v1/me/google {idToken}` (signed in, verified, `link_google`, so a password re-auth) links the
   Google account. It's refused while the password is unconfirmed (`409 auth_link_requires_verification`
@@ -1795,7 +1796,7 @@ email, adding a password, exporting data and linking Google (§2.4).
 | `POST /v1/auth/password/reset` | anonymous | `{userId, token, newPassword}` → 204 (revokes all sessions) |
 | `POST /v1/auth/account/restore` | anonymous (token) | `{userId, token, newPassword}` → 204 ("Keep my account", ADR-0029: brings a deleted account back before `purge_after` with a new password; the token is checked first, every refusal is `token: ["token_invalid"]`). 2B2 |
 | `POST /v1/auth/reauth` | user | `{purpose, password}` or `{purpose, googleIdToken}` → 200 `{reauthToken, expiresAt}`; the token goes in `X-Reauth-Token` (§10.2) |
-| `GET /v1/me` | user | → `{id, email, emailVerified, hasPassword, providers: [{provider, displayName}], locale, createdAt}` |
+| `GET /v1/me` | user | → `{id, email, emailVerified, hasPassword, providers: [{provider, displayName, inboxProven}], locale, createdAt}`. `inboxProven` (2C B1) is the link's flag: a Google link that isn't inbox-proven goes at the next password change, so the app warns first; always false for `password` |
 | `PATCH /v1/me` | user | `{locale}` → 200 |
 | `POST /v1/me/google` | user + verified + re-auth `link_google` (password only) | `{idToken}` → 204 (link while signed in, §10.2). 2B1 push 3 |
 | `DELETE /v1/me/google` | user + re-auth `unlink_google` (password or Google) | → 204, a security email and an audit event; 409 when no other sign-in method (a password) would remain. 2B1 push 3 |
