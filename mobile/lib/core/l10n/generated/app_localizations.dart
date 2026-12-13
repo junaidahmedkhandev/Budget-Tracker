@@ -409,6 +409,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 change waiting} other{{count} changes waiting}}'**
   String syncPending(int count);
+
+  /// An error without its own message. reference is the server correlation ID (PLAN §10.5).
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Please try again. If it keeps happening, contact support with this reference: {reference}'**
+  String errorGeneric(String reference);
+
+  /// An error without its own message, when the server gave no reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Please try again.'**
+  String get errorGenericNoReference;
+
+  /// No answer from the server: offline, unreachable or too slow.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re offline, or the server can\'t be reached. Check your connection and try again.'**
+  String get errorNetworkUnavailable;
+
+  /// rate_limited (429). The screen shows a countdown next to it.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Please wait a little and try again.'**
+  String get errorRateLimited;
+
+  /// service_maintenance or config_unavailable (503).
+  ///
+  /// In en, this message translates to:
+  /// **'The service isn\'t available right now. Please try again later.'**
+  String get errorServiceUnavailable;
+
+  /// app_version_unsupported (426).
+  ///
+  /// In en, this message translates to:
+  /// **'This version of the app is no longer supported. Please update it.'**
+  String get errorAppVersionUnsupported;
+
+  /// validation_failed without a field message of its own.
+  ///
+  /// In en, this message translates to:
+  /// **'Some details aren\'t right. Check them and try again.'**
+  String get errorValidationFailed;
+
+  /// auth_invalid_credentials: says nothing about which part was wrong (no account enumeration).
+  ///
+  /// In en, this message translates to:
+  /// **'That email or password isn\'t right.'**
+  String get errorAuthInvalidCredentials;
+
+  /// The server ended the session (revoked, reused, expired or invalid tokens).
+  ///
+  /// In en, this message translates to:
+  /// **'Your session ended. Please sign in again.'**
+  String get errorAuthSessionEnded;
+
+  /// auth_account_deactivated: the account was deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'This account was deleted.'**
+  String get errorAuthAccountDeactivated;
+
+  /// auth_social_token_invalid: Google sign-in failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in didn\'t work. Please try again.'**
+  String get errorAuthSocialTokenInvalid;
+
+  /// auth_reauth_required: the user must confirm their identity again.
+  ///
+  /// In en, this message translates to:
+  /// **'Please confirm it\'s you again.'**
+  String get errorAuthReauthRequired;
+
+  /// auth_email_not_verified.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email address first, using the link we sent you.'**
+  String get errorAuthEmailNotVerified;
+
+  /// auth_link_requires_verification: a password-reset email was sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your email: confirm your password with the link we sent, then add Google.'**
+  String get errorAuthLinkRequiresVerification;
+
+  /// auth_link_requires_sign_in: says nothing about the account's state. 'Settings, then Account' and 'Forgot password' must match the screens' labels.
+  ///
+  /// In en, this message translates to:
+  /// **'To use Google with this email, sign in another way first, then add Google in Settings, then Account. If you can\'t sign in, use Forgot password.'**
+  String get errorAuthLinkRequiresSignIn;
+
+  /// auth_provider_conflict.
+  ///
+  /// In en, this message translates to:
+  /// **'This email\'s account is linked to a different Google account.'**
+  String get errorAuthProviderConflict;
+
+  /// auth_last_sign_in_method: removing Google would leave no way to sign in.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a password first, so you can still sign in.'**
+  String get errorAuthLastSignInMethod;
+
+  /// auth_sign_in_conflict: two sign-ins on one device at once.
+  ///
+  /// In en, this message translates to:
+  /// **'Another sign-in was happening at the same time. Please try again.'**
+  String get errorAuthSignInConflict;
+
+  /// auth_provider_unavailable (503).
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in isn\'t available right now. Please try again later.'**
+  String get errorAuthProviderUnavailable;
+
+  /// email_address_taken (409).
+  ///
+  /// In en, this message translates to:
+  /// **'Another account already uses this email address.'**
+  String get errorEmailAddressTaken;
+
+  /// Field code email_invalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid email address.'**
+  String get errorEmailInvalid;
+
+  /// Field code email_unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'That\'s already your email address.'**
+  String get errorEmailUnchanged;
+
+  /// Field code password_too_short. min is 10.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at least {min} characters.'**
+  String errorPasswordTooShort(int min);
+
+  /// Field code password_too_long. max is 128.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at most {max} characters.'**
+  String errorPasswordTooLong(int max);
+
+  /// Field code password_common.
+  ///
+  /// In en, this message translates to:
+  /// **'This password is too common. Choose another one.'**
+  String get errorPasswordCommon;
+
+  /// Field code password_breached: found in a known data breach.
+  ///
+  /// In en, this message translates to:
+  /// **'This password has appeared in a data breach. Choose another one.'**
+  String get errorPasswordBreached;
+
+  /// Field code password_invalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This password has characters that can\'t be used.'**
+  String get errorPasswordInvalid;
+
+  /// Field code token_invalid: an email link that is expired, used or wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'This link has expired or was already used. Ask for a new one.'**
+  String get errorTokenInvalid;
+
+  /// Field code verify_requires_sign_in (the owner's words, 2b review item 2; the website uses the same text in 2F). Labels must match the screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this link in the app while signed in to that account. Or use Forgot password: it confirms the address but removes the Google sign-in that wasn\'t confirmed; you can add Google again in Settings, then Account.'**
+  String get errorVerifyRequiresSignIn;
 }
 
 class _AppLocalizationsDelegate

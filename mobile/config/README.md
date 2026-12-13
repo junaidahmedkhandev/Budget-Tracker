@@ -6,8 +6,12 @@ the matching `--flavor <flavor>`. The app checks at startup that the two agree.
 | Key | Meaning |
 |---|---|
 | `FLAVOR` | `dev`, `staging` or `prod` |
-| `API_BASE_URL` | The API. `dev` uses `http://10.0.2.2:8080`, the host machine as seen from the Android emulator (cleartext is allowed only to `10.0.2.2`, `localhost` and `127.0.0.1`, and only in `dev`). On a phone, run `adb reverse tcp:8080 tcp:8080` and pass `--dart-define=API_BASE_URL=http://localhost:8080` after the file |
+| `API_BASE_URL` | The API. `dev` uses `http://localhost:8080`: the development phone reaches the PC's API over USB with `adb reverse` (run `powershell -File tool/dev_phone.ps1`, which also checks the API answers). Cleartext is allowed only to `localhost`, `127.0.0.1` and `10.0.2.2`, and only in `dev` |
+| `GOOGLE_SERVER_CLIENT_ID` | Google's **web** client ID (`…apps.googleusercontent.com`), used by Google sign-in on Android. Not a secret: every sign-in request carries it. Empty turns Google sign-in off and hides its button. `dev` gets the dev client's ID once it exists (2C stop B); `staging` and `prod` stay empty until Phase 4 |
 
-`staging` and `prod` stay empty until the domain is chosen (ADR-0016, before Phase 2); the app refuses
-to start without an HTTPS URL. **Secrets never go here.** The Sentry DSN is passed separately with
+`staging` and `prod` have no API URL until the domain is chosen (before Phase 3's first Play upload,
+ADR-0016's amendment); the app refuses to start without an HTTPS URL. **Secrets never go here**: not the
+Google client secret (the app doesn't use one), not a DSN. The Sentry DSN is passed separately with
 `--dart-define=SENTRY_DSN=…` from a CI secret or a local shell; without it, crash reporting is off.
+
+No emulator is used before release (ADR-0026's amendment); `10.0.2.2` stays allowed for one.

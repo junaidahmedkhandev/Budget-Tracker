@@ -8,16 +8,22 @@ part of 'api_client.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The HTTP client for the API. Timeouts suit slow prepaid connections.
+/// The HTTP client for the API. Timeouts suit slow prepaid connections. It
+/// sends the device headers, then the session's access token
+/// ([AuthInterceptor]). Nothing logs requests or bodies (2C plan §3).
 
 @ProviderFor(apiClient)
 final apiClientProvider = ApiClientProvider._();
 
-/// The HTTP client for the API. Timeouts suit slow prepaid connections.
+/// The HTTP client for the API. Timeouts suit slow prepaid connections. It
+/// sends the device headers, then the session's access token
+/// ([AuthInterceptor]). Nothing logs requests or bodies (2C plan §3).
 
 final class ApiClientProvider extends $FunctionalProvider<Dio, Dio, Dio>
     with $Provider<Dio> {
-  /// The HTTP client for the API. Timeouts suit slow prepaid connections.
+  /// The HTTP client for the API. Timeouts suit slow prepaid connections. It
+  /// sends the device headers, then the session's access token
+  /// ([AuthInterceptor]). Nothing logs requests or bodies (2C plan §3).
   ApiClientProvider._()
     : super(
         from: null,
@@ -51,4 +57,4 @@ final class ApiClientProvider extends $FunctionalProvider<Dio, Dio, Dio>
   }
 }
 
-String _$apiClientHash() => r'6136ec171d277b49aa06bd0968fc9038f8d584e8';
+String _$apiClientHash() => r'6b364af830be36248ad690727b41b67c0e29f1f1';

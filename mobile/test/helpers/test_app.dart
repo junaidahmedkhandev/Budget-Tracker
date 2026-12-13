@@ -7,12 +7,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/app/app.dart';
+import 'package:kitaab/core/auth/auth_providers.dart';
+import 'package:kitaab/core/auth/auth_secret_store.dart';
 import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/app_info.dart';
 import 'package:kitaab/core/config/app_version.dart';
 import 'package:kitaab/core/db/app_database.dart';
 import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
+
+import 'map_auth_secret_store.dart';
 
 /// The app version tests run as.
 const testAppVersion = AppVersion(1, 4, 0);
@@ -33,6 +37,7 @@ ProviderContainer createTestContainer({
   AppDatabase? database,
   Map<String, String> settings = const {},
   AppConfig? config,
+  AuthSecretStore? authStore,
   List<Override> overrides = const [],
 }) {
   final db = database ?? AppDatabase(NativeDatabase.memory());
@@ -42,6 +47,9 @@ ProviderContainer createTestContainer({
       initialSettingsProvider.overrideWithValue(settings),
       appInfoProvider.overrideWithValue(testAppInfo),
       appConfigProvider.overrideWithValue(config ?? testAppConfig),
+      authSecretStoreProvider.overrideWithValue(
+        authStore ?? MapAuthSecretStore(),
+      ),
       ...overrides,
     ],
   );

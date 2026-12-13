@@ -183,4 +183,118 @@ class AppLocalizationsUr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String errorGeneric(String reference) {
+    return 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔ اگر بار بار ایسا ہو تو سپورٹ سے رابطہ کریں اور یہ حوالہ بتائیں: $reference';
+  }
+
+  @override
+  String get errorGenericNoReference => 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get errorNetworkUnavailable =>
+      'آپ آف لائن ہیں، یا سرور تک رسائی نہیں ہو رہی۔ اپنا کنکشن چیک کر کے دوبارہ کوشش کریں۔';
+
+  @override
+  String get errorRateLimited =>
+      'بہت زیادہ کوششیں ہو گئیں۔ تھوڑی دیر انتظار کر کے دوبارہ کوشش کریں۔';
+
+  @override
+  String get errorServiceUnavailable =>
+      'سروس ابھی دستیاب نہیں۔ بعد میں دوبارہ کوشش کریں۔';
+
+  @override
+  String get errorAppVersionUnsupported =>
+      'ایپ کا یہ ورژن اب استعمال نہیں ہو سکتا۔ براہِ کرم اسے اپ ڈیٹ کریں۔';
+
+  @override
+  String get errorValidationFailed =>
+      'کچھ تفصیلات درست نہیں۔ انہیں چیک کر کے دوبارہ کوشش کریں۔';
+
+  @override
+  String get errorAuthInvalidCredentials => 'ای میل یا پاس ورڈ درست نہیں۔';
+
+  @override
+  String get errorAuthSessionEnded =>
+      'آپ کا سیشن ختم ہو گیا۔ براہِ کرم دوبارہ سائن اِن کریں۔';
+
+  @override
+  String get errorAuthAccountDeactivated => 'یہ اکاؤنٹ ڈیلیٹ کر دیا گیا ہے۔';
+
+  @override
+  String get errorAuthSocialTokenInvalid =>
+      'گوگل سے سائن اِن نہیں ہو سکا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get errorAuthReauthRequired =>
+      'براہِ کرم دوبارہ تصدیق کریں کہ یہ آپ ہی ہیں۔';
+
+  @override
+  String get errorAuthEmailNotVerified =>
+      'پہلے اپنا ای میل ایڈریس اس لنک سے کنفرم کریں جو ہم نے آپ کو بھیجا ہے۔';
+
+  @override
+  String get errorAuthLinkRequiresVerification =>
+      'اپنی ای میل دیکھیں: ہمارے بھیجے گئے لنک سے اپنا پاس ورڈ کنفرم کریں، پھر گوگل شامل کریں۔';
+
+  @override
+  String get errorAuthLinkRequiresSignIn =>
+      'اس ای میل کے ساتھ گوگل استعمال کرنے کے لیے پہلے کسی اور طریقے سے سائن اِن کریں، پھر سیٹنگز، پھر اکاؤنٹ میں گوگل شامل کریں۔ اگر سائن اِن نہیں ہو رہا تو پاس ورڈ بھول گئے استعمال کریں۔';
+
+  @override
+  String get errorAuthProviderConflict =>
+      'اس ای میل کا اکاؤنٹ کسی دوسرے گوگل اکاؤنٹ سے منسلک ہے۔';
+
+  @override
+  String get errorAuthLastSignInMethod =>
+      'پہلے پاس ورڈ شامل کریں تاکہ آپ سائن اِن کر سکیں۔';
+
+  @override
+  String get errorAuthSignInConflict =>
+      'اسی وقت ایک اور سائن اِن ہو رہا تھا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get errorAuthProviderUnavailable =>
+      'گوگل سائن اِن ابھی دستیاب نہیں۔ بعد میں دوبارہ کوشش کریں۔';
+
+  @override
+  String get errorEmailAddressTaken =>
+      'یہ ای میل ایڈریس پہلے ہی کسی اور اکاؤنٹ میں استعمال ہو رہا ہے۔';
+
+  @override
+  String get errorEmailInvalid => 'درست ای میل ایڈریس درج کریں۔';
+
+  @override
+  String get errorEmailUnchanged => 'یہ پہلے ہی آپ کا ای میل ایڈریس ہے۔';
+
+  @override
+  String errorPasswordTooShort(int min) {
+    return 'کم از کم $min حروف استعمال کریں۔';
+  }
+
+  @override
+  String errorPasswordTooLong(int max) {
+    return 'زیادہ سے زیادہ $max حروف استعمال کریں۔';
+  }
+
+  @override
+  String get errorPasswordCommon =>
+      'یہ پاس ورڈ بہت عام ہے۔ کوئی اور منتخب کریں۔';
+
+  @override
+  String get errorPasswordBreached =>
+      'یہ پاس ورڈ کسی ڈیٹا لیک میں سامنے آ چکا ہے۔ کوئی اور منتخب کریں۔';
+
+  @override
+  String get errorPasswordInvalid =>
+      'اس پاس ورڈ میں ایسے حروف ہیں جو استعمال نہیں ہو سکتے۔';
+
+  @override
+  String get errorTokenInvalid =>
+      'یہ لنک ختم ہو چکا ہے یا پہلے استعمال ہو چکا ہے۔ نیا لنک منگوائیں۔';
+
+  @override
+  String get errorVerifyRequiresSignIn =>
+      'یہ لنک ایپ میں اسی اکاؤنٹ سے سائن اِن ہو کر کھولیں۔ یا پاس ورڈ بھول گئے استعمال کریں: اس سے ایڈریس کنفرم ہو جاتا ہے لیکن غیر تصدیق شدہ گوگل سائن اِن ہٹ جاتا ہے؛ آپ سیٹنگز، پھر اکاؤنٹ میں گوگل دوبارہ شامل کر سکتے ہیں۔';
 }

@@ -17,8 +17,8 @@ void main() {
     }
     group(entry.suite, () {
       for (final vector in Vectors.cases(entry.file)) {
-        test(vector.name, () {
-          final error = vector.expected['error'];
+        final error = vector.expected['error'];
+        test(vector.name, skip: dartSkippedErrors[entry.suite]?[error], () {
           if (error != null) {
             expect(
               () => runner(vector.input),

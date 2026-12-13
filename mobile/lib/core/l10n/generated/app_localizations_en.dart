@@ -182,4 +182,119 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String errorGeneric(String reference) {
+    return 'Something went wrong. Please try again. If it keeps happening, contact support with this reference: $reference';
+  }
+
+  @override
+  String get errorGenericNoReference =>
+      'Something went wrong. Please try again.';
+
+  @override
+  String get errorNetworkUnavailable =>
+      'You\'re offline, or the server can\'t be reached. Check your connection and try again.';
+
+  @override
+  String get errorRateLimited =>
+      'Too many tries. Please wait a little and try again.';
+
+  @override
+  String get errorServiceUnavailable =>
+      'The service isn\'t available right now. Please try again later.';
+
+  @override
+  String get errorAppVersionUnsupported =>
+      'This version of the app is no longer supported. Please update it.';
+
+  @override
+  String get errorValidationFailed =>
+      'Some details aren\'t right. Check them and try again.';
+
+  @override
+  String get errorAuthInvalidCredentials =>
+      'That email or password isn\'t right.';
+
+  @override
+  String get errorAuthSessionEnded =>
+      'Your session ended. Please sign in again.';
+
+  @override
+  String get errorAuthAccountDeactivated => 'This account was deleted.';
+
+  @override
+  String get errorAuthSocialTokenInvalid =>
+      'Google sign-in didn\'t work. Please try again.';
+
+  @override
+  String get errorAuthReauthRequired => 'Please confirm it\'s you again.';
+
+  @override
+  String get errorAuthEmailNotVerified =>
+      'Confirm your email address first, using the link we sent you.';
+
+  @override
+  String get errorAuthLinkRequiresVerification =>
+      'Check your email: confirm your password with the link we sent, then add Google.';
+
+  @override
+  String get errorAuthLinkRequiresSignIn =>
+      'To use Google with this email, sign in another way first, then add Google in Settings, then Account. If you can\'t sign in, use Forgot password.';
+
+  @override
+  String get errorAuthProviderConflict =>
+      'This email\'s account is linked to a different Google account.';
+
+  @override
+  String get errorAuthLastSignInMethod =>
+      'Add a password first, so you can still sign in.';
+
+  @override
+  String get errorAuthSignInConflict =>
+      'Another sign-in was happening at the same time. Please try again.';
+
+  @override
+  String get errorAuthProviderUnavailable =>
+      'Google sign-in isn\'t available right now. Please try again later.';
+
+  @override
+  String get errorEmailAddressTaken =>
+      'Another account already uses this email address.';
+
+  @override
+  String get errorEmailInvalid => 'Enter a valid email address.';
+
+  @override
+  String get errorEmailUnchanged => 'That\'s already your email address.';
+
+  @override
+  String errorPasswordTooShort(int min) {
+    return 'Use at least $min characters.';
+  }
+
+  @override
+  String errorPasswordTooLong(int max) {
+    return 'Use at most $max characters.';
+  }
+
+  @override
+  String get errorPasswordCommon =>
+      'This password is too common. Choose another one.';
+
+  @override
+  String get errorPasswordBreached =>
+      'This password has appeared in a data breach. Choose another one.';
+
+  @override
+  String get errorPasswordInvalid =>
+      'This password has characters that can\'t be used.';
+
+  @override
+  String get errorTokenInvalid =>
+      'This link has expired or was already used. Ask for a new one.';
+
+  @override
+  String get errorVerifyRequiresSignIn =>
+      'Open this link in the app while signed in to that account. Or use Forgot password: it confirms the address but removes the Google sign-in that wasn\'t confirmed; you can add Google again in Settings, then Account.';
 }

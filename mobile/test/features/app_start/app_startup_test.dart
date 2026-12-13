@@ -17,6 +17,7 @@ import 'package:kitaab/features/app_start/presentation/database_error_screen.dar
 import 'package:material_ui/material_ui.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import '../../helpers/map_auth_secret_store.dart';
 import '../../helpers/map_key_store.dart';
 
 /// Every failure before the first frame ends on a screen and in a crash
@@ -75,6 +76,7 @@ void main() {
   }) => StartupServices(
     filesDirectory: filesDirectory ?? () async => files,
     keys: keys,
+    authStore: MapAuthSecretStore(),
     crashBackend: () => crash,
     appInfo:
         appInfo ??
@@ -273,6 +275,7 @@ void main() {
         StartupServices(
           filesDirectory: () async => files,
           keys: keys,
+          authStore: MapAuthSecretStore(),
           crashBackend: () => throw StateError(secret),
           appInfo: () async =>
               AppInfo(version: AppVersion.parse('1.0.0'), packageName: 'x'),

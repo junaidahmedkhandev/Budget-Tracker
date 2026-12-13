@@ -212,5 +212,136 @@
         "type": "int"
       }
     }
+  },
+  "errorGeneric": "Something went wrong. Please try again. If it keeps happening, contact support with this reference: {reference}",
+  "@errorGeneric": {
+    "description": "An error without its own message. reference is the server correlation ID (PLAN §10.5).",
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      }
+    }
+  },
+  "errorGenericNoReference": "Something went wrong. Please try again.",
+  "@errorGenericNoReference": {
+    "description": "An error without its own message, when the server gave no reference."
+  },
+  "errorNetworkUnavailable": "You're offline, or the server can't be reached. Check your connection and try again.",
+  "@errorNetworkUnavailable": {
+    "description": "No answer from the server: offline, unreachable or too slow."
+  },
+  "errorRateLimited": "Too many tries. Please wait a little and try again.",
+  "@errorRateLimited": {
+    "description": "rate_limited (429). The screen shows a countdown next to it."
+  },
+  "errorServiceUnavailable": "The service isn't available right now. Please try again later.",
+  "@errorServiceUnavailable": {
+    "description": "service_maintenance or config_unavailable (503)."
+  },
+  "errorAppVersionUnsupported": "This version of the app is no longer supported. Please update it.",
+  "@errorAppVersionUnsupported": {
+    "description": "app_version_unsupported (426)."
+  },
+  "errorValidationFailed": "Some details aren't right. Check them and try again.",
+  "@errorValidationFailed": {
+    "description": "validation_failed without a field message of its own."
+  },
+  "errorAuthInvalidCredentials": "That email or password isn't right.",
+  "@errorAuthInvalidCredentials": {
+    "description": "auth_invalid_credentials: says nothing about which part was wrong (no account enumeration)."
+  },
+  "errorAuthSessionEnded": "Your session ended. Please sign in again.",
+  "@errorAuthSessionEnded": {
+    "description": "The server ended the session (revoked, reused, expired or invalid tokens)."
+  },
+  "errorAuthAccountDeactivated": "This account was deleted.",
+  "@errorAuthAccountDeactivated": {
+    "description": "auth_account_deactivated: the account was deleted."
+  },
+  "errorAuthSocialTokenInvalid": "Google sign-in didn't work. Please try again.",
+  "@errorAuthSocialTokenInvalid": {
+    "description": "auth_social_token_invalid: Google sign-in failed."
+  },
+  "errorAuthReauthRequired": "Please confirm it's you again.",
+  "@errorAuthReauthRequired": {
+    "description": "auth_reauth_required: the user must confirm their identity again."
+  },
+  "errorAuthEmailNotVerified": "Confirm your email address first, using the link we sent you.",
+  "@errorAuthEmailNotVerified": {
+    "description": "auth_email_not_verified."
+  },
+  "errorAuthLinkRequiresVerification": "Check your email: confirm your password with the link we sent, then add Google.",
+  "@errorAuthLinkRequiresVerification": {
+    "description": "auth_link_requires_verification: a password-reset email was sent."
+  },
+  "errorAuthLinkRequiresSignIn": "To use Google with this email, sign in another way first, then add Google in Settings, then Account. If you can't sign in, use Forgot password.",
+  "@errorAuthLinkRequiresSignIn": {
+    "description": "auth_link_requires_sign_in: says nothing about the account's state. 'Settings, then Account' and 'Forgot password' must match the screens' labels."
+  },
+  "errorAuthProviderConflict": "This email's account is linked to a different Google account.",
+  "@errorAuthProviderConflict": {
+    "description": "auth_provider_conflict."
+  },
+  "errorAuthLastSignInMethod": "Add a password first, so you can still sign in.",
+  "@errorAuthLastSignInMethod": {
+    "description": "auth_last_sign_in_method: removing Google would leave no way to sign in."
+  },
+  "errorAuthSignInConflict": "Another sign-in was happening at the same time. Please try again.",
+  "@errorAuthSignInConflict": {
+    "description": "auth_sign_in_conflict: two sign-ins on one device at once."
+  },
+  "errorAuthProviderUnavailable": "Google sign-in isn't available right now. Please try again later.",
+  "@errorAuthProviderUnavailable": {
+    "description": "auth_provider_unavailable (503)."
+  },
+  "errorEmailAddressTaken": "Another account already uses this email address.",
+  "@errorEmailAddressTaken": {
+    "description": "email_address_taken (409)."
+  },
+  "errorEmailInvalid": "Enter a valid email address.",
+  "@errorEmailInvalid": {
+    "description": "Field code email_invalid."
+  },
+  "errorEmailUnchanged": "That's already your email address.",
+  "@errorEmailUnchanged": {
+    "description": "Field code email_unchanged."
+  },
+  "errorPasswordTooShort": "Use at least {min} characters.",
+  "@errorPasswordTooShort": {
+    "description": "Field code password_too_short. min is 10.",
+    "placeholders": {
+      "min": {
+        "type": "int"
+      }
+    }
+  },
+  "errorPasswordTooLong": "Use at most {max} characters.",
+  "@errorPasswordTooLong": {
+    "description": "Field code password_too_long. max is 128.",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "errorPasswordCommon": "This password is too common. Choose another one.",
+  "@errorPasswordCommon": {
+    "description": "Field code password_common."
+  },
+  "errorPasswordBreached": "This password has appeared in a data breach. Choose another one.",
+  "@errorPasswordBreached": {
+    "description": "Field code password_breached: found in a known data breach."
+  },
+  "errorPasswordInvalid": "This password has characters that can't be used.",
+  "@errorPasswordInvalid": {
+    "description": "Field code password_invalid."
+  },
+  "errorTokenInvalid": "This link has expired or was already used. Ask for a new one.",
+  "@errorTokenInvalid": {
+    "description": "Field code token_invalid: an email link that is expired, used or wrong."
+  },
+  "errorVerifyRequiresSignIn": "Open this link in the app while signed in to that account. Or use Forgot password: it confirms the address but removes the Google sign-in that wasn't confirmed; you can add Google again in Settings, then Account.",
+  "@errorVerifyRequiresSignIn": {
+    "description": "Field code verify_requires_sign_in (the owner's words, 2b review item 2; the website uses the same text in 2F). Labels must match the screens."
   }
 }

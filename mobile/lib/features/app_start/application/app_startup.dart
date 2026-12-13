@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart' as widgets show runApp;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kitaab/app/app.dart';
+import 'package:kitaab/core/auth/auth_providers.dart';
+import 'package:kitaab/core/auth/auth_secret_store.dart';
 import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/app_info.dart';
 import 'package:kitaab/core/config/app_version.dart';
@@ -34,6 +36,7 @@ final class StartupServices {
   const new({
     required this.filesDirectory,
     required this.keys,
+    required this.authStore,
     required this.crashBackend,
     required this.appInfo,
     this.openDatabase = openEncryptedDatabase,
@@ -45,12 +48,16 @@ final class StartupServices {
   factory production() => StartupServices(
     filesDirectory: getApplicationSupportDirectory,
     keys: SecureKeyStore(),
+    authStore: SecureAuthSecretStore(),
     crashBackend: () => SentryCrashBackend(AppConfig.fromEnvironment()),
     appInfo: _packageAppInfo,
   );
 
   final Future<Directory> Function() filesDirectory;
   final KeyStore keys;
+
+  /// The sign-in secrets (device ID, session), kept apart from the keys.
+  final AuthSecretStore authStore;
 
   /// Builds the crash backend; it reads the build's configuration.
   final CrashBackend Function() crashBackend;
@@ -158,6 +165,7 @@ final class _Startup {
         initialSettingsProvider.overrideWithValue(settings),
         crashBackendProvider.overrideWithValue(crash),
         appInfoProvider.overrideWithValue(info),
+        authSecretStoreProvider.overrideWithValue(services.authStore),
       ],
     );
     services.runApp(
@@ -180,7 +188,10 @@ Future<void> _afterFirstFrame(ProviderContainer container) async {
   } on Object catch (error, stackTrace) {
     await crash.record(error, stackTrace);
   }
-  // 2. Analytics (Phase 2). 3. Remote config: offline keeps the cached
+  // 2. The sign-in session: the device ID and the stored session from secure
+  // storage (never throws; a failure is reported and counts as signed out).
+  await container.read(authSessionProvider).load();
+  // 3. Analytics (2D). 4. Remote config: offline keeps the cached
   // forced-update decision; anything else unexpected is reported.
   try {
     await container.read(forcedUpdateProvider.notifier).refresh();
