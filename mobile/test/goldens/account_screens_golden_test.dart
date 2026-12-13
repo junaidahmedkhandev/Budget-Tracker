@@ -1,0 +1,257 @@
+@Tags(['golden'])
+library;
+
+import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kitaab/app/app.dart';
+import 'package:kitaab/app/routes.dart';
+import 'package:kitaab/core/settings/local_settings.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../helpers/account_app.dart';
+import '../helpers/auth_fixtures.dart';
+import '../helpers/test_app.dart';
+import 'golden_matrix.dart';
+
+/// The 2C push 3 screens in the full matrix (PLAN §17.1, 2C plan §9): sign
+/// in, create account, check your email, paste the link, two link screens,
+/// Settings, Account in each state, Sessions, and Home with the verify
+/// banner.
+void main() {
+  const phone = Size(360, 760);
+  const email = 'ayesha@example.com';
+  const link =
+      'http://localhost:8080/reset-password#u=$testUserId&t=golden-token';
+
+  Map<String, Object?> session(
+    String id, {
+    required bool current,
+    required String name,
+    required String lastSeen,
+  }) => {
+    'id': id,
+    'deviceName': name,
+    'platform': 'android',
+    'appVersion': '1.4.0',
+    'createdAt': '2026-12-01T09:00:00Z',
+    'lastSeenAt': lastSeen,
+    'current': current,
+  };
+
+  final sessions = [
+    session(
+      testDeviceId,
+      current: true,
+      name: 'Redmi Note 11',
+      lastSeen: '2026-12-13T09:00:00Z',
+    ),
+    session(
+      '7d1f2e3c-4b5a-4c6d-9e8f-0a1b2c3d4e5f',
+      current: false,
+      name: 'علی کا فون',
+      lastSeen: '2026-12-10T18:30:00Z',
+    ),
+  ];
+
+  Future<void> openDeepLink(WidgetTester tester, String location) async {
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'flutter/navigation',
+      const JSONMethodCodec().encodeMethodCall(
+        MethodCall('pushRouteInformation', {
+          'location': location,
+          'state': null,
+        }),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// Each screen: how to reach it, from a fresh app.
+  final screens =
+      <(String, Future<void> Function(WidgetTester tester, bool urdu))>[
+        (
+          'sign_in',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu);
+            await app.go(tester, Routes.signIn);
+          },
+        ),
+        (
+          'create_account',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu);
+            await app.go(tester, Routes.createAccount);
+            await tester.enterText(
+              find.byKey(const Key('createAccount.password')),
+              'short',
+            );
+          },
+        ),
+        (
+          'check_email',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu);
+            await app.go(tester, Routes.forgotPassword);
+            await tester.enterText(
+              find.byKey(const Key('forgotPassword.email')),
+              email,
+            );
+            await tester.tap(find.byKey(const Key('forgotPassword.submit')));
+          },
+        ),
+        (
+          'paste_link',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu);
+            await app.go(tester, Routes.pasteLink);
+          },
+        ),
+        (
+          'link_reset_password',
+          (tester, urdu) async {
+            await _pump(tester, urdu: urdu);
+            await openDeepLink(tester, link);
+          },
+        ),
+        (
+          'link_verify_requires_sign_in',
+          (tester, urdu) async {
+            await _pump(
+              tester,
+              urdu: urdu,
+              respond: (request) => request.path == '/v1/auth/email/verify'
+                  ? fieldProblem('token', 'verify_requires_sign_in')
+                  : null,
+            );
+            await openDeepLink(
+              tester,
+              link.replaceFirst('reset-password', 'verify-email'),
+            );
+          },
+        ),
+        (
+          'settings',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu, signedIn: true);
+            await app.go(tester, Routes.settings);
+          },
+        ),
+        (
+          'account_signed_out',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu);
+            await app.go(tester, Routes.account);
+          },
+        ),
+        (
+          'account_unverified',
+          (tester, urdu) async {
+            final app = await _pump(
+              tester,
+              urdu: urdu,
+              signedIn: true,
+              me: meJson(email: email, emailVerified: false),
+            );
+            await app.go(tester, Routes.account);
+          },
+        ),
+        (
+          'account_google_only',
+          (tester, urdu) async {
+            final app = await _pump(
+              tester,
+              urdu: urdu,
+              signedIn: true,
+              me: meJson(
+                email: email,
+                hasPassword: false,
+                providers: [
+                  {'provider': 'google', 'displayName': 'ayesha@gmail.com'},
+                ],
+              ),
+            );
+            await app.go(tester, Routes.account);
+          },
+        ),
+        (
+          'account_password_and_google',
+          (tester, urdu) async {
+            final app = await _pump(
+              tester,
+              urdu: urdu,
+              signedIn: true,
+              me: meJson(
+                email: email,
+                providers: [
+                  {'provider': 'google', 'displayName': 'ayesha@gmail.com'},
+                ],
+              ),
+            );
+            await app.go(tester, Routes.account);
+          },
+        ),
+        (
+          'sessions',
+          (tester, urdu) async {
+            final app = await _pump(
+              tester,
+              urdu: urdu,
+              signedIn: true,
+              respond: (request) =>
+                  request.path == '/v1/sessions' && request.method == 'GET'
+                  ? FakeHttpAdapter.json(sessions)
+                  : null,
+            );
+            await app.go(tester, Routes.sessions);
+          },
+        ),
+        (
+          'home_verify_banner',
+          (tester, urdu) async {
+            await _pump(
+              tester,
+              urdu: urdu,
+              signedIn: true,
+              me: meJson(email: email, emailVerified: false),
+            );
+          },
+        ),
+      ];
+
+  for (final variant in goldenVariants) {
+    for (final (name, open) in screens) {
+      testWidgets('$name ${variant.fileName}', skip: skipGoldens, (
+        tester,
+      ) async {
+        applyGoldenWindow(tester, variant, size: phone);
+        await open(tester, variant.rtl);
+        // No text cursor in the image.
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+
+        await expectGolden(
+          tester,
+          find.byType(KitaabApp),
+          'screens/$name/${variant.fileName}.png',
+        );
+      });
+    }
+  }
+}
+
+Future<AccountApp> _pump(
+  WidgetTester tester, {
+  required bool urdu,
+  bool signedIn = false,
+  Map<String, Object?>? me,
+  ResponseBody? Function(RequestOptions request)? respond,
+}) => pumpAccountApp(
+  tester,
+  signedIn: signedIn,
+  me: me,
+  respond: respond,
+  size: const Size(360, 760),
+  settings: {SettingsKeys.language: urdu ? 'ur' : 'en'},
+);
