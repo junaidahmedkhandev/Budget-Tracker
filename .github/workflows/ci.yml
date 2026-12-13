@@ -34,6 +34,7 @@ jobs:
     outputs:
       backend: ${{ steps.areas.outputs.backend }}
       mobile: ${{ steps.areas.outputs.mobile }}
+      app_api: ${{ steps.areas.outputs.app_api }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,11 +68,17 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     uses: ./.github/workflows/backend.yml
 
+  # The mobile checks run when mobile changed; "App against the API" (2C plan §9) when either side or
+  # what they share changed, so a backend-only change runs only that mobile job. "CI result" sees one
+  # result for the whole workflow: a job skipped inside it doesn't fail it.
   mobile:
     name: Mobile
     needs: changes
-    if: needs.changes.outputs.mobile == 'true'
+    if: needs.changes.outputs.mobile == 'true' || needs.changes.outputs.app_api == 'true'
     uses: ./.github/workflows/mobile.yml
+    with:
+      checks: ${{ needs.changes.outputs.mobile == 'true' }}
+      app_api: ${{ needs.changes.outputs.app_api == 'true' }}
 
   result:
     name: CI result
