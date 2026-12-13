@@ -7,13 +7,14 @@
   the records** (docs only). The plan is under "2C plan" below; its progress table is "2C progress".
 - **2B is done**: 2B1 merged as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`). Phase 2's backend identity work
   is finished; 2C–2F are app and website work, plus the small backend changes each plan lists (2C: B1).
-- **Next step**: **STOP A** (2C plan, "Pushes"). The owner does the setup after the Windows reinstall (see
-  "Development machine": Flutter on PATH and its `safe.directory`, Android SDK Platform 36, NDK 28.2,
-  cmdline-tools, the phone re-authorized, the old dev app uninstalled). Claude then builds once to create the
-  debug keystore, sends its SHA-1 and records it under "Development machine" (never the keystore); the owner
-  keeps a copy of the keystore outside the repo and makes the Google dev clients. Push 2 (the auth core) doesn't
-  need Google, so it can go on meanwhile. After each push Claude reads CI with `gh`, reports and stops for the
-  owner's review. Never merge, never force-push, new commits only (no amend).
+- **Push 1 is on PR #12** (`71323bf`): CI #38 green (Changed areas `backend=false mobile=false`; Backend and Mobile
+  skipped), security #56 green.
+- **Stop A is done** (2026-12-13): the owner's setup after the Windows reinstall, the first build, and the new
+  debug key's fingerprints are under "Development machine" → "After the Windows reinstall". The owner backs up
+  the keystore outside the repo and makes the Google dev clients (needed at stop B). That record is a local
+  commit that goes up with push 2.
+- **Next step**: push 2 (the auth core), when the owner says so. After each push Claude reads CI with `gh`,
+  reports and stops for the owner's review. Never merge, never force-push, new commits only (no amend).
 - **At the start of every session and every push** (owner, 2026-12-09): read the MCR digest of
   `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. While it's `ec3eec86…`, the image scan fails
   on CVE-2026-136270 (`libc6`; see "CI #30 on push 2c"). When it changes, pin the new digest (and the SDK image's,
@@ -34,7 +35,7 @@
 
 | Push | Contents | Local checks | CI |
 |---|---|---|---|
-| 1 | The approved 2C plan (below); the 2B2 close-out records; the ADR-0016 amendment (the placeholder app ID through 2C, the real one before Phase 3's first Play upload); PLAN §10.2 (register, then sign in), §10.5 (the 409 row's misplaced parenthesis), §19 Phase 3 item 11 and Phase 6 item 9, §20; the development machine after the Windows reinstall. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | the invisible-character check, `ci_changes_test.sh` | see the next report |
+| 1 | The approved 2C plan (below); the 2B2 close-out records; the ADR-0016 amendment (the placeholder app ID through 2C, the real one before Phase 3's first Play upload); PLAN §10.2 (register, then sign in), §10.5 (the 409 row's misplaced parenthesis), §19 Phase 3 item 11 and Phase 6 item 9, §20; the development machine after the Windows reinstall. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | the invisible-character check, `ci_changes_test.sh` | PR #12 (`71323bf`): **CI #38 green** (Changed areas `backend=false mobile=false`; Backend and Mobile skipped; "CI result" passed) and **security #56 green** |
 
 ### 2C plan (approved by the owner on 2026-12-12, with answers and additions)
 
@@ -2055,18 +2056,22 @@ and `infra/.env` are on E: and survived. **The Windows user folder is now `C:\Us
 
 | Item | Found (read-only check) | To do |
 |---|---|---|
-| Flutter | 3.50.1 / Dart 3.14.0 at `E:\FLutterSDK\flutter` (the pin) but **not on PATH**; its git repo reads as "dubious ownership" (a new user SID) | owner: `git config --global --add safe.directory E:/FLutterSDK/flutter`, add `E:\FLutterSDK\flutter\bin` to the user PATH, analytics off again |
+| Flutter | 3.50.1 / Dart 3.14.0 at `E:\FLutterSDK\flutter` (the pin) but **not on PATH**; its git repo reads as "dubious ownership" (a new user SID) | owner: `git config --global --add safe.directory E:/FLutterSDK/flutter`, add `E:\FLutterSDK\flutter\bin` to the user PATH, analytics off again. **Done** (owner, 2026-12-13): `flutter` resolves to `E:\FLutterSDK\flutter\bin\flutter.bat`; `flutter doctor -v`: Flutter 3.50.1, the Android toolchain green; only the Visual Studio C++ workload is flagged (Windows desktop builds; not needed) |
 | Android Studio | 2026.2.3, `C:\Program Files\Android\Android Studio`; JBR OpenJDK 25.0.4.1 (as before) | — |
-| Android SDK | `%LOCALAPPDATA%\Android\Sdk`: platform-tools 37.0.3, build-tools 36.0.0, platform android-37.0, emulator. **Missing: platform android-36, NDK 28.2.13676358, cmdline-tools** | owner: SDK Manager, then `flutter doctor --android-licenses` |
-| `mobile/android/local.properties` | still names `C:\Users\Junaid\…\sdk` (git-ignored) | rewritten by the first `flutter` build |
-| Debug keystore | **none**: the old one was lost, so the old dev build on the phone can't be updated | created by the first debug-signed build; **SHA-1 recorded here** (2C stop A); the owner keeps a copy outside the repo; the phone's old app uninstalled once |
-| Phone | adb works by full path, no device attached; the PC's adb key is new | owner: USB debugging and "Install via USB" on, accept the new fingerprint |
+| Android SDK | `%LOCALAPPDATA%\Android\Sdk`: platform-tools 37.0.3, build-tools 36.0.0, platform android-37.0, emulator. **Missing: platform android-36, NDK 28.2.13676358, cmdline-tools** | owner: SDK Manager, then `flutter doctor --android-licenses`. **Done** (owner, 2026-12-13): platforms android-36 and android-37.0, build-tools 36.0.0, NDK 28.2.13676358, cmdline-tools `latest`, all licenses accepted. The first Gradle build (2026-12-13) again **downloaded Android SDK Platform 35 and CMake 3.22.1 by itself** (AGP's automatic download; both approved by the owner on 2026-12-05) |
+| `mobile/android/local.properties` | still names `C:\Users\Junaid\…\sdk` (git-ignored) | rewritten by the first `flutter` build: **done** (2026-12-13), `sdk.dir` now `C:\Users\jak78\AppData\Local\Android\sdk` |
+| Debug keystore | **none**: the old one was lost, so the old dev build on the phone can't be updated | created by the first debug-signed build; **SHA-1 recorded here** (2C stop A); the owner keeps a copy outside the repo; the phone's old app uninstalled once. **Done** (2026-12-13): created by `flutter build apk --debug --flavor dev` (`assembleDevDebug`, 997 s, the first build after the reinstall) at `%USERPROFILE%\.android\debug.keystore`; the APK's signer (`apksigner verify --print-certs`) matches it; the old dev app was uninstalled by the owner. The keystore isn't copied, moved or committed by Claude: the owner backs it up outside the repo |
+| Phone | adb works by full path, no device attached; the PC's adb key is new | owner: USB debugging and "Install via USB" on, accept the new fingerprint. **Done** (2026-12-13): `adb devices -l` lists `88594fbf` as `device` (`2201117TG`, `spes_global`), Android 13 (API 33) |
 | Docker Desktop | running; engine 29.10.1, about 5.8 GiB (the 6 GB cap holds); `infra/.env` present | — |
 | .NET | SDKs 10.0.405 and 11.0.101 (`global.json` resolves to 10.0.405); **user secrets gone**, local tools cache gone | only for `dotnet run` outside Docker: the three `admin generate-*` commands, `dotnet tool restore` |
 | gh | 2.106.1, signed in (read-only token, keyring) | — |
 | Perl | Git's (`C:\Program Files\Git\usr\bin\perl.exe`), found from Bash | — |
 
-**Debug key SHA-1** (not a secret; the Google Android dev client uses it): recorded at 2C stop A.
+**Debug key** (2C stop A, 2026-12-13; not secrets, read with the JBR's `keytool -list -v`, alias `androiddebugkey`; the Google Android dev client for `com.example.kitaab.dev` uses the SHA-1):
+- **SHA-1** `86:99:64:BA:CE:F5:AB:B8:79:14:6E:7F:EB:F9:56:DE:A4:A5:30:8E`
+- SHA-256 `06:39:11:F1:8B:E1:E4:1A:40:BB:06:C7:AF:D7:A9:24:C6:97:0D:C9:46:29:72:D9:A5:68:C0:49:B7:E8:E8:FA`
+
+If the keystore is lost again, these change and the Android OAuth client needs the new SHA-1 (2C plan, R10).
 
 ## Setup required from the owner
 
@@ -2177,6 +2182,12 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-13** (2C stop A)
+  - Push 1 on PR #12: CI #38 and security #56 green (docs only; Backend and Mobile skipped).
+  - The owner's setup is done. Claude checked it (`flutter doctor -v` green for Android; the phone `88594fbf`
+    as `device`), built the dev debug APK once (997 s; Gradle again fetched Platform 35 and CMake 3.22.1),
+    which created the new debug keystore, and recorded its SHA-1 and SHA-256 (not the keystore).
 
 - **2026-12-12** (2C start)
   - `main` at `2d5accb` (PR #11, 2B2, merged by the owner with a merge commit; CI #37 failed only in the image
