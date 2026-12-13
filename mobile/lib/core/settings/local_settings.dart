@@ -14,6 +14,14 @@ abstract final class SettingsKeys {
 
   /// The last `/v1/config` response and its ETag, as JSON.
   static const remoteConfig = 'config.remote_cache';
+
+  /// The signed-in account's last `GET /v1/me` answer, as JSON, so Settings
+  /// › Account works offline (2C plan §3). Removed at sign-out.
+  static const accountProfile = 'account.profile';
+
+  /// A language change that hasn't reached the server yet (`en` or `ur`):
+  /// sent with the next profile refresh, so emails follow the app.
+  static const accountLocalePending = 'account.locale_pending';
 }
 
 /// Reads and writes the device-local settings.

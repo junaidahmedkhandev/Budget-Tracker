@@ -11,8 +11,8 @@ import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The More tab. Phase 1 has the language and crash-report settings; the
-/// complete Settings screen arrives in Phase 6 (F33).
+/// The More tab: Settings (Account, from 2C), the language and crash-report
+/// settings; the complete Settings screen arrives in Phase 6 (F33).
 class MoreScreen extends ConsumerWidget {
   const new({super.key});
 
@@ -24,6 +24,12 @@ class MoreScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(l10n.navMore)),
       body: ListView(
         children: [
+          SettingsTile(
+            key: const Key('more.settings'),
+            icon: LucideIcons.settings,
+            title: l10n.settingsTitle,
+            onTap: () => unawaited(context.push(Routes.settings)),
+          ),
           SettingsTile(
             key: const Key('more.language'),
             icon: LucideIcons.languages,

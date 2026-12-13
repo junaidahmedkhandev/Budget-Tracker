@@ -38,6 +38,17 @@ abstract final class PasswordRule {
     return length;
   }
 
+  /// The length the rule counts, for the live hint while typing: NFKC code
+  /// points, or the raw code points of a text that can't be normalized
+  /// (which [check] refuses anyway).
+  static int count(String password) {
+    if (password.length > maxRawLength ||
+        password.runes.any((rune) => rune >= 0xD800 && rune <= 0xDFFF)) {
+      return password.runes.length;
+    }
+    return unorm.nfkc(password).runes.length;
+  }
+
   /// The rule's code for [password], or null when it's acceptable.
   static String? problem(String password) {
     try {

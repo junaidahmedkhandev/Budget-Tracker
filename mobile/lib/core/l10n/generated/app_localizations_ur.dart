@@ -236,7 +236,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get errorAuthLinkRequiresVerification =>
-      'اپنی ای میل دیکھیں: ہمارے بھیجے گئے لنک سے اپنا پاس ورڈ کنفرم کریں، پھر گوگل شامل کریں۔';
+      'اپنی ای میل دیکھیں: ہمارے بھیجے گئے لنک سے ایک گھنٹے کے اندر اپنا پاس ورڈ بنائیں، پھر Google سے دوبارہ کوشش کریں۔';
 
   @override
   String get errorAuthLinkRequiresSignIn =>
@@ -297,4 +297,266 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get errorVerifyRequiresSignIn =>
       'یہ لنک ایپ میں اسی اکاؤنٹ سے سائن اِن ہو کر کھولیں۔ یا پاس ورڈ بھول گئے استعمال کریں: اس سے ایڈریس کنفرم ہو جاتا ہے لیکن غیر تصدیق شدہ گوگل سائن اِن ہٹ جاتا ہے؛ آپ سیٹنگز، پھر اکاؤنٹ میں گوگل دوبارہ شامل کر سکتے ہیں۔';
+
+  @override
+  String get actionSignIn => 'سائن اِن کریں';
+
+  @override
+  String get actionCreateAccount => 'اکاؤنٹ بنائیں';
+
+  @override
+  String get actionForgotPassword => 'پاس ورڈ بھول گئے';
+
+  @override
+  String get actionSignOut => 'سائن آؤٹ کریں';
+
+  @override
+  String get actionContinue => 'جاری رکھیں';
+
+  @override
+  String get actionSend => 'بھیجیں';
+
+  @override
+  String get actionSendAgain => 'دوبارہ بھیجیں';
+
+  @override
+  String get actionSendLinkAgain => 'لنک دوبارہ بھیجیں';
+
+  @override
+  String get actionHaveLink => 'میرے پاس لنک ہے';
+
+  @override
+  String get actionBackToSignIn => 'سائن اِن پر واپس جائیں';
+
+  @override
+  String get actionPasteLink => 'لنک پیسٹ کریں';
+
+  @override
+  String get actionPaste => 'پیسٹ کریں';
+
+  @override
+  String get actionOpenLink => 'لنک کھولیں';
+
+  @override
+  String get actionShowPassword => 'پاس ورڈ دکھائیں';
+
+  @override
+  String get actionHidePassword => 'پاس ورڈ چھپائیں';
+
+  @override
+  String get actionSavePassword => 'پاس ورڈ محفوظ کریں';
+
+  @override
+  String get actionKeepOldEmail => 'میری پرانی ای میل رکھیں';
+
+  @override
+  String get actionSignOutOthers => 'باقی تمام آلات سائن آؤٹ کریں';
+
+  @override
+  String actionRetryIn(int seconds) {
+    return '$seconds سیکنڈ بعد دوبارہ کوشش کریں';
+  }
+
+  @override
+  String get fieldEmail => 'ای میل';
+
+  @override
+  String get fieldPassword => 'پاس ورڈ';
+
+  @override
+  String get fieldNewPassword => 'نیا پاس ورڈ';
+
+  @override
+  String get fieldLink => 'ای میل والا لنک';
+
+  @override
+  String get errorFieldRequired => 'یہ خانہ بھریں۔';
+
+  @override
+  String passwordRuleHelper(int min, int max, int count) {
+    return '$min سے $max حروف۔ ابھی $count ہیں۔';
+  }
+
+  @override
+  String get createAccountIntro =>
+      'ایسا ای میل ایڈریس استعمال کریں جو آپ کھول سکیں: ہم اس پر ایک لنک بھیجتے ہیں تاکہ تصدیق ہو کہ یہ آپ کا ہے۔';
+
+  @override
+  String get createAccountHaveOne => 'میرا اکاؤنٹ پہلے سے ہے';
+
+  @override
+  String get forgotPasswordBody =>
+      'اپنے اکاؤنٹ کا ای میل ایڈریس درج کریں۔ اگر اس ایڈریس کا کوئی اکاؤنٹ ہے تو ہم اگلے مراحل اسی ای میل پر بھیج دیں گے۔';
+
+  @override
+  String get checkEmailTitle => 'اپنی ای میل دیکھیں';
+
+  @override
+  String checkEmailBody(String email) {
+    return '$email پر ہماری ای میل دیکھیں۔ اگر ای میل آئے تو اسے کھول کر اس کے مراحل پر عمل کریں۔ ای میل میں لکھا ہوتا ہے کہ اس کا لنک کب تک چلے گا۔';
+  }
+
+  @override
+  String get checkEmailNothing =>
+      'چند منٹ بعد بھی کچھ نہیں آیا؟ اسپام فولڈر دیکھیں اور یہ بھی کہ ایڈریس درست ہے، پھر دوبارہ بھیجیں۔';
+
+  @override
+  String get checkEmailSentAgain =>
+      'دوبارہ درخواست بھیج دی۔ اگر ای میل بھیجی گئی تو چند منٹ میں پہنچ جائے گی۔';
+
+  @override
+  String get verifyBannerTitle => 'اپنا ای میل ایڈریس کنفرم کریں';
+
+  @override
+  String verifyBannerBody(String email) {
+    return 'ہم نے $email پر ایک لنک بھیجا ہے۔ جب تک آپ اسے کنفرم نہیں کرتے، جو بھی اس ان باکس کو کھول سکتا ہے وہ آپ کا پاس ورڈ ری سیٹ کر کے یہ اکاؤنٹ لے سکتا ہے۔';
+  }
+
+  @override
+  String get verifyLinkSent =>
+      'اگر ایڈریس ابھی کنفرم ہونا باقی ہے تو نیا لنک بھیج دیا گیا ہے۔';
+
+  @override
+  String get pasteLinkBody =>
+      'ہماری ای میل سے پورا لنک کاپی کریں، پھر یہاں پیسٹ کریں۔';
+
+  @override
+  String get pasteLinkEmpty => 'پیسٹ کرنے کو کچھ نہیں۔ پہلے لنک کاپی کریں۔';
+
+  @override
+  String get pasteLinkInvalid =>
+      'یہ ہماری ای میل کا لنک نہیں۔ پورا لنک کاپی کر کے دوبارہ کوشش کریں۔';
+
+  @override
+  String get linkIncomplete =>
+      'یہ لنک مکمل نہیں۔ ای میل سے پورا لنک کاپی کر کے پیسٹ کریں۔';
+
+  @override
+  String get linkWorking => 'ایک لمحہ…';
+
+  @override
+  String get linkVerifyTitle => 'اپنی ای میل کنفرم کریں';
+
+  @override
+  String get linkVerifyDone => 'آپ کا ای میل ایڈریس کنفرم ہو گیا۔';
+
+  @override
+  String get linkResetTitle => 'نیا پاس ورڈ بنائیں';
+
+  @override
+  String get linkResetBody =>
+      'اپنے اکاؤنٹ کے لیے نیا پاس ورڈ بنائیں۔ جن آلات پر یہ اکاؤنٹ سائن اِن ہے وہ سب سائن آؤٹ ہو جائیں گے۔';
+
+  @override
+  String get linkResetDone =>
+      'آپ کا پاس ورڈ بدل گیا، اور ہر آلہ سائن آؤٹ ہو گیا۔ نئے پاس ورڈ سے سائن اِن کریں۔';
+
+  @override
+  String get linkConfirmEmailTitle => 'اپنی نئی ای میل کنفرم کریں';
+
+  @override
+  String get linkConfirmEmailDone =>
+      'آپ کا نیا ای میل ایڈریس کنفرم ہو گیا۔ اب سے سائن اِن کے لیے یہی استعمال کریں۔';
+
+  @override
+  String get linkRevertTitle => 'اپنی پرانی ای میل رکھیں';
+
+  @override
+  String get linkRevertBody =>
+      'آپ کے اکاؤنٹ کا ای میل ایڈریس بدلا گیا ہے۔ اگر یہ آپ نہیں تھے تو اپنا پرانا ایڈریس رکھیں: اس سے اکاؤنٹ کا پاس ورڈ اور Google سائن اِن ہٹ جائیں گے اور ہر آلہ سائن آؤٹ ہو جائے گا۔ پھر ہم آپ کے پرانے ایڈریس پر نیا پاس ورڈ بنانے کا لنک بھیجیں گے۔';
+
+  @override
+  String get linkRevertDone =>
+      'آپ کا پرانا ایڈریس واپس آ گیا، اور ہر آلہ سائن آؤٹ ہو گیا۔ نیا پاس ورڈ بنانے کے لیے اس ان باکس میں لنک دیکھیں؛ یہ ایک گھنٹے تک چلے گا۔';
+
+  @override
+  String get linkRestoreTitle => 'اپنا اکاؤنٹ رکھیں';
+
+  @override
+  String get linkRestoreBody =>
+      'آپ کا اکاؤنٹ حذف ہونے والا ہے۔ اسے رکھنے کے لیے نیا پاس ورڈ بنائیں؛ اس سے حذف ہونا منسوخ ہو جائے گا۔';
+
+  @override
+  String get linkRestoreDone =>
+      'آپ کا اکاؤنٹ رکھ لیا گیا۔ نئے پاس ورڈ سے سائن اِن کریں۔';
+
+  @override
+  String get settingsTitle => 'سیٹنگز';
+
+  @override
+  String get settingsAccount => 'اکاؤنٹ';
+
+  @override
+  String get accountNotSignedIn => 'سائن اِن نہیں';
+
+  @override
+  String get accountSignedOutBody => 'آپ اس فون پر سائن اِن نہیں ہیں۔';
+
+  @override
+  String get accountEmailConfirmed => 'کنفرم شدہ';
+
+  @override
+  String get accountEmailNotConfirmed => 'ابھی کنفرم نہیں';
+
+  @override
+  String get accountSignInMethods => 'سائن اِن کے طریقے';
+
+  @override
+  String get accountPasswordSet => 'بنا ہوا ہے';
+
+  @override
+  String get accountPasswordNotSet => 'نہیں بنا';
+
+  @override
+  String get accountGoogle => 'Google';
+
+  @override
+  String get accountGoogleAdded => 'شامل ہے';
+
+  @override
+  String get accountGoogleNotAdded => 'شامل نہیں';
+
+  @override
+  String get accountDevices => 'آلات';
+
+  @override
+  String get sessionsTitle => 'سیشنز';
+
+  @override
+  String get sessionsDetail => 'اس اکاؤنٹ میں سائن اِن آلات';
+
+  @override
+  String get sessionThisDevice => 'یہ آلہ';
+
+  @override
+  String sessionDetails(String platform, String version, String lastSeen) {
+    return '$platform · ورژن $version · آخری بار فعال $lastSeen';
+  }
+
+  @override
+  String sessionSignOutDevice(String device) {
+    return '$device کو سائن آؤٹ کریں';
+  }
+
+  @override
+  String sessionSignOutDeviceTitle(String device) {
+    return '$device کو سائن آؤٹ کریں؟';
+  }
+
+  @override
+  String get signOutOthersTitle => 'باقی تمام آلات سائن آؤٹ کریں؟';
+
+  @override
+  String get signOutDeviceBody =>
+      'وہاں یہ اکاؤنٹ دوبارہ استعمال کرنے کے لیے اس آلے پر سائن اِن کرنا ہو گا۔';
+
+  @override
+  String get signOutConfirmTitle => 'اس فون سے سائن آؤٹ کریں؟';
+
+  @override
+  String get signOutConfirmBody =>
+      'یہاں اپنا اکاؤنٹ دوبارہ استعمال کرنے کے لیے آپ کو سائن اِن کرنا ہو گا۔';
+
+  @override
+  String get signedOut => 'سائن آؤٹ ہو گیا';
 }

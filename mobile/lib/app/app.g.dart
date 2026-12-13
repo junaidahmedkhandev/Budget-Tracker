@@ -8,20 +8,23 @@ part of 'app.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The app's router, with the redirect guards in order (PLAN §3.4): forced
-/// update first. Onboarding and app lock join in Phase 2.
+/// The app's router: an email link's token is taken out first, then the
+/// redirect guards run in order (PLAN §3.4): forced update first.
+/// Onboarding and app lock join in Phase 2.
 
 @ProviderFor(appRouter)
 final appRouterProvider = AppRouterProvider._();
 
-/// The app's router, with the redirect guards in order (PLAN §3.4): forced
-/// update first. Onboarding and app lock join in Phase 2.
+/// The app's router: an email link's token is taken out first, then the
+/// redirect guards run in order (PLAN §3.4): forced update first.
+/// Onboarding and app lock join in Phase 2.
 
 final class AppRouterProvider
     extends $FunctionalProvider<GoRouter, GoRouter, GoRouter>
     with $Provider<GoRouter> {
-  /// The app's router, with the redirect guards in order (PLAN §3.4): forced
-  /// update first. Onboarding and app lock join in Phase 2.
+  /// The app's router: an email link's token is taken out first, then the
+  /// redirect guards run in order (PLAN §3.4): forced update first.
+  /// Onboarding and app lock join in Phase 2.
   AppRouterProvider._()
     : super(
         from: null,
@@ -55,4 +58,4 @@ final class AppRouterProvider
   }
 }
 
-String _$appRouterHash() => r'1411febc3c2bfe0dfe0479938687c2512a5fd36f';
+String _$appRouterHash() => r'ed0236a7728b3e9a93e961f0516fb2c86d177521';

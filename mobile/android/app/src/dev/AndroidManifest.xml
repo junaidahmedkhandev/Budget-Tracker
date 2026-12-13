@@ -1,0 +1,24 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Dev flavor only (2C plan §2.1): the email links docker compose sends
+         ({Email__LinkBaseUrl} = http://localhost:8080) open in the app. They aren't verified, so
+         Android 12+ sends them to the browser unless the user turns them on once in App info, Open
+         by default, Add links; "Paste the link" works either way. Phase 4 replaces these with
+         verified https filters for the real domain, per flavor. -->
+    <application>
+        <activity android:name=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:host="localhost" />
+                <data android:port="8080" />
+                <data android:path="/verify-email" />
+                <data android:path="/reset-password" />
+                <data android:path="/confirm-email" />
+                <data android:path="/revert-email" />
+                <data android:path="/restore-account" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

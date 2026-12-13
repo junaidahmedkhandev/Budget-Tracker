@@ -488,10 +488,10 @@ abstract class AppLocalizations {
   /// **'Confirm your email address first, using the link we sent you.'**
   String get errorAuthEmailNotVerified;
 
-  /// auth_link_requires_verification: a password-reset email was sent.
+  /// auth_link_requires_verification: the server sent the google_link_reset email (choose the password with its link within 1 hour; then Google sign-in works).
   ///
   /// In en, this message translates to:
-  /// **'Check your email: confirm your password with the link we sent, then add Google.'**
+  /// **'Check your email: choose your password with the link we sent (it lasts 1 hour), then try Google again.'**
   String get errorAuthLinkRequiresVerification;
 
   /// auth_link_requires_sign_in: says nothing about the account's state. 'Settings, then Account' and 'Forgot password' must match the screens' labels.
@@ -583,6 +583,468 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open this link in the app while signed in to that account. Or use Forgot password: it confirms the address but removes the Google sign-in that wasn\'t confirmed; you can add Google again in Settings, then Account.'**
   String get errorVerifyRequiresSignIn;
+
+  /// Button and screen title: sign in with email and password.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get actionSignIn;
+
+  /// Button and screen title: create an account.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account'**
+  String get actionCreateAccount;
+
+  /// Button and screen title. Must match the label the emails use ("Forgot password", Email/Templates).
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot password'**
+  String get actionForgotPassword;
+
+  /// Button: sign out (this phone, or another device in Sessions).
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get actionSignOut;
+
+  /// Button: go on after a finished step.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get actionContinue;
+
+  /// Button: send the form (Forgot password).
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get actionSend;
+
+  /// Button on "Check your email": make the same request again.
+  ///
+  /// In en, this message translates to:
+  /// **'Send again'**
+  String get actionSendAgain;
+
+  /// Button on the verify banner: send the confirmation link again.
+  ///
+  /// In en, this message translates to:
+  /// **'Send the link again'**
+  String get actionSendLinkAgain;
+
+  /// Button on "Check your email": open "Paste the link".
+  ///
+  /// In en, this message translates to:
+  /// **'I have the link'**
+  String get actionHaveLink;
+
+  /// Button on "Check your email".
+  ///
+  /// In en, this message translates to:
+  /// **'Back to sign in'**
+  String get actionBackToSignIn;
+
+  /// Button and screen title: paste an email link copied from an email app.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste the link'**
+  String get actionPasteLink;
+
+  /// Button: put the clipboard text in the field (read only on this tap).
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get actionPaste;
+
+  /// Button: open the pasted email link.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the link'**
+  String get actionOpenLink;
+
+  /// Tooltip of the eye button in a password field.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get actionShowPassword;
+
+  /// Tooltip of the eye button in a password field.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get actionHidePassword;
+
+  /// Button on the reset-password and keep-account link screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Save password'**
+  String get actionSavePassword;
+
+  /// Button on the revert-email link screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep my old email'**
+  String get actionKeepOldEmail;
+
+  /// Button on Sessions: end every session but this one.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out all other devices'**
+  String get actionSignOutOthers;
+
+  /// A form button after a 429, counting down Retry-After.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds, plural, =1{Try again in 1 second} other{Try again in {seconds} seconds}}'**
+  String actionRetryIn(int seconds);
+
+  /// Field label and section heading: email address.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get fieldEmail;
+
+  /// Field label: password.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get fieldPassword;
+
+  /// Field label: the password being chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get fieldNewPassword;
+
+  /// Field label on "Paste the link".
+  ///
+  /// In en, this message translates to:
+  /// **'Link from the email'**
+  String get fieldLink;
+
+  /// Under an empty field that must be filled.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill this in.'**
+  String get errorFieldRequired;
+
+  /// Live hint under a new password. count is code points after NFKC, as the server counts (PLAN §10.2).
+  ///
+  /// In en, this message translates to:
+  /// **'{min} to {max} characters. You have {count}.'**
+  String passwordRuleHelper(int min, int max, int count);
+
+  /// Top of Create account.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an email address you can open: we send it a link to confirm it\'s yours.'**
+  String get createAccountIntro;
+
+  /// Button on Create account: go to Sign in.
+  ///
+  /// In en, this message translates to:
+  /// **'I already have an account'**
+  String get createAccountHaveOne;
+
+  /// Top of Forgot password. Must not say whether the address has an account (PLAN §10.2).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the email address of your account. If there\'s an account for it, we\'ll email the next steps there.'**
+  String get forgotPasswordBody;
+
+  /// "Check your email" screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your email'**
+  String get checkEmailTitle;
+
+  /// "Check your email", the same for every address (PLAN §10.2): it doesn't say whether an email was sent or how long a link lasts. email is the address typed.
+  ///
+  /// In en, this message translates to:
+  /// **'Look for an email from us at {email}. If one arrives, open it and follow its steps. The email says how long its link works.'**
+  String checkEmailBody(String email);
+
+  /// "Check your email": what to do if nothing arrives.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing after a few minutes? Check your spam folder and that the address is right, then send again.'**
+  String get checkEmailNothing;
+
+  /// Snackbar after "Send again", the same for every address.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked again. If an email is sent, it arrives in a few minutes.'**
+  String get checkEmailSentAgain;
+
+  /// Verify banner title (Home and Settings › Account).
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email address'**
+  String get verifyBannerTitle;
+
+  /// Verify banner: why it matters (PLAN §10.2's accepted risk). email is the account's address.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a link to {email}. Until you confirm it, anyone who can open that inbox could reset your password and take over this account.'**
+  String verifyBannerBody(String email);
+
+  /// Snackbar after "Send the link again" on the verify banner.
+  ///
+  /// In en, this message translates to:
+  /// **'If the address still needs confirming, a new link is on its way.'**
+  String get verifyLinkSent;
+
+  /// Top of "Paste the link".
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the whole link from our email, then paste it here.'**
+  String get pasteLinkBody;
+
+  /// "Paste the link": the clipboard had no text.
+  ///
+  /// In en, this message translates to:
+  /// **'There\'s nothing to paste. Copy the link first.'**
+  String get pasteLinkEmpty;
+
+  /// "Paste the link": not one of our email links.
+  ///
+  /// In en, this message translates to:
+  /// **'That isn\'t a link from our emails. Copy the whole link and try again.'**
+  String get pasteLinkInvalid;
+
+  /// An email-link screen opened without a usable link.
+  ///
+  /// In en, this message translates to:
+  /// **'This link isn\'t complete. Copy the whole link from the email and paste it.'**
+  String get linkIncomplete;
+
+  /// An email-link screen while its request runs.
+  ///
+  /// In en, this message translates to:
+  /// **'One moment…'**
+  String get linkWorking;
+
+  /// Title of the verify-email link screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email'**
+  String get linkVerifyTitle;
+
+  /// The verify-email link worked.
+  ///
+  /// In en, this message translates to:
+  /// **'Your email address is confirmed.'**
+  String get linkVerifyDone;
+
+  /// Title of the reset-password link screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a new password'**
+  String get linkResetTitle;
+
+  /// Top of the reset-password link screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a new password for your account. Every device signed in to it will be signed out.'**
+  String get linkResetBody;
+
+  /// The reset-password link worked (every session ended).
+  ///
+  /// In en, this message translates to:
+  /// **'Your password is changed, and every device was signed out. Sign in with your new password.'**
+  String get linkResetDone;
+
+  /// Title of the confirm-email (address change) link screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your new email'**
+  String get linkConfirmEmailTitle;
+
+  /// The confirm-email link worked.
+  ///
+  /// In en, this message translates to:
+  /// **'Your new email address is confirmed. Use it to sign in from now on.'**
+  String get linkConfirmEmailDone;
+
+  /// Title of the revert-email link screen ("this wasn't me", ADR-0029).
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your old email'**
+  String get linkRevertTitle;
+
+  /// Top of the revert-email link screen: what the revert does (ADR-0029).
+  ///
+  /// In en, this message translates to:
+  /// **'Your account\'s email address was changed. If that wasn\'t you, keep your old address: this removes the account\'s password and Google sign-in and signs out every device. We then send your old address a link to choose a new password.'**
+  String get linkRevertBody;
+
+  /// The revert worked: the server sent a 1-hour password link to the old address (PasswordResetLink or AccountDeletionCancelled).
+  ///
+  /// In en, this message translates to:
+  /// **'Your old address is back, and every device was signed out. Check that inbox for a link to choose a new password; it lasts 1 hour.'**
+  String get linkRevertDone;
+
+  /// Title of the restore-account link screen (the deletion email's "keep your account" link).
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your account'**
+  String get linkRestoreTitle;
+
+  /// Top of the restore-account link screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is set to be deleted. To keep it, choose a new password; that cancels the deletion.'**
+  String get linkRestoreBody;
+
+  /// The restore-account link worked.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is kept. Sign in with your new password.'**
+  String get linkRestoreDone;
+
+  /// Settings screen title and its row in More. Must match "Settings, then Account" in the emails.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsTitle;
+
+  /// Settings › Account row and screen title. Must match "Settings, then Account" in the emails.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get settingsAccount;
+
+  /// Settings › Account row subtitle when signed out.
+  ///
+  /// In en, this message translates to:
+  /// **'Not signed in'**
+  String get accountNotSignedIn;
+
+  /// Settings › Account when signed out.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re not signed in on this phone.'**
+  String get accountSignedOutBody;
+
+  /// Settings › Account: the address is confirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed'**
+  String get accountEmailConfirmed;
+
+  /// Settings › Account: the address is not confirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not confirmed yet'**
+  String get accountEmailNotConfirmed;
+
+  /// Settings › Account section heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in methods'**
+  String get accountSignInMethods;
+
+  /// Settings › Account: the account has a password.
+  ///
+  /// In en, this message translates to:
+  /// **'Set'**
+  String get accountPasswordSet;
+
+  /// Settings › Account: the account has no password.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get accountPasswordNotSet;
+
+  /// Settings › Account: the Google sign-in row (a brand name; the emails write it in Latin letters in Urdu too).
+  ///
+  /// In en, this message translates to:
+  /// **'Google'**
+  String get accountGoogle;
+
+  /// Settings › Account: Google is linked but has no display name.
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get accountGoogleAdded;
+
+  /// Settings › Account: Google is not linked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not added'**
+  String get accountGoogleNotAdded;
+
+  /// Settings › Account section heading for Sessions and Sign out.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get accountDevices;
+
+  /// Sessions screen title and its row.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get sessionsTitle;
+
+  /// Sessions row subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The devices signed in to this account'**
+  String get sessionsDetail;
+
+  /// Sessions: marks the current device.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get sessionThisDevice;
+
+  /// Sessions row: platform (Android or iOS), app version, and when it was last active (a localized date and time).
+  ///
+  /// In en, this message translates to:
+  /// **'{platform} · version {version} · last active {lastSeen}'**
+  String sessionDetails(String platform, String version, String lastSeen);
+
+  /// Sessions: tooltip of a device's sign-out button. device is its name.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out {device}'**
+  String sessionSignOutDevice(String device);
+
+  /// Sessions: confirmation title. device is its name.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out {device}?'**
+  String sessionSignOutDeviceTitle(String device);
+
+  /// Sessions: confirmation title.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out all other devices?'**
+  String get signOutOthersTitle;
+
+  /// Sessions: confirmation text.
+  ///
+  /// In en, this message translates to:
+  /// **'To use this account there again, sign in on that device.'**
+  String get signOutDeviceBody;
+
+  /// Settings › Account: confirmation title.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out of this phone?'**
+  String get signOutConfirmTitle;
+
+  /// Settings › Account: confirmation text.
+  ///
+  /// In en, this message translates to:
+  /// **'To use your account here again, you\'ll need to sign in.'**
+  String get signOutConfirmBody;
+
+  /// Snackbar after a sign-out.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed out'**
+  String get signedOut;
 }
 
 class _AppLocalizationsDelegate

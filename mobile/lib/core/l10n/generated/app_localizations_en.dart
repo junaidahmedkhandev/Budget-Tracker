@@ -236,7 +236,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorAuthLinkRequiresVerification =>
-      'Check your email: confirm your password with the link we sent, then add Google.';
+      'Check your email: choose your password with the link we sent (it lasts 1 hour), then try Google again.';
 
   @override
   String get errorAuthLinkRequiresSignIn =>
@@ -297,4 +297,273 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get errorVerifyRequiresSignIn =>
       'Open this link in the app while signed in to that account. Or use Forgot password: it confirms the address but removes the Google sign-in that wasn\'t confirmed; you can add Google again in Settings, then Account.';
+
+  @override
+  String get actionSignIn => 'Sign in';
+
+  @override
+  String get actionCreateAccount => 'Create account';
+
+  @override
+  String get actionForgotPassword => 'Forgot password';
+
+  @override
+  String get actionSignOut => 'Sign out';
+
+  @override
+  String get actionContinue => 'Continue';
+
+  @override
+  String get actionSend => 'Send';
+
+  @override
+  String get actionSendAgain => 'Send again';
+
+  @override
+  String get actionSendLinkAgain => 'Send the link again';
+
+  @override
+  String get actionHaveLink => 'I have the link';
+
+  @override
+  String get actionBackToSignIn => 'Back to sign in';
+
+  @override
+  String get actionPasteLink => 'Paste the link';
+
+  @override
+  String get actionPaste => 'Paste';
+
+  @override
+  String get actionOpenLink => 'Open the link';
+
+  @override
+  String get actionShowPassword => 'Show password';
+
+  @override
+  String get actionHidePassword => 'Hide password';
+
+  @override
+  String get actionSavePassword => 'Save password';
+
+  @override
+  String get actionKeepOldEmail => 'Keep my old email';
+
+  @override
+  String get actionSignOutOthers => 'Sign out all other devices';
+
+  @override
+  String actionRetryIn(int seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seconds,
+      locale: localeName,
+      other: 'Try again in $seconds seconds',
+      one: 'Try again in 1 second',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get fieldEmail => 'Email';
+
+  @override
+  String get fieldPassword => 'Password';
+
+  @override
+  String get fieldNewPassword => 'New password';
+
+  @override
+  String get fieldLink => 'Link from the email';
+
+  @override
+  String get errorFieldRequired => 'Fill this in.';
+
+  @override
+  String passwordRuleHelper(int min, int max, int count) {
+    return '$min to $max characters. You have $count.';
+  }
+
+  @override
+  String get createAccountIntro =>
+      'Use an email address you can open: we send it a link to confirm it\'s yours.';
+
+  @override
+  String get createAccountHaveOne => 'I already have an account';
+
+  @override
+  String get forgotPasswordBody =>
+      'Enter the email address of your account. If there\'s an account for it, we\'ll email the next steps there.';
+
+  @override
+  String get checkEmailTitle => 'Check your email';
+
+  @override
+  String checkEmailBody(String email) {
+    return 'Look for an email from us at $email. If one arrives, open it and follow its steps. The email says how long its link works.';
+  }
+
+  @override
+  String get checkEmailNothing =>
+      'Nothing after a few minutes? Check your spam folder and that the address is right, then send again.';
+
+  @override
+  String get checkEmailSentAgain =>
+      'Asked again. If an email is sent, it arrives in a few minutes.';
+
+  @override
+  String get verifyBannerTitle => 'Confirm your email address';
+
+  @override
+  String verifyBannerBody(String email) {
+    return 'We sent a link to $email. Until you confirm it, anyone who can open that inbox could reset your password and take over this account.';
+  }
+
+  @override
+  String get verifyLinkSent =>
+      'If the address still needs confirming, a new link is on its way.';
+
+  @override
+  String get pasteLinkBody =>
+      'Copy the whole link from our email, then paste it here.';
+
+  @override
+  String get pasteLinkEmpty =>
+      'There\'s nothing to paste. Copy the link first.';
+
+  @override
+  String get pasteLinkInvalid =>
+      'That isn\'t a link from our emails. Copy the whole link and try again.';
+
+  @override
+  String get linkIncomplete =>
+      'This link isn\'t complete. Copy the whole link from the email and paste it.';
+
+  @override
+  String get linkWorking => 'One moment…';
+
+  @override
+  String get linkVerifyTitle => 'Confirm your email';
+
+  @override
+  String get linkVerifyDone => 'Your email address is confirmed.';
+
+  @override
+  String get linkResetTitle => 'Choose a new password';
+
+  @override
+  String get linkResetBody =>
+      'Choose a new password for your account. Every device signed in to it will be signed out.';
+
+  @override
+  String get linkResetDone =>
+      'Your password is changed, and every device was signed out. Sign in with your new password.';
+
+  @override
+  String get linkConfirmEmailTitle => 'Confirm your new email';
+
+  @override
+  String get linkConfirmEmailDone =>
+      'Your new email address is confirmed. Use it to sign in from now on.';
+
+  @override
+  String get linkRevertTitle => 'Keep your old email';
+
+  @override
+  String get linkRevertBody =>
+      'Your account\'s email address was changed. If that wasn\'t you, keep your old address: this removes the account\'s password and Google sign-in and signs out every device. We then send your old address a link to choose a new password.';
+
+  @override
+  String get linkRevertDone =>
+      'Your old address is back, and every device was signed out. Check that inbox for a link to choose a new password; it lasts 1 hour.';
+
+  @override
+  String get linkRestoreTitle => 'Keep your account';
+
+  @override
+  String get linkRestoreBody =>
+      'Your account is set to be deleted. To keep it, choose a new password; that cancels the deletion.';
+
+  @override
+  String get linkRestoreDone =>
+      'Your account is kept. Sign in with your new password.';
+
+  @override
+  String get settingsTitle => 'Settings';
+
+  @override
+  String get settingsAccount => 'Account';
+
+  @override
+  String get accountNotSignedIn => 'Not signed in';
+
+  @override
+  String get accountSignedOutBody => 'You\'re not signed in on this phone.';
+
+  @override
+  String get accountEmailConfirmed => 'Confirmed';
+
+  @override
+  String get accountEmailNotConfirmed => 'Not confirmed yet';
+
+  @override
+  String get accountSignInMethods => 'Sign-in methods';
+
+  @override
+  String get accountPasswordSet => 'Set';
+
+  @override
+  String get accountPasswordNotSet => 'Not set';
+
+  @override
+  String get accountGoogle => 'Google';
+
+  @override
+  String get accountGoogleAdded => 'Added';
+
+  @override
+  String get accountGoogleNotAdded => 'Not added';
+
+  @override
+  String get accountDevices => 'Devices';
+
+  @override
+  String get sessionsTitle => 'Sessions';
+
+  @override
+  String get sessionsDetail => 'The devices signed in to this account';
+
+  @override
+  String get sessionThisDevice => 'This device';
+
+  @override
+  String sessionDetails(String platform, String version, String lastSeen) {
+    return '$platform · version $version · last active $lastSeen';
+  }
+
+  @override
+  String sessionSignOutDevice(String device) {
+    return 'Sign out $device';
+  }
+
+  @override
+  String sessionSignOutDeviceTitle(String device) {
+    return 'Sign out $device?';
+  }
+
+  @override
+  String get signOutOthersTitle => 'Sign out all other devices?';
+
+  @override
+  String get signOutDeviceBody =>
+      'To use this account there again, sign in on that device.';
+
+  @override
+  String get signOutConfirmTitle => 'Sign out of this phone?';
+
+  @override
+  String get signOutConfirmBody =>
+      'To use your account here again, you\'ll need to sign in.';
+
+  @override
+  String get signedOut => 'Signed out';
 }

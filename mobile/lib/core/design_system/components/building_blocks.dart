@@ -180,6 +180,11 @@ class SectionHeader extends StatelessWidget {
 
 /// A text field with a label, helper and error text (PLAN §12.4). The money
 /// field arrives with the entry screen (Phase 4).
+///
+/// For secrets (a password, an email link) turn off [autocorrect],
+/// [enableSuggestions] and [enableIMEPersonalizedLearning], so the keyboard
+/// neither suggests nor learns them. [ltr] keeps text that is always written
+/// left to right (an email address, a link) in that order in Urdu too.
 class AppTextField extends StatelessWidget {
   const new({
     required this.label,
@@ -187,7 +192,17 @@ class AppTextField extends StatelessWidget {
     this.helper,
     this.error,
     this.onChanged,
+    this.onSubmitted,
     this.keyboardType,
+    this.textInputAction,
+    this.autofillHints,
+    this.obscureText = false,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+    this.enableIMEPersonalizedLearning = true,
+    this.ltr = false,
+    this.enabled = true,
+    this.suffix,
     super.key,
   });
 
@@ -196,13 +211,34 @@ class AppTextField extends StatelessWidget {
   final String? helper;
   final String? error;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
   final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final Iterable<String>? autofillHints;
+  final bool obscureText;
+  final bool autocorrect;
+  final bool enableSuggestions;
+  final bool enableIMEPersonalizedLearning;
+  final bool ltr;
+  final bool enabled;
+
+  /// A button at the end of the field, for example show/hide.
+  final Widget? suffix;
 
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
     onChanged: onChanged,
+    onSubmitted: onSubmitted,
     keyboardType: keyboardType,
+    textInputAction: textInputAction,
+    autofillHints: autofillHints,
+    obscureText: obscureText,
+    autocorrect: autocorrect,
+    enableSuggestions: enableSuggestions,
+    enableIMEPersonalizedLearning: enableIMEPersonalizedLearning,
+    enabled: enabled,
+    textDirection: ltr ? TextDirection.ltr : null,
     style: AppTextStyles.of(context).body,
     decoration: InputDecoration(
       labelText: label,
@@ -210,6 +246,7 @@ class AppTextField extends StatelessWidget {
       errorText: error,
       helperMaxLines: 3,
       errorMaxLines: 3,
+      suffixIcon: suffix,
     ),
   );
 }

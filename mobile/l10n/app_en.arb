@@ -270,9 +270,9 @@
   "@errorAuthEmailNotVerified": {
     "description": "auth_email_not_verified."
   },
-  "errorAuthLinkRequiresVerification": "Check your email: confirm your password with the link we sent, then add Google.",
+  "errorAuthLinkRequiresVerification": "Check your email: choose your password with the link we sent (it lasts 1 hour), then try Google again.",
   "@errorAuthLinkRequiresVerification": {
-    "description": "auth_link_requires_verification: a password-reset email was sent."
+    "description": "auth_link_requires_verification: the server sent the google_link_reset email (choose the password with its link within 1 hour; then Google sign-in works)."
   },
   "errorAuthLinkRequiresSignIn": "To use Google with this email, sign in another way first, then add Google in Settings, then Account. If you can't sign in, use Forgot password.",
   "@errorAuthLinkRequiresSignIn": {
@@ -343,5 +343,360 @@
   "errorVerifyRequiresSignIn": "Open this link in the app while signed in to that account. Or use Forgot password: it confirms the address but removes the Google sign-in that wasn't confirmed; you can add Google again in Settings, then Account.",
   "@errorVerifyRequiresSignIn": {
     "description": "Field code verify_requires_sign_in (the owner's words, 2b review item 2; the website uses the same text in 2F). Labels must match the screens."
+  },
+  "actionSignIn": "Sign in",
+  "@actionSignIn": {
+    "description": "Button and screen title: sign in with email and password."
+  },
+  "actionCreateAccount": "Create account",
+  "@actionCreateAccount": {
+    "description": "Button and screen title: create an account."
+  },
+  "actionForgotPassword": "Forgot password",
+  "@actionForgotPassword": {
+    "description": "Button and screen title. Must match the label the emails use (\"Forgot password\", Email/Templates)."
+  },
+  "actionSignOut": "Sign out",
+  "@actionSignOut": {
+    "description": "Button: sign out (this phone, or another device in Sessions)."
+  },
+  "actionContinue": "Continue",
+  "@actionContinue": {
+    "description": "Button: go on after a finished step."
+  },
+  "actionSend": "Send",
+  "@actionSend": {
+    "description": "Button: send the form (Forgot password)."
+  },
+  "actionSendAgain": "Send again",
+  "@actionSendAgain": {
+    "description": "Button on \"Check your email\": make the same request again."
+  },
+  "actionSendLinkAgain": "Send the link again",
+  "@actionSendLinkAgain": {
+    "description": "Button on the verify banner: send the confirmation link again."
+  },
+  "actionHaveLink": "I have the link",
+  "@actionHaveLink": {
+    "description": "Button on \"Check your email\": open \"Paste the link\"."
+  },
+  "actionBackToSignIn": "Back to sign in",
+  "@actionBackToSignIn": {
+    "description": "Button on \"Check your email\"."
+  },
+  "actionPasteLink": "Paste the link",
+  "@actionPasteLink": {
+    "description": "Button and screen title: paste an email link copied from an email app."
+  },
+  "actionPaste": "Paste",
+  "@actionPaste": {
+    "description": "Button: put the clipboard text in the field (read only on this tap)."
+  },
+  "actionOpenLink": "Open the link",
+  "@actionOpenLink": {
+    "description": "Button: open the pasted email link."
+  },
+  "actionShowPassword": "Show password",
+  "@actionShowPassword": {
+    "description": "Tooltip of the eye button in a password field."
+  },
+  "actionHidePassword": "Hide password",
+  "@actionHidePassword": {
+    "description": "Tooltip of the eye button in a password field."
+  },
+  "actionSavePassword": "Save password",
+  "@actionSavePassword": {
+    "description": "Button on the reset-password and keep-account link screens."
+  },
+  "actionKeepOldEmail": "Keep my old email",
+  "@actionKeepOldEmail": {
+    "description": "Button on the revert-email link screen."
+  },
+  "actionSignOutOthers": "Sign out all other devices",
+  "@actionSignOutOthers": {
+    "description": "Button on Sessions: end every session but this one."
+  },
+  "actionRetryIn": "{seconds, plural, =1{Try again in 1 second} other{Try again in {seconds} seconds}}",
+  "@actionRetryIn": {
+    "description": "A form button after a 429, counting down Retry-After.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "fieldEmail": "Email",
+  "@fieldEmail": {
+    "description": "Field label and section heading: email address."
+  },
+  "fieldPassword": "Password",
+  "@fieldPassword": {
+    "description": "Field label: password."
+  },
+  "fieldNewPassword": "New password",
+  "@fieldNewPassword": {
+    "description": "Field label: the password being chosen."
+  },
+  "fieldLink": "Link from the email",
+  "@fieldLink": {
+    "description": "Field label on \"Paste the link\"."
+  },
+  "errorFieldRequired": "Fill this in.",
+  "@errorFieldRequired": {
+    "description": "Under an empty field that must be filled."
+  },
+  "passwordRuleHelper": "{min} to {max} characters. You have {count}.",
+  "@passwordRuleHelper": {
+    "description": "Live hint under a new password. count is code points after NFKC, as the server counts (PLAN §10.2).",
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "createAccountIntro": "Use an email address you can open: we send it a link to confirm it's yours.",
+  "@createAccountIntro": {
+    "description": "Top of Create account."
+  },
+  "createAccountHaveOne": "I already have an account",
+  "@createAccountHaveOne": {
+    "description": "Button on Create account: go to Sign in."
+  },
+  "forgotPasswordBody": "Enter the email address of your account. If there's an account for it, we'll email the next steps there.",
+  "@forgotPasswordBody": {
+    "description": "Top of Forgot password. Must not say whether the address has an account (PLAN §10.2)."
+  },
+  "checkEmailTitle": "Check your email",
+  "@checkEmailTitle": {
+    "description": "\"Check your email\" screen title."
+  },
+  "checkEmailBody": "Look for an email from us at {email}. If one arrives, open it and follow its steps. The email says how long its link works.",
+  "@checkEmailBody": {
+    "description": "\"Check your email\", the same for every address (PLAN §10.2): it doesn't say whether an email was sent or how long a link lasts. email is the address typed.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "checkEmailNothing": "Nothing after a few minutes? Check your spam folder and that the address is right, then send again.",
+  "@checkEmailNothing": {
+    "description": "\"Check your email\": what to do if nothing arrives."
+  },
+  "checkEmailSentAgain": "Asked again. If an email is sent, it arrives in a few minutes.",
+  "@checkEmailSentAgain": {
+    "description": "Snackbar after \"Send again\", the same for every address."
+  },
+  "verifyBannerTitle": "Confirm your email address",
+  "@verifyBannerTitle": {
+    "description": "Verify banner title (Home and Settings › Account)."
+  },
+  "verifyBannerBody": "We sent a link to {email}. Until you confirm it, anyone who can open that inbox could reset your password and take over this account.",
+  "@verifyBannerBody": {
+    "description": "Verify banner: why it matters (PLAN §10.2's accepted risk). email is the account's address.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "verifyLinkSent": "If the address still needs confirming, a new link is on its way.",
+  "@verifyLinkSent": {
+    "description": "Snackbar after \"Send the link again\" on the verify banner."
+  },
+  "pasteLinkBody": "Copy the whole link from our email, then paste it here.",
+  "@pasteLinkBody": {
+    "description": "Top of \"Paste the link\"."
+  },
+  "pasteLinkEmpty": "There's nothing to paste. Copy the link first.",
+  "@pasteLinkEmpty": {
+    "description": "\"Paste the link\": the clipboard had no text."
+  },
+  "pasteLinkInvalid": "That isn't a link from our emails. Copy the whole link and try again.",
+  "@pasteLinkInvalid": {
+    "description": "\"Paste the link\": not one of our email links."
+  },
+  "linkIncomplete": "This link isn't complete. Copy the whole link from the email and paste it.",
+  "@linkIncomplete": {
+    "description": "An email-link screen opened without a usable link."
+  },
+  "linkWorking": "One moment…",
+  "@linkWorking": {
+    "description": "An email-link screen while its request runs."
+  },
+  "linkVerifyTitle": "Confirm your email",
+  "@linkVerifyTitle": {
+    "description": "Title of the verify-email link screen."
+  },
+  "linkVerifyDone": "Your email address is confirmed.",
+  "@linkVerifyDone": {
+    "description": "The verify-email link worked."
+  },
+  "linkResetTitle": "Choose a new password",
+  "@linkResetTitle": {
+    "description": "Title of the reset-password link screen."
+  },
+  "linkResetBody": "Choose a new password for your account. Every device signed in to it will be signed out.",
+  "@linkResetBody": {
+    "description": "Top of the reset-password link screen."
+  },
+  "linkResetDone": "Your password is changed, and every device was signed out. Sign in with your new password.",
+  "@linkResetDone": {
+    "description": "The reset-password link worked (every session ended)."
+  },
+  "linkConfirmEmailTitle": "Confirm your new email",
+  "@linkConfirmEmailTitle": {
+    "description": "Title of the confirm-email (address change) link screen."
+  },
+  "linkConfirmEmailDone": "Your new email address is confirmed. Use it to sign in from now on.",
+  "@linkConfirmEmailDone": {
+    "description": "The confirm-email link worked."
+  },
+  "linkRevertTitle": "Keep your old email",
+  "@linkRevertTitle": {
+    "description": "Title of the revert-email link screen (\"this wasn't me\", ADR-0029)."
+  },
+  "linkRevertBody": "Your account's email address was changed. If that wasn't you, keep your old address: this removes the account's password and Google sign-in and signs out every device. We then send your old address a link to choose a new password.",
+  "@linkRevertBody": {
+    "description": "Top of the revert-email link screen: what the revert does (ADR-0029)."
+  },
+  "linkRevertDone": "Your old address is back, and every device was signed out. Check that inbox for a link to choose a new password; it lasts 1 hour.",
+  "@linkRevertDone": {
+    "description": "The revert worked: the server sent a 1-hour password link to the old address (PasswordResetLink or AccountDeletionCancelled)."
+  },
+  "linkRestoreTitle": "Keep your account",
+  "@linkRestoreTitle": {
+    "description": "Title of the restore-account link screen (the deletion email's \"keep your account\" link)."
+  },
+  "linkRestoreBody": "Your account is set to be deleted. To keep it, choose a new password; that cancels the deletion.",
+  "@linkRestoreBody": {
+    "description": "Top of the restore-account link screen."
+  },
+  "linkRestoreDone": "Your account is kept. Sign in with your new password.",
+  "@linkRestoreDone": {
+    "description": "The restore-account link worked."
+  },
+  "settingsTitle": "Settings",
+  "@settingsTitle": {
+    "description": "Settings screen title and its row in More. Must match \"Settings, then Account\" in the emails."
+  },
+  "settingsAccount": "Account",
+  "@settingsAccount": {
+    "description": "Settings › Account row and screen title. Must match \"Settings, then Account\" in the emails."
+  },
+  "accountNotSignedIn": "Not signed in",
+  "@accountNotSignedIn": {
+    "description": "Settings › Account row subtitle when signed out."
+  },
+  "accountSignedOutBody": "You're not signed in on this phone.",
+  "@accountSignedOutBody": {
+    "description": "Settings › Account when signed out."
+  },
+  "accountEmailConfirmed": "Confirmed",
+  "@accountEmailConfirmed": {
+    "description": "Settings › Account: the address is confirmed."
+  },
+  "accountEmailNotConfirmed": "Not confirmed yet",
+  "@accountEmailNotConfirmed": {
+    "description": "Settings › Account: the address is not confirmed."
+  },
+  "accountSignInMethods": "Sign-in methods",
+  "@accountSignInMethods": {
+    "description": "Settings › Account section heading."
+  },
+  "accountPasswordSet": "Set",
+  "@accountPasswordSet": {
+    "description": "Settings › Account: the account has a password."
+  },
+  "accountPasswordNotSet": "Not set",
+  "@accountPasswordNotSet": {
+    "description": "Settings › Account: the account has no password."
+  },
+  "accountGoogle": "Google",
+  "@accountGoogle": {
+    "description": "Settings › Account: the Google sign-in row (a brand name; the emails write it in Latin letters in Urdu too)."
+  },
+  "accountGoogleAdded": "Added",
+  "@accountGoogleAdded": {
+    "description": "Settings › Account: Google is linked but has no display name."
+  },
+  "accountGoogleNotAdded": "Not added",
+  "@accountGoogleNotAdded": {
+    "description": "Settings › Account: Google is not linked."
+  },
+  "accountDevices": "Devices",
+  "@accountDevices": {
+    "description": "Settings › Account section heading for Sessions and Sign out."
+  },
+  "sessionsTitle": "Sessions",
+  "@sessionsTitle": {
+    "description": "Sessions screen title and its row."
+  },
+  "sessionsDetail": "The devices signed in to this account",
+  "@sessionsDetail": {
+    "description": "Sessions row subtitle."
+  },
+  "sessionThisDevice": "This device",
+  "@sessionThisDevice": {
+    "description": "Sessions: marks the current device."
+  },
+  "sessionDetails": "{platform} · version {version} · last active {lastSeen}",
+  "@sessionDetails": {
+    "description": "Sessions row: platform (Android or iOS), app version, and when it was last active (a localized date and time).",
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      },
+      "lastSeen": {
+        "type": "String"
+      }
+    }
+  },
+  "sessionSignOutDevice": "Sign out {device}",
+  "@sessionSignOutDevice": {
+    "description": "Sessions: tooltip of a device's sign-out button. device is its name.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "sessionSignOutDeviceTitle": "Sign out {device}?",
+  "@sessionSignOutDeviceTitle": {
+    "description": "Sessions: confirmation title. device is its name.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "signOutOthersTitle": "Sign out all other devices?",
+  "@signOutOthersTitle": {
+    "description": "Sessions: confirmation title."
+  },
+  "signOutDeviceBody": "To use this account there again, sign in on that device.",
+  "@signOutDeviceBody": {
+    "description": "Sessions: confirmation text."
+  },
+  "signOutConfirmTitle": "Sign out of this phone?",
+  "@signOutConfirmTitle": {
+    "description": "Settings › Account: confirmation title."
+  },
+  "signOutConfirmBody": "To use your account here again, you'll need to sign in.",
+  "@signOutConfirmBody": {
+    "description": "Settings › Account: confirmation text."
+  },
+  "signedOut": "Signed out",
+  "@signedOut": {
+    "description": "Snackbar after a sign-out."
   }
 }

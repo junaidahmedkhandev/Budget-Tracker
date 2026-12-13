@@ -135,5 +135,18 @@ void main() {
         expect('$error', isNot(contains('secretpw')));
       }
     });
+
+    test('counts what the rule counts, for the live hint', () {
+      expect(PasswordRule.count(''), 0);
+      expect(PasswordRule.count('abc'), 3);
+      // One code point outside the BMP is one, not two UTF-16 units.
+      expect(PasswordRule.count('a\u{1F600}'), 2);
+      // NFKC: the "ﬁ" ligature counts as the two letters it stands for.
+      expect(PasswordRule.count('\uFB01'), 2);
+      // Text NFKC can't take is counted raw.
+      expect(PasswordRule.count('a\uD800'), 2);
+      final huge = 'x' * (PasswordRule.maxRawLength + 1);
+      expect(PasswordRule.count(huge), huge.length);
+    });
   });
 }

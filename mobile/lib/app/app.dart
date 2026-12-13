@@ -7,14 +7,16 @@ import 'package:kitaab/core/design_system/app_theme.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:kitaab/dev/gallery/component_gallery.dart';
+import 'package:kitaab/features/account/application/email_link.dart';
 import 'package:kitaab/features/app_update/presentation/forced_update_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'app.g.dart';
 
-/// The app's router, with the redirect guards in order (PLAN §3.4): forced
-/// update first. Onboarding and app lock join in Phase 2.
+/// The app's router: an email link's token is taken out first, then the
+/// redirect guards run in order (PLAN §3.4): forced update first.
+/// Onboarding and app lock join in Phase 2.
 @Riverpod(keepAlive: true)
 GoRouter appRouter(Ref ref) {
   final refresh = ValueNotifier<int>(0);
@@ -29,8 +31,14 @@ GoRouter appRouter(Ref ref) {
     return state.matchedLocation == Routes.update ? Routes.home : null;
   }
 
+  final pendingLink = ref.read(pendingEmailLinkProvider);
   final router = buildRouter(
     rootNavigatorKey: GlobalKey<NavigatorState>(debugLabel: 'root'),
+    // An email link's token leaves the location before any page is built
+    // (2C plan §2.1). The router keeps no history or restoration data
+    // (MaterialApp.router has no restorationScopeId) and logs nothing
+    // (debugLogDiagnostics stays off).
+    captureLink: (location) => captureEmailLink(location, pendingLink),
     guards: [forcedUpdateGuard],
     refreshListenable: refresh,
     extraRoutes: [

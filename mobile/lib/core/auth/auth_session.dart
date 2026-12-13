@@ -6,7 +6,6 @@ import 'package:kitaab/core/api/generated/api.dart';
 import 'package:kitaab/core/auth/auth_secret_store.dart';
 import 'package:kitaab/core/auth/stored_session.dart';
 import 'package:kitaab/core/db/database_key.dart';
-import 'package:meta/meta.dart';
 import 'package:uuid/uuid.dart';
 
 /// Whether this device is signed in, and why it isn't.
@@ -349,7 +348,8 @@ class AuthSession {
   void _report(Object error, StackTrace stackTrace) =>
       _onError?.call(error, stackTrace);
 
-  @visibleForTesting
+  /// The current session generation: compare it before and after an awaited
+  /// call to drop an answer that belongs to a session since replaced or ended.
   int get generation => _generation;
 
   Future<void> dispose() => _changes.close();

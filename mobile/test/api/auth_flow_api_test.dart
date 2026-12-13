@@ -13,6 +13,7 @@ import 'package:kitaab/core/auth/auth_api.dart';
 import 'package:kitaab/core/auth/auth_interceptor.dart';
 import 'package:kitaab/core/auth/auth_service.dart';
 import 'package:kitaab/core/auth/auth_session.dart';
+import 'package:kitaab/features/account/application/email_link.dart';
 import 'package:uuid/uuid.dart';
 
 import '../helpers/map_auth_secret_store.dart';
@@ -25,10 +26,13 @@ import '../helpers/map_auth_secret_store.dart';
 /// order and share it.
 ///
 /// The server's rate limits are left as they are: a 429 is waited out
-/// (`Retry-After`, at most 65 s) and the call sent again. Each run sends two
-/// account emails, and the limit is 5 an hour per address: locally, restart
-/// the api container (`docker compose -f infra/docker-compose.yml restart
-/// api`) after two runs in an hour.
+/// (`Retry-After`, at most 65 s) and the call sent again. Each run makes
+/// three calls to endpoints under the account-email limit: the register, and
+/// `POST /v1/me/email` twice (the limiter counts the second call before the
+/// re-auth check refuses it). That limit is 5 an hour per IP address and 3 an
+/// hour per email address, so a second run within the hour goes over the
+/// per-IP limit: locally, restart the api container first (`docker compose -f
+/// infra/docker-compose.yml restart api`). CI starts a new one every run.
 void main() {
   final apiUrl = Platform.environment['KITAAB_API_URL'];
   final mailpitUrl =
@@ -339,12 +343,13 @@ final class Mailpit {
   final Dio _dio;
 
   /// The `{LinkBaseUrl}/<page>#u=<userId>&t=<token>` link in the newest
-  /// email to [to], waiting up to 30 s for it.
+  /// email to [to], waiting up to 30 s for it. It's read with the app's own
+  /// parser ([EmailLink.fromUri]), so the parser meets the real links.
   Future<({String userId, String token})> link({
     required String to,
     required String page,
   }) async {
-    final pattern = RegExp('/$page#u=([0-9a-fA-F-]+)&t=([A-Za-z0-9_-]+)');
+    final pattern = RegExp('https?://[^\\s<>"]+/$page#[^\\s<>"]+');
     for (var i = 0; i < 30; i++) {
       final list = await _dio.get<Map<String, Object?>>(
         '/api/v1/messages',
@@ -364,7 +369,11 @@ final class Mailpit {
         );
         final match = pattern.firstMatch('${full.data!['Text']}');
         if (match != null) {
-          return (userId: match.group(1)!, token: match.group(2)!);
+          final link = EmailLink.fromUri(Uri.parse(match.group(0)!));
+          if (link == null || link.page.path != page) {
+            throw StateError('The app refused the emailed $page link');
+          }
+          return (userId: link.userId, token: link.token);
         }
       }
       await Future<void>.delayed(const Duration(seconds: 1));
