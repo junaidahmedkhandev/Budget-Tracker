@@ -28,7 +28,7 @@ dependencies:
   package_info_plus: 10.2.2
   path_provider: 2.1.6
   riverpod_annotation: 4.0.8
-  sentry_flutter: 10.7.0
+  sentry_flutter: 10.8.0
   sqlite3: 3.9.2
   unorm_dart: 0.3.4
   url_launcher: 6.3.3
