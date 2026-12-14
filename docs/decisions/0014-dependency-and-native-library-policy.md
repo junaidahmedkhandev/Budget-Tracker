@@ -34,3 +34,16 @@ Android 15 and later. The Dart code generators all pin the same `analyzer` packa
 - D2's server-side PDF fallback would need a separately approved, permissively licensed library.
 - A dependency outside the allowlist fails CI until the owner approves it and it's added to the
   exception list with an ADR.
+
+## Amendment (owner, 2026-12-14): Google Play services for Google sign-in (ADR-0030)
+- **One exception to the PLAN §4.1 allowlist**: the Google libraries under Google's Android Software
+  Development Kit License that `google_sign_in_android` brings in (`googleid`, `play-services-auth` and
+  the Play services libraries they depend on; ADR-0030 lists each with its version). They're allowed only
+  through that plugin, unmodified, from Google's Maven repository, and our own Dart and Kotlin code
+  doesn't use them directly.
+- A newer version of the same libraries is covered while its licence stays the same, and is recorded in
+  PROGRESS. Any other Android library outside the allowlist still needs the owner's approval and an ADR.
+- **The licence gates don't cover Android (Gradle) libraries.** CI checks NuGet and Dart packages only.
+  Until a Gradle licence check exists (an open item in PROGRESS), every plugin update that changes the
+  Android dependency tree is checked by hand: `./gradlew :app:dependencies --configuration
+  devReleaseRuntimeClasspath` in `mobile/android`, then each new library's licence from its POM.

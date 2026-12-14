@@ -430,9 +430,14 @@ PROGRESS.md.
 - **LGPL-3.0**: allowed only for Hangfire: Hangfire.Core, Hangfire.AspNetCore and Hangfire.PostgreSql
   (ADR-0021). They must be the unmodified packages from NuGet, run server-side only, and never be
   distributed.
+- **Android Software Development Kit License**: allowed only for the Google libraries that
+  `google_sign_in_android` brings in (`googleid`, `play-services-auth` and the Play services libraries they
+  depend on; ADR-0030 lists each with its version), unmodified, from Google's Maven repository, and not used
+  directly by our code. A newer version is covered while its licence stays the same.
 - **Anything else** needs the owner's approval first.
 - CI enforces this: `nuget-license` with an allowlist for .NET, and `very_good_cli packages check
-  licenses` for Dart.
+  licenses` for Dart. Android (Gradle) libraries aren't checked by CI yet (ADR-0030): each plugin update is
+  checked by hand.
 - **Excluded by name**: MediatR, AutoMapper, FluentAssertions 8+, MassTransit 9+, QuestPDF,
   ImageSharp, direct references to Polly 9+ (Open Source Maintenance Fee).
 
@@ -517,7 +522,7 @@ test-vector catalog test checks the `schema.json` rules itself.
 | collection | 1.19.1 | BSD-3-Clause | Utilities |
 | sentry_flutter | 10.7.0 | MIT | Crash reporting |
 | posthog_flutter | 6.2.0 | MIT | Analytics (verify in Phase 2 that 6.x is no longer marked experimental; otherwise use the latest 5.x) |
-| google_sign_in | 7.2.0 | BSD-3-Clause | Google sign-in through Credential Manager |
+| google_sign_in | 7.2.0 | BSD-3-Clause | Google sign-in through Credential Manager; its Android libraries are under the Android SDK License (ADR-0030) |
 | package_info_plus / device_info_plus | 10.2.2 / 13.3.0 | BSD-3-Clause | App version (forced update), device name (sessions) |
 | connectivity_plus | 7.3.2 | BSD-3-Clause | Wi-Fi-only attachment uploads |
 | share_plus | 13.3.1 | BSD-3-Clause | Share sheet (CSV, backup) |
