@@ -8,22 +8,25 @@ part of 'app.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Where the app opens: Home, or "Restore from your account" after the
-/// database error screen's "Sign in to restore" (2C plan §2.3). The
+/// Where the app opens: Home, or the screen that says the data was set aside
+/// ([Routes.restoreFromAccount]) after the database error screen's "Sign in
+/// to restore" (2C plan §2.3). The
 /// startup sets it.
 
 @ProviderFor(launchLocation)
 final launchLocationProvider = LaunchLocationProvider._();
 
-/// Where the app opens: Home, or "Restore from your account" after the
-/// database error screen's "Sign in to restore" (2C plan §2.3). The
+/// Where the app opens: Home, or the screen that says the data was set aside
+/// ([Routes.restoreFromAccount]) after the database error screen's "Sign in
+/// to restore" (2C plan §2.3). The
 /// startup sets it.
 
 final class LaunchLocationProvider
     extends $FunctionalProvider<String, String, String>
     with $Provider<String> {
-  /// Where the app opens: Home, or "Restore from your account" after the
-  /// database error screen's "Sign in to restore" (2C plan §2.3). The
+  /// Where the app opens: Home, or the screen that says the data was set aside
+  /// ([Routes.restoreFromAccount]) after the database error screen's "Sign in
+  /// to restore" (2C plan §2.3). The
   /// startup sets it.
   LaunchLocationProvider._()
     : super(

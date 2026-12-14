@@ -931,7 +931,7 @@
   "@signInToRestoreTitle": {
     "description": "Confirmation before \"Sign in to restore\"."
   },
-  "signInToRestoreBody": "The app will start empty, and the data on this phone stays set aside, not deleted. Then sign in to your account. Your books come back from your account when sync arrives in an update.",
+  "signInToRestoreBody": "The app will start empty, and the data on this phone stays set aside, not deleted. You can sign in to your account, but books can't come back from it yet: that needs sync, which comes in a later update.",
   "@signInToRestoreBody": {
     "description": "\"Sign in to restore\" confirmation: until sync (Phase 3) nothing comes back yet, and the text says so."
   },
@@ -939,15 +939,15 @@
   "@signInToRestoreConfirm": {
     "description": "\"Sign in to restore\" confirmation button."
   },
-  "restoreFromAccountTitle": "Restore from your account",
+  "restoreFromAccountTitle": "Your data is set aside",
   "@restoreFromAccountTitle": {
     "description": "The screen the app opens on after \"Sign in to restore\"."
   },
-  "restoreFromAccountBody": "The data that couldn't be opened is set aside on this phone. Sign in to your account: your books come back when sync arrives in an update.",
+  "restoreFromAccountBody": "The data that couldn't be opened is set aside on this phone, under Settings › Set-aside data. You can sign in to your account, but books can't come back from it yet: that needs sync, which comes in a later update.",
   "@restoreFromAccountBody": {
     "description": "Restore from your account, signed out."
   },
-  "restoreFromAccountSignedIn": "Your account is signed in. Books come back when sync arrives in an update.",
+  "restoreFromAccountSignedIn": "Your account is signed in. Books can't come back from your account yet: that needs sync, which comes in a later update. What you set aside stays on this phone, under Settings › Set-aside data.",
   "@restoreFromAccountSignedIn": {
     "description": "Restore from your account, signed in (the wording from the 2C plan, for the owner to confirm)."
   },

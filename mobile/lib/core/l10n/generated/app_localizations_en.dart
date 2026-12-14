@@ -751,21 +751,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signInToRestoreBody =>
-      'The app will start empty, and the data on this phone stays set aside, not deleted. Then sign in to your account. Your books come back from your account when sync arrives in an update.';
+      'The app will start empty, and the data on this phone stays set aside, not deleted. You can sign in to your account, but books can\'t come back from it yet: that needs sync, which comes in a later update.';
 
   @override
   String get signInToRestoreConfirm => 'Set aside and sign in';
 
   @override
-  String get restoreFromAccountTitle => 'Restore from your account';
+  String get restoreFromAccountTitle => 'Your data is set aside';
 
   @override
   String get restoreFromAccountBody =>
-      'The data that couldn\'t be opened is set aside on this phone. Sign in to your account: your books come back when sync arrives in an update.';
+      'The data that couldn\'t be opened is set aside on this phone, under Settings › Set-aside data. You can sign in to your account, but books can\'t come back from it yet: that needs sync, which comes in a later update.';
 
   @override
   String get restoreFromAccountSignedIn =>
-      'Your account is signed in. Books come back when sync arrives in an update.';
+      'Your account is signed in. Books can\'t come back from your account yet: that needs sync, which comes in a later update. What you set aside stays on this phone, under Settings › Set-aside data.';
 
   @override
   String get setAsideTitle => 'Set-aside data';

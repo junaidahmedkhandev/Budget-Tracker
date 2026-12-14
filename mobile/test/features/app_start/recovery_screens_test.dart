@@ -3,6 +3,7 @@ import 'package:kitaab/app/app.dart';
 import 'package:kitaab/app/routes.dart';
 import 'package:kitaab/core/db/database_key_record.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
+import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:kitaab/features/account/presentation/sign_in_screen.dart';
 import 'package:kitaab/features/app_start/presentation/set_aside_data_screen.dart';
@@ -140,20 +141,33 @@ void main() {
       expect(location(app), Routes.home);
     });
 
-    testWidgets('signed in, it promises nothing before sync and Continue goes '
-        'home', (tester) async {
-      final app = await pumpAt(tester, signedIn: true);
+    testWidgets(
+      'signed in, it says books cannot come back yet and where the data '
+      'is, and Continue goes home',
+      (tester) async {
+        final app = await pumpAt(tester, signedIn: true);
 
-      expect(
-        find.byKey(const Key('restoreFromAccount.signedIn')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('sync arrives in an update'), findsOneWidget);
-      expect(find.byKey(const Key('restoreFromAccount.signIn')), findsNothing);
+        expect(
+          find.byKey(const Key('restoreFromAccount.signedIn')),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining("Books can't come back from your account yet"),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('under Settings › Set-aside data'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('restoreFromAccount.signIn')),
+          findsNothing,
+        );
 
-      await tapKey(tester, 'restoreFromAccount.continue');
-      expect(location(app), Routes.home);
-    });
+        await tapKey(tester, 'restoreFromAccount.continue');
+        expect(location(app), Routes.home);
+      },
+    );
 
     testWidgets('in Urdu, right to left', (tester) async {
       final app = await pumpAccountApp(
@@ -171,5 +185,32 @@ void main() {
 
       expect(location(app), Routes.home);
     });
+  });
+
+  test('no text of the flow promises books from the account before sync, in '
+      'English or Urdu, and the screen names where the set-aside data is', () {
+    for (final (locale, notYet) in [
+      ('en', "can't come back from"),
+      ('ur', 'ابھی'),
+    ]) {
+      final l10n = lookupAppLocalizations(Locale(locale));
+      final path = locale == 'en'
+          ? '${l10n.settingsTitle} › ${l10n.setAsideTitle}'
+          : '${l10n.settingsTitle}، پھر ${l10n.setAsideTitle}';
+      for (final text in [
+        l10n.signInToRestoreBody,
+        l10n.restoreFromAccountBody,
+        l10n.restoreFromAccountSignedIn,
+      ]) {
+        expect(text, contains(notYet), reason: '$locale: $text');
+      }
+      for (final text in [
+        l10n.restoreFromAccountBody,
+        l10n.restoreFromAccountSignedIn,
+      ]) {
+        expect(text, contains(path), reason: '$locale: $text');
+      }
+      expect(l10n.restoreFromAccountTitle, isNot(contains('account')));
+    }
   });
 }

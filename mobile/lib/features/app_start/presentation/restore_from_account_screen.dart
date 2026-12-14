@@ -14,9 +14,9 @@ import 'package:material_ui/material_ui.dart';
 /// Where the app opens after "Sign in to restore" on the database error
 /// screen (2C plan §2.3): the data was set aside and the app started empty.
 /// Signed out, it offers Sign in; signed in (the session lives in secure
-/// storage, not in the database), it says so. Either way the books come
-/// back only once sync arrives (Phase 3), and the text promises nothing
-/// sooner.
+/// storage, not in the database), it says so. Either way it says that books
+/// can't come back from the account yet (that needs sync, Phase 3) and that
+/// the set-aside data stays on this phone, under Settings › Set-aside data.
 class RestoreFromAccountScreen extends ConsumerWidget {
   const new({super.key});
 

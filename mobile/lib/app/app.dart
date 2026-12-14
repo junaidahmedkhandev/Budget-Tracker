@@ -16,8 +16,9 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'app.g.dart';
 
-/// Where the app opens: Home, or "Restore from your account" after the
-/// database error screen's "Sign in to restore" (2C plan §2.3). The
+/// Where the app opens: Home, or the screen that says the data was set aside
+/// ([Routes.restoreFromAccount]) after the database error screen's "Sign in
+/// to restore" (2C plan §2.3). The
 /// startup sets it.
 @Riverpod(keepAlive: true)
 String launchLocation(Ref ref) => Routes.home;

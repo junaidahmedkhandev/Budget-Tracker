@@ -1355,7 +1355,7 @@ abstract class AppLocalizations {
   /// "Sign in to restore" confirmation: until sync (Phase 3) nothing comes back yet, and the text says so.
   ///
   /// In en, this message translates to:
-  /// **'The app will start empty, and the data on this phone stays set aside, not deleted. Then sign in to your account. Your books come back from your account when sync arrives in an update.'**
+  /// **'The app will start empty, and the data on this phone stays set aside, not deleted. You can sign in to your account, but books can\'t come back from it yet: that needs sync, which comes in a later update.'**
   String get signInToRestoreBody;
 
   /// "Sign in to restore" confirmation button.
@@ -1367,19 +1367,19 @@ abstract class AppLocalizations {
   /// The screen the app opens on after "Sign in to restore".
   ///
   /// In en, this message translates to:
-  /// **'Restore from your account'**
+  /// **'Your data is set aside'**
   String get restoreFromAccountTitle;
 
   /// Restore from your account, signed out.
   ///
   /// In en, this message translates to:
-  /// **'The data that couldn\'t be opened is set aside on this phone. Sign in to your account: your books come back when sync arrives in an update.'**
+  /// **'The data that couldn\'t be opened is set aside on this phone, under Settings › Set-aside data. You can sign in to your account, but books can\'t come back from it yet: that needs sync, which comes in a later update.'**
   String get restoreFromAccountBody;
 
   /// Restore from your account, signed in (the wording from the 2C plan, for the owner to confirm).
   ///
   /// In en, this message translates to:
-  /// **'Your account is signed in. Books come back when sync arrives in an update.'**
+  /// **'Your account is signed in. Books can\'t come back from your account yet: that needs sync, which comes in a later update. What you set aside stays on this phone, under Settings › Set-aside data.'**
   String get restoreFromAccountSignedIn;
 
   /// The set-aside data screen's title, and its row in Settings.

@@ -72,7 +72,8 @@ class DatabaseErrorApp extends StatelessWidget {
 ///
 /// For every database failure but a full disk, "Sign in to restore" sets the
 /// data aside as start fresh does (after a confirmation), and the app opens on
-/// "Restore from your account" (2C; the resync itself is Phase 3). When data
+/// a screen that says so and offers Sign in. Books come back from the account
+/// only once sync exists (Phase 3); the texts say so. When data
 /// was set aside before, its manager is a tap away: restore or delete (2C).
 /// Restore from a backup file comes in Phase 6.
 class DatabaseErrorScreen extends StatefulWidget {
