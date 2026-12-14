@@ -7,12 +7,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/app/app.dart';
 import 'package:kitaab/app/routes.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
+import 'package:kitaab/core/db/database_key_record.dart';
+import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
+import 'package:kitaab/features/app_start/application/set_aside_data.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/account_app.dart';
 import '../helpers/auth_fixtures.dart';
 import '../helpers/fake_google.dart';
+import '../helpers/fake_set_aside_data.dart';
 import '../helpers/test_app.dart';
 import 'golden_matrix.dart';
 
@@ -23,7 +27,9 @@ import 'golden_matrix.dart';
 /// sheet, and done with what was removed), change email and its answer,
 /// delete account, and the deleted-account screen. Push 5: Sign in with
 /// Continue with Google, Settings › Account › Google (to add; linked; the
-/// only way to sign in), and the re-auth sheet with Confirm with Google.
+/// only way to sign in), and the re-auth sheet with Confirm with Google. Push
+/// 6: Settings with the set-aside data row, and where "Sign in to restore"
+/// opens, signed out and signed in.
 void main() {
   const phone = Size(360, 760);
   const email = 'ayesha@example.com';
@@ -390,6 +396,40 @@ void main() {
             await _tap(tester, 'deleteAccount.submit');
           },
         ),
+        (
+          'settings_set_aside',
+          (tester, urdu) async {
+            final app = await _pump(
+              tester,
+              urdu: urdu,
+              signedIn: true,
+              setAside: FakeSetAsideData([
+                SetAsideFile(
+                  file: 'kitaab.db.set-aside-20261201T093000-0a1b2c3d',
+                  reason: SetAsideReason.startFresh,
+                  at: DateTime.utc(2026, 12, 1, 9, 30),
+                  bytes: 2 * 1024 * 1024,
+                  hasKey: true,
+                ),
+              ]),
+            );
+            await app.go(tester, Routes.settings);
+          },
+        ),
+        (
+          'restore_from_account_signed_out',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu);
+            await app.go(tester, Routes.restoreFromAccount);
+          },
+        ),
+        (
+          'restore_from_account_signed_in',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu, signedIn: true);
+            await app.go(tester, Routes.restoreFromAccount);
+          },
+        ),
       ];
 
   for (final variant in goldenVariants) {
@@ -460,8 +500,10 @@ Future<AccountApp> _pump(
   Map<String, Object?>? me,
   ResponseBody? Function(RequestOptions request)? respond,
   bool google = false,
+  SetAsideData? setAside,
 }) => pumpAccountApp(
   tester,
+  setAside: setAside,
   signedIn: signedIn,
   me: me,
   respond: respond,
