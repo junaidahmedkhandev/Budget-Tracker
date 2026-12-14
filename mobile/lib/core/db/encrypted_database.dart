@@ -102,6 +102,11 @@ DatabaseUnavailable databaseFailureOf(Object error) {
   while (cause is DriftRemoteException) {
     cause = cause.remoteCause;
   }
+  if (cause is _KeyCheckFailed) {
+    // A key check's scratch copy failed: classified as the copy's own
+    // file-system error (a full disk, say).
+    cause = cause.cause;
+  }
   return switch (cause) {
     DatabaseUnavailable() => cause,
     KeyStoreWriteFailed(:final platformCode) => DatabaseUnavailable(
@@ -190,6 +195,10 @@ enum DatabaseStep {
 
   /// The key entry of a deleted set-aside database was removed.
   keyDeleted,
+
+  /// A copy of a database (or of its journal) was made in a scratch folder
+  /// to try a key on: deleted when the check ends, or by the next open.
+  keyCheckCopied,
 }
 
 typedef DatabaseStepHook = void Function(DatabaseStep step);
@@ -217,6 +226,7 @@ Future<OpenedDatabase> openEncryptedDatabase({
   @visibleForTesting DatabaseStepHook? debugAfterStep,
 }) => _classified(() async {
   final folder = await _DatabaseFolder.open(filesDirectory, debugAfterStep);
+  folder.sweepKeyChecks();
   final record = await folder.finishPending(await folder.readOrRebuild(keys));
   final currentKey = record?.currentKey ?? legacyDatabaseKeyName;
 
@@ -260,6 +270,7 @@ Future<OpenedDatabase> startFreshDatabase({
   @visibleForTesting DatabaseStepHook? debugAfterStep,
 }) => _classified(() async {
   final folder = await _DatabaseFolder.open(filesDirectory, debugAfterStep);
+  folder.sweepKeyChecks();
   DatabaseKeyRecord? record;
   String? oldKey;
   try {
@@ -743,14 +754,21 @@ final class _DatabaseFolder {
   }
 
   /// The stored entry that opens `kitaab.db`, if any; null when none does
-  /// or the file can't be read.
+  /// or the file can't be read. A key check that can't make its scratch copy
+  /// throws instead: start fresh must not set the file aside without its key.
   Future<String?> keyOpeningDatabase(List<String> names, KeyStore keys) async {
     if (!databaseExists) {
       return null;
     }
     try {
       return (await _keyOpening(database, names, keys)).name;
-    } on Object {
+    } on _KeyCheckFailed catch (failed) {
+      throw failed.cause;
+    } on SqliteException {
+      return null;
+    } on FileSystemException {
+      return null;
+    } on DatabaseUnavailable {
       return null;
     }
   }
@@ -794,16 +812,24 @@ final class _DatabaseFolder {
   ) async {
     try {
       return (await _keyOpening(file, names, keys)).name;
-    } on Object {
+    } on _KeyCheckFailed catch (failed) {
+      // No scratch copy (a full disk, say): reported like any other open
+      // failure, so no file is recorded without the key that opens it.
+      throw failed.cause;
+    } on SqliteException {
+      return null;
+    } on FileSystemException {
+      return null;
+    } on DatabaseUnavailable {
       return null;
     }
   }
 
   /// The first of [names] whose key opens [file], and the code of the first
-  /// entry that couldn't be read. A key whose pages turn out damaged still
-  /// counts (it decrypted the header); `SQLITE_NOTADB` means it isn't the
-  /// one. Other errors are thrown.
-  static Future<({String? name, String? unreadable})> _keyOpening(
+  /// entry that couldn't be read. Every key is tried on copies only
+  /// ([_firstOpening]), so a wrong key never touches the real files.
+  /// Other errors are thrown.
+  Future<({String? name, String? unreadable})> _keyOpening(
     File file,
     List<String> names,
     KeyStore keys,
@@ -812,6 +838,7 @@ final class _DatabaseFolder {
       return (name: null, unreadable: null);
     }
     String? unreadable;
+    final candidates = <(String, DatabaseKey)>[];
     for (final name in names) {
       switch (await keys.read(name)) {
         case SecretUnreadable(:final platformCode):
@@ -819,13 +846,131 @@ final class _DatabaseFolder {
         case SecretAbsent():
           break;
         case SecretPresent(:final value):
-          final key = DatabaseKey.tryParse(value);
-          if (key != null && _opens(file, key) != _Opens.no) {
-            return (name: name, unreadable: null);
+          if (DatabaseKey.tryParse(value) case final key?) {
+            candidates.add((name, key));
           }
       }
     }
-    return (name: null, unreadable: unreadable);
+    final match = await _firstOpening(file, [
+      for (final (_, key) in candidates) key,
+    ]);
+    if (match == null) {
+      return (name: null, unreadable: unreadable);
+    }
+    return (name: candidates[match.index].$1, unreadable: null);
+  }
+
+  /// Folders for key checks start with this; the next open deletes any a
+  /// killed process left.
+  static const _keyCheckPrefix = 'key-check-';
+
+  /// Deletes the scratch folders of key checks a killed process left.
+  /// Called only where the database is opened, before anything else runs,
+  /// so no check in progress can lose its folder.
+  void sweepKeyChecks() {
+    for (final entry in directory.listSync(followLinks: false)) {
+      if (entry is Directory &&
+          entry.uri.pathSegments
+              .lastWhere((segment) => segment.isNotEmpty)
+              .startsWith(_keyCheckPrefix)) {
+        try {
+          entry.deleteSync(recursive: true);
+        } on FileSystemException {
+          // Tried again at the next open.
+        }
+      }
+    }
+  }
+
+  /// Which of [candidates], if any, opens the encrypted [file], judged on
+  /// copies in a scratch folder so a wrong key never touches the real files
+  /// (ADR-0002 amendment). In SQLite3 Multiple Ciphers 2.7.1 a wrong key
+  /// fails page 1's MAC with `SQLITE_NOTADB`, but any other page's with
+  /// `SQLITE_CORRUPT`; and with a hot journal, SQLite rolls the journal back
+  /// before it reads page 1: it truncates the file to its size before the
+  /// interrupted transaction, then fails on the first record that isn't
+  /// page 1 with `SQLITE_CORRUPT`. So:
+  /// 1. Each key opens a copy of the file alone, read-only: without a
+  ///    journal the first page decrypted is page 1, so a wrong key always
+  ///    ends in `SQLITE_NOTADB`, and a key that gets past it is the right
+  ///    one (`yes`, or `damaged` when later pages fail).
+  /// 2. If no key opened it cleanly and the file has a journal (an
+  ///    interrupted write, which can leave page 1 half-written): a key that
+  ///    step 1 found damaged, or else each key, opens fresh copies of the
+  ///    file and its journal, rollback included. Only a clean open counts
+  ///    here: `SQLITE_CORRUPT` is what a wrong key gives with a journal.
+  /// The scratch folder is deleted at the end. A copy that can't be made
+  /// (a full disk, say) throws [_KeyCheckFailed], with the real files
+  /// untouched.
+  Future<({int index, _Opens opens})?> _firstOpening(
+    File file,
+    List<DatabaseKey> candidates,
+  ) async {
+    if (candidates.isEmpty) {
+      return null;
+    }
+    final Directory scratch;
+    try {
+      scratch = await Directory(
+        _file('$_keyCheckPrefix${_stamp()}-${_randomHex()}').path,
+      ).create();
+    } on FileSystemException catch (error) {
+      throw _KeyCheckFailed(error);
+    }
+    try {
+      final copy = File(
+        '${scratch.path}${Platform.pathSeparator}$databaseFileName',
+      );
+      final journal = File('${file.path}-journal');
+
+      Future<void> copyIn({required bool withJournal}) async {
+        try {
+          for (final suffix in _companions) {
+            final stale = File('${copy.path}$suffix');
+            if (stale.existsSync()) {
+              stale.deleteSync();
+            }
+          }
+          await file.copy(copy.path);
+          if (withJournal) {
+            await journal.copy('${copy.path}-journal');
+          }
+          _afterStep?.call(DatabaseStep.keyCheckCopied);
+        } on FileSystemException catch (error) {
+          throw _KeyCheckFailed(error);
+        }
+      }
+
+      await copyIn(withJournal: false);
+      ({int index, _Opens opens})? found;
+      for (var index = 0; index < candidates.length; index++) {
+        final opens = _opens(copy, candidates[index], readOnly: true);
+        if (opens != _Opens.no) {
+          found = (index: index, opens: opens);
+          break;
+        }
+      }
+      if (found?.opens == _Opens.yes || !_exists(journal.path)) {
+        return found;
+      }
+      final retry = switch (found) {
+        (:final index, opens: _) => [index],
+        null => [for (var index = 0; index < candidates.length; index++) index],
+      };
+      for (final index in retry) {
+        await copyIn(withJournal: true);
+        if (_opens(copy, candidates[index]) == _Opens.yes) {
+          return (index: index, opens: _Opens.yes);
+        }
+      }
+      return found;
+    } finally {
+      try {
+        scratch.deleteSync(recursive: true);
+      } on FileSystemException {
+        // The next open deletes it.
+      }
+    }
   }
 
   /// `yyyyMMddTHHmmss` in a set-aside file's name, as UTC.
@@ -881,12 +1026,18 @@ final class _DatabaseFolder {
     if (_isPlaintext(target)) {
       throw const SetAsideNotRestorable(SetAsideRestoreProblem.keyDoesNotOpen);
     }
-    switch (_opens(target, key)) {
+    final ({int index, _Opens opens})? found;
+    try {
+      found = await _firstOpening(target, [key]);
+    } on _KeyCheckFailed catch (failed) {
+      throw failed.cause;
+    }
+    switch (found?.opens) {
       case _Opens.yes:
         return (name: name, key: key);
       case _Opens.damaged:
         throw const SetAsideNotRestorable(SetAsideRestoreProblem.damaged);
-      case _Opens.no:
+      case _Opens.no || null:
         throw const SetAsideNotRestorable(
           SetAsideRestoreProblem.keyDoesNotOpen,
         );
@@ -963,14 +1114,17 @@ const _plaintextHeader = 'SQLite format 3\u0000';
 
 /// Proves [key] opens [file], or throws the classified reason. A plaintext
 /// file is refused without being opened.
-void _check(File file, DatabaseKey key) {
+void _check(File file, DatabaseKey key, {bool readOnly = false}) {
   if (_isPlaintext(file)) {
     throw const DatabaseUnavailable(
       DatabaseUnavailableReason.fileDamaged,
       'plaintext',
     );
   }
-  final database = sqlite3.open(file.path);
+  final database = sqlite3.open(
+    file.path,
+    mode: readOnly ? OpenMode.readOnly : OpenMode.readWriteCreate,
+  );
   try {
     unlockConnection(database, key);
   } finally {
@@ -990,14 +1144,16 @@ bool _isPlaintext(File file) {
 
 enum _Opens { yes, damaged, no }
 
-/// Whether [key] opens the encrypted [file]: `SQLITE_NOTADB` means no;
-/// `SQLITE_CORRUPT` means it decrypted the header but pages are damaged.
-/// Other errors are thrown. Opened as a normal open does (read and write,
-/// so a hot journal is rolled back): read-only, SQLite refuses a database
-/// with a hot journal (`SQLITE_READONLY_ROLLBACK`) whatever the key.
-_Opens _opens(File file, DatabaseKey key) {
+/// What [key] does to the encrypted [file], which is always a scratch copy
+/// ([_DatabaseFolder._firstOpening]): `SQLITE_NOTADB` is `no`,
+/// `SQLITE_CORRUPT` `damaged`; other errors are thrown. What `damaged`
+/// proves depends on the copy: without a journal, that the key is the right
+/// one (it got past page 1); with one, nothing (a wrong key fails a journal
+/// record that way). [readOnly] for a copy without a journal, so the copy is
+/// never written and serves every key.
+_Opens _opens(File file, DatabaseKey key, {bool readOnly = false}) {
   try {
-    _check(file, key);
+    _check(file, key, readOnly: readOnly);
     return _Opens.yes;
   } on SqliteException catch (error) {
     return switch (error.resultCode) {
@@ -1006,4 +1162,12 @@ _Opens _opens(File file, DatabaseKey key) {
       _ => throw error,
     };
   }
+}
+
+/// A key check couldn't make its scratch copy; the real files are untouched.
+/// [cause] is reported like any other open failure.
+final class _KeyCheckFailed implements Exception {
+  const new(this.cause);
+
+  final FileSystemException cause;
 }

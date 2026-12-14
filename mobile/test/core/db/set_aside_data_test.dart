@@ -9,6 +9,7 @@ import 'package:kitaab/core/db/database_key.dart';
 import 'package:kitaab/core/db/database_key_record.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 import '../../helpers/map_key_store.dart';
 
@@ -265,6 +266,266 @@ void main() {
           );
         },
       );
+    });
+  });
+
+  // Owner's push 6 review: a wrong key tried on a database with a hot
+  // journal. In SQLite3 Multiple Ciphers 2.7.1 it fails the first journal
+  // record that isn't page 1 with SQLITE_CORRUPT (not SQLITE_NOTADB), after
+  // SQLite has truncated the file; so keys are tried on copies only.
+  group('a hot journal', () {
+    const wrongName = 'db.key.00000000T000000.00000000';
+    final wrong = DatabaseKey.generate();
+    late String rightName;
+    late DatabaseKey right;
+    late int committedSize;
+    late int hotSize;
+
+    File db() => inFolder(databaseFileName);
+    File journal() => inFolder('$databaseFileName-journal');
+    List<String> keyChecks() =>
+        folderNames().where((name) => name.startsWith('key-check-')).toList();
+
+    /// `kitaab.db` with `probe` committed as "committed", then a
+    /// transaction that changed it to "uncommitted" and added about 300
+    /// pages, stopped before its commit: the database and its journal as a
+    /// crash leaves them (copied while the transaction was open, which the
+    /// original then rolled back). A small page cache makes SQLite write the
+    /// changed pages to the file before the commit.
+    Future<void> createHotJournal() async {
+      await writeProbe(
+        await openEncryptedDatabase(filesDirectory: files, keys: keys),
+        'committed',
+      );
+      rightName = record()!.currentKey;
+      right = DatabaseKey.tryParse(keys.values[rightName])!;
+      committedSize = db().lengthSync();
+      final held = Directory('${files.path}/held')..createSync();
+      final writer = sqlite3.open(db().path);
+      try {
+        unlockConnection(writer, right);
+        writer
+          ..execute('PRAGMA cache_size = 2')
+          ..execute('BEGIN')
+          ..execute(
+            "UPDATE kv_settings SET value = 'uncommitted' "
+            "WHERE key = 'probe'",
+          )
+          ..execute('CREATE TABLE filler(x BLOB)');
+        for (var i = 0; i < 300; i++) {
+          writer.execute('INSERT INTO filler VALUES (randomblob(1000))');
+        }
+        db().copySync('${held.path}/db');
+        journal().copySync('${held.path}/journal');
+        writer.execute('ROLLBACK');
+      } finally {
+        writer.close();
+      }
+      File('${held.path}/db').copySync(db().path);
+      File('${held.path}/journal').copySync(journal().path);
+      held.deleteSync(recursive: true);
+      hotSize = db().lengthSync();
+    }
+
+    /// The files really hold a half-written change that the right key rolls
+    /// back: the uncommitted pages reached the file, and on a copy of the
+    /// pair the right key reads the committed data, removes the journal and
+    /// shrinks the file back. So the tests below can't pass on files that
+    /// need no rollback.
+    void expectHot() {
+      expect(hotSize, greaterThan(committedSize + 200 * 1024));
+      expect(journal().existsSync(), isTrue);
+      final proof = Directory('${files.path}/proof')..createSync();
+      try {
+        final copy = File('${proof.path}/$databaseFileName');
+        db().copySync(copy.path);
+        journal().copySync('${copy.path}-journal');
+        final reader = sqlite3.open(copy.path);
+        try {
+          unlockConnection(reader, right);
+          expect(
+            reader
+                .select("SELECT value FROM kv_settings WHERE key = 'probe'")
+                .single['value'],
+            'committed',
+          );
+          expect(
+            reader.select(
+              "SELECT name FROM sqlite_master WHERE name = 'filler'",
+            ),
+            isEmpty,
+          );
+        } finally {
+          reader.close();
+        }
+        expect(File('${copy.path}-journal').existsSync(), isFalse);
+        expect(copy.lengthSync(), committedSize);
+      } finally {
+        proof.deleteSync(recursive: true);
+      }
+    }
+
+    /// A damaged record, and a wrong key entry listed before the right one.
+    Future<void> arrangeRebuild() async {
+      await createHotJournal();
+      keys.values[wrongName] = wrong.hex;
+      recordFile().writeAsStringSync('{not json');
+    }
+
+    test('a wrong key on it fails with SQLITE_CORRUPT and truncates the '
+        'file, which is why keys are tried on copies', () async {
+      await createHotJournal();
+      expectHot();
+      final journalBytes = journal().readAsBytesSync();
+
+      final opener = sqlite3.open(db().path);
+      try {
+        expect(
+          () => unlockConnection(opener, wrong),
+          throwsA(
+            isA<SqliteException>().having(
+              (e) => e.resultCode,
+              'resultCode',
+              SqlError.SQLITE_CORRUPT,
+            ),
+          ),
+        );
+      } finally {
+        opener.close();
+      }
+      // SQLite cut the uncommitted pages off before it found the key wrong;
+      // the journal is kept, so the right key still rolls back.
+      expect(db().lengthSync(), committedSize);
+      expect(journal().readAsBytesSync(), journalBytes);
+      expect(await openAndProbe(), 'committed');
+    });
+
+    test(
+      'with a damaged key record, a wrong key tried first is never '
+      'recorded: the right one is, and the last committed data opens',
+      () async {
+        await arrangeRebuild();
+        expectHot();
+        expect((await keys.databaseKeyNames()).first, wrongName);
+
+        expect(await openAndProbe(), 'committed');
+
+        expect(record()!.currentKey, rightName);
+        expect(journal().existsSync(), isFalse);
+        expect(keyChecks(), isEmpty);
+        final reader = openWith(db(), right);
+        try {
+          expect(
+            await reader
+                .customSelect(
+                  "SELECT name FROM sqlite_master WHERE name = 'filler'",
+                )
+                .get(),
+            isEmpty,
+          );
+        } finally {
+          await reader.close();
+        }
+      },
+    );
+
+    test('killed between any two steps of the rebuild, the real files are '
+        'as they were, and the next start deletes the copies and opens the '
+        'committed data with the right key', () async {
+      await killAtEveryStep(
+        arrange: arrangeRebuild,
+        action: (hook) async {
+          final opened = await openEncryptedDatabase(
+            filesDirectory: files,
+            keys: keys,
+            debugAfterStep: hook,
+          );
+          await opened.executor.close();
+        },
+        check: (killAt) async {
+          // Only the open after the record names the right key rolls back.
+          expect(db().lengthSync(), hotSize, reason: 'step $killAt');
+          expect(journal().existsSync(), isTrue, reason: 'step $killAt');
+
+          expect(await openAndProbe(), 'committed', reason: 'step $killAt');
+          expect(record()!.currentKey, rightName, reason: 'step $killAt');
+          expect(keyChecks(), isEmpty, reason: 'step $killAt');
+        },
+      );
+    });
+
+    test('a key check that cannot make its copy (a full disk) is reported '
+        'like any other open failure, and changes nothing', () async {
+      await arrangeRebuild();
+      void diskFull(DatabaseStep step) {
+        if (step == DatabaseStep.keyCheckCopied) {
+          throw const FileSystemException(
+            'copy',
+            'kitaab.db',
+            OSError('No space left on device', 28),
+          );
+        }
+      }
+
+      await expectLater(
+        openEncryptedDatabase(
+          filesDirectory: files,
+          keys: keys,
+          debugAfterStep: diskFull,
+        ),
+        unavailable(DatabaseUnavailableReason.diskFull, 'fs:28'),
+      );
+      await expectLater(
+        startFreshDatabase(
+          filesDirectory: files,
+          keys: keys,
+          debugAfterStep: diskFull,
+        ),
+        unavailable(DatabaseUnavailableReason.diskFull, 'fs:28'),
+      );
+
+      expect(recordFile().readAsStringSync(), '{not json');
+      expect(db().lengthSync(), hotSize);
+      expect(journal().existsSync(), isTrue);
+      expect(
+        folderNames().where((name) => name.contains('.damaged-')),
+        isEmpty,
+      );
+      expect(keyChecks(), isEmpty);
+      expect(await openAndProbe(), 'committed');
+    });
+
+    test('a set-aside file with a hot journal is checked on copies, then '
+        'restored with its key, and its committed data opens', () async {
+      await createHotJournal();
+      expectHot();
+      await (await startFreshDatabase(
+        filesDirectory: files,
+        keys: keys,
+      )).executor.close();
+      final aside = record()!.setAside.single;
+      final asideSize = inFolder(aside.file).lengthSync();
+      expect(asideSize, hotSize);
+
+      expect(
+        await checkSetAsideRestorable(
+          filesDirectory: files,
+          keys: keys,
+          file: aside.file,
+        ),
+        isNull,
+      );
+      expect(inFolder(aside.file).lengthSync(), asideSize);
+      expect(inFolder('${aside.file}-journal').existsSync(), isTrue);
+      expect(keyChecks(), isEmpty);
+
+      await (await restoreSetAsideDatabase(
+        filesDirectory: files,
+        keys: keys,
+        file: aside.file,
+      )).executor.close();
+      expect(await openAndProbe(), 'committed');
+      expect(record()!.currentKey, rightName);
     });
   });
 
