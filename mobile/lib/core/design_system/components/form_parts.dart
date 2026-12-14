@@ -159,7 +159,8 @@ class NoticeBanner extends StatelessWidget {
 /// A form's main button. While [busy] it shows progress and can't be
 /// pressed again; with [waitSeconds] it counts down a 429's `Retry-After`
 /// instead of its label. A [destructive] one (deleting the account) is in the
-/// theme's error colors, and its label says what it does (PLAN §12.4).
+/// theme's error colors, and its label says what it does (PLAN §12.4). An
+/// [outlined] one is a form's other way on (Continue with Google).
 class ProgressButton extends StatelessWidget {
   const new({
     required this.label,
@@ -167,20 +168,38 @@ class ProgressButton extends StatelessWidget {
     this.busy = false,
     this.waitSeconds,
     this.destructive = false,
+    this.outlined = false,
     super.key,
-  });
+  }) : assert(
+         !(destructive && outlined),
+         'A destructive action is a filled button.',
+       );
 
   final String label;
   final VoidCallback? onPressed;
   final bool busy;
   final int? waitSeconds;
   final bool destructive;
+  final bool outlined;
 
   @override
   Widget build(BuildContext context) {
     final waiting = waitSeconds != null && waitSeconds! > 0;
     final text = waiting ? context.l10n.actionRetryIn(waitSeconds!) : label;
     final scheme = Theme.of(context).colorScheme;
+    final pressed = busy || waiting ? null : onPressed;
+    final child = busy
+        ? Semantics(
+            label: label,
+            child: const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          )
+        : Text(text, textAlign: TextAlign.center);
+    if (outlined) {
+      return OutlinedButton(onPressed: pressed, child: child);
+    }
     return FilledButton(
       style: destructive
           ? FilledButton.styleFrom(
@@ -188,16 +207,8 @@ class ProgressButton extends StatelessWidget {
               foregroundColor: scheme.onError,
             )
           : null,
-      onPressed: busy || waiting ? null : onPressed,
-      child: busy
-          ? Semantics(
-              label: label,
-              child: const SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          : Text(text, textAlign: TextAlign.center),
+      onPressed: pressed,
+      child: child,
     );
   }
 }

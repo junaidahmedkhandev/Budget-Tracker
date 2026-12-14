@@ -333,6 +333,12 @@ abstract final class GallerySamples {
             destructive: true,
             onPressed: () {},
           ),
+          const SizedBox(height: AppSpacing.sm),
+          ProgressButton(
+            label: urdu ? 'Google کے ساتھ جاری رکھیں' : 'Continue with Google',
+            outlined: true,
+            onPressed: () {},
+          ),
         ],
       ),
     ),

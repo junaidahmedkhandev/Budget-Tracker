@@ -4,6 +4,7 @@ import 'package:kitaab/core/auth/auth_api.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/auth/auth_service.dart';
 import 'package:kitaab/core/auth/auth_session.dart';
+import 'package:kitaab/core/auth/google_id_tokens.dart';
 import 'package:kitaab/features/account/application/account_profile.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -26,14 +27,24 @@ final class ReauthDone<T> extends ReauthStep<T> {
 /// with a re-auth token. With [fromAction] true the call was sent once and
 /// refused; [problem]'s `auth_reauth_required` means "confirm again".
 final class ReauthFailed<T> extends ReauthStep<T> {
-  const new(this.problem, {required this.fromAction});
+  const new(this.problem, {required this.fromAction, this.withGoogle = false});
 
   final ApiProblem problem;
   final bool fromAction;
 
+  /// The re-auth was with a Google account, not the password.
+  final bool withGoogle;
+
   /// The password typed into the re-auth isn't the account's.
   bool get wrongPassword =>
-      !fromAction && problem.code == 'auth_invalid_credentials';
+      !withGoogle && !fromAction && problem.code == _invalidCredentials;
+
+  /// The Google account chosen for the re-auth isn't the one linked to this
+  /// account (it doesn't count toward the five wrong passwords).
+  bool get wrongGoogleAccount =>
+      withGoogle && !fromAction && problem.code == _invalidCredentials;
+
+  static const _invalidCredentials = 'auth_invalid_credentials';
 
   /// The call refused the token: a new re-auth is needed, never the old token.
   bool get confirmAgain => fromAction && problem.code == _reauthRequired;
@@ -49,7 +60,8 @@ final class ReauthSignedOut<T> extends ReauthStep<T> {
 }
 
 /// The account actions behind a re-auth (2C plan §2): change or add the
-/// password, change the address, delete the account.
+/// password, change the address, add or remove Google sign-in, delete the
+/// account.
 ///
 /// A re-auth token lives in one local variable for one call: it's sent once
 /// in `X-Reauth-Token`, never stored, and never sent again, whatever the
@@ -73,18 +85,68 @@ class AccountActions {
     ReauthPurpose purpose,
     String password,
     Future<T> Function(String reauthToken) call,
-  ) async {
+  ) => _reauthThen(
+    () => service.reauthWithPassword(purpose, password),
+    call,
+    withGoogle: false,
+  );
+
+  /// The same with a Google ID token of the account's own Google account
+  /// ([GoogleIdTokens.pick]); not for [ReauthPurpose.linkGoogle].
+  Future<ReauthStep<T>> withGoogle<T>(
+    ReauthPurpose purpose,
+    String idToken,
+    Future<T> Function(String reauthToken) call,
+  ) => _reauthThen(
+    () => service.reauthWithGoogle(purpose, idToken),
+    call,
+    withGoogle: true,
+  );
+
+  /// `POST /v1/me/google`: links the Google account of [idToken], chosen
+  /// before the re-auth. The account is fetched again afterwards.
+  Future<void> linkGoogle(String idToken, String reauthToken) async {
+    await api.linkGoogle(
+      LinkGoogleRequest(idToken: idToken),
+      reauthToken: reauthToken,
+    );
+    await _refreshQuietly();
+  }
+
+  /// `DELETE /v1/me/google`: removes Google sign-in while a password
+  /// remains, and every other session ends. The account is fetched again
+  /// afterwards.
+  Future<void> unlinkGoogle(String reauthToken) async {
+    await api.unlinkGoogle(reauthToken: reauthToken);
+    await _refreshQuietly();
+  }
+
+  Future<ReauthStep<T>> _reauthThen<T>(
+    Future<String> Function() reauth,
+    Future<T> Function(String reauthToken) call, {
+    required bool withGoogle,
+  }) async {
     final generation = session.generation;
     final String reauthToken;
     try {
-      reauthToken = await service.reauthWithPassword(purpose, password);
+      reauthToken = await reauth();
     } on ApiProblem catch (problem) {
-      return _failed(problem, generation, fromAction: false);
+      return _failed(
+        problem,
+        generation,
+        fromAction: false,
+        withGoogle: withGoogle,
+      );
     }
     try {
       return ReauthDone(await call(reauthToken));
     } on ApiProblem catch (problem) {
-      return _failed(problem, generation, fromAction: true);
+      return _failed(
+        problem,
+        generation,
+        fromAction: true,
+        withGoogle: withGoogle,
+      );
     }
   }
 
@@ -127,11 +189,16 @@ class AccountActions {
     ApiProblem problem,
     int generation, {
     required bool fromAction,
+    required bool withGoogle,
   }) {
     if (session.state is SignedOut || session.generation != generation) {
       return ReauthSignedOut<T>();
     }
-    return ReauthFailed<T>(problem, fromAction: fromAction);
+    return ReauthFailed<T>(
+      problem,
+      fromAction: fromAction,
+      withGoogle: withGoogle,
+    );
   }
 
   Future<void> _refreshQuietly() async {

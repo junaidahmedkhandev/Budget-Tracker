@@ -54,6 +54,14 @@ final class ApiProblem implements Exception, ErrorWithCode {
   /// A response the app can't read. App-only.
   static const unexpectedResponse = 'unexpected_response';
 
+  /// Google sign-in can't run on this device or build (no client ID, or
+  /// Credential Manager unavailable or misconfigured). App-only.
+  static const googleUnavailable = 'google_unavailable';
+
+  /// Google sign-in on the device failed for another reason (interrupted, or
+  /// no Google account to choose). App-only.
+  static const googleFailed = 'google_failed';
+
   @override
   final String code;
   final int? status;

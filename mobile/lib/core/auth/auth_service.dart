@@ -5,6 +5,7 @@ import 'package:kitaab/core/api/generated/api.dart';
 import 'package:kitaab/core/auth/auth_api.dart';
 import 'package:kitaab/core/auth/auth_session.dart';
 import 'package:kitaab/core/auth/device_name.dart';
+import 'package:kitaab/core/auth/google_id_tokens.dart';
 import 'package:kitaab/core/platform/device_name_source.dart';
 
 /// The re-auth purposes (ADR-0028), as the API names them.
@@ -32,10 +33,14 @@ class AuthService {
     required this.language,
     this.readDeviceName = readDeviceNameParts,
     this.logoutTimeout = const Duration(seconds: 5),
+    this.google = const NoGoogleIdTokens(),
   });
 
   final AuthApi api;
   final AuthSession session;
+
+  /// Told to forget the chosen Google account on sign-out.
+  final GoogleIdTokens google;
   final String appVersion;
   final String platform;
 
@@ -63,7 +68,9 @@ class AuthService {
         ),
       );
 
-  /// `POST /v1/auth/google` with an ID token from Google (push 5).
+  /// `POST /v1/auth/google` with an ID token from Google: signs in to the
+  /// account linked to that Google account, or links or creates one (PLAN
+  /// §10.2's rule, decided by the server).
   Future<TokenPair> signInWithGoogle(String idToken) => _withDevice(
     (device) => api.signInWithGoogle(
       GoogleSignInRequest(idToken: idToken, device: device, locale: language()),
@@ -86,9 +93,24 @@ class AuthService {
     return result.reauthToken;
   }
 
+  /// The same with the account's own Google account, for every purpose but
+  /// [ReauthPurpose.linkGoogle] (the server's rule). Another Google account
+  /// is refused with `auth_invalid_credentials`.
+  Future<String> reauthWithGoogle(ReauthPurpose purpose, String idToken) async {
+    final result = await api.reauth(
+      ReauthRequest(
+        purpose: purpose.apiName,
+        password: null,
+        googleIdToken: idToken,
+      ),
+    );
+    return result.reauthToken;
+  }
+
   /// Tells the server, if it answers within [logoutTimeout], then signs out
   /// here whatever happened: offline, the refresh token is deleted and the
-  /// server's session expires on its own.
+  /// server's session expires on its own. Google forgets the account chosen
+  /// here too, so the next Google sign-in asks which one.
   Future<void> signOut() async {
     await session.load();
     if (session.state is SignedIn) {
@@ -101,6 +123,7 @@ class AuthService {
       }
     }
     await session.signOut();
+    await google.signOut();
   }
 
   /// Sends the sign-in with this device's details and starts the session.

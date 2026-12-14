@@ -794,9 +794,9 @@
   "@changeEmailBody": {
     "description": "Change email: text."
   },
-  "changeEmailSent": "Check {newEmail} for an email from us, and follow its steps to confirm the change. Until it's confirmed, your email stays {email}. We also sent a notice about this request to {email}.",
+  "changeEmailSent": "Check {newEmail}: if an email from us arrives, follow its steps to confirm the change. Until it's confirmed, your email stays {email}. We also sent a notice about this request to {email}.",
   "@changeEmailSent": {
-    "description": "Change email: after the request. The same for every new address, taken or not (PLAN §10.2): it promises no link. newEmail is the address typed, email the account's current one.",
+    "description": "Change email: after the request. The same for every new address, taken or not (PLAN §10.2): an email arrives only if the address is free, so it says \"if\" (owner, push 4 review). newEmail is the address typed, email the account's current one.",
     "placeholders": {
       "newEmail": {
         "type": "String"
@@ -837,5 +837,74 @@
   "accountDeletedNoEmail": "Can't find the email? Use Forgot password to get the link again.",
   "@accountDeletedNoEmail": {
     "description": "Deleted-account screen: Forgot password resends the link for a deleted account."
+  },
+  "actionContinueWithGoogle": "Continue with Google",
+  "@actionContinueWithGoogle": {
+    "description": "Sign in and Create account: the Google button (2C push 5)."
+  },
+  "orSeparator": "or",
+  "@orSeparator": {
+    "description": "Between the email form and the Google button."
+  },
+  "errorGoogleFailed": "Google sign-in didn't finish. Check that this phone has a Google account, then try again.",
+  "@errorGoogleFailed": {
+    "description": "App-only google_failed: Google's chooser on the phone failed for a reason other than closing it (interrupted, or no Google account to choose)."
+  },
+  "reauthGoogleBody": "For your safety, confirm with the Google account you sign in with.",
+  "@reauthGoogleBody": {
+    "description": "Re-auth sheet, for an account without a password: it confirms with Google."
+  },
+  "actionConfirmWithGoogle": "Confirm with Google",
+  "@actionConfirmWithGoogle": {
+    "description": "Re-auth sheet: confirm with the account's Google account instead of the password."
+  },
+  "reauthWrongGoogleAccount": "That Google account isn't the one added to this account.",
+  "@reauthWrongGoogleAccount": {
+    "description": "Re-auth sheet: the Google account chosen isn't the account's own (auth_invalid_credentials after a Google re-auth). It doesn't count toward the five wrong passwords."
+  },
+  "googleTitle": "Google sign-in",
+  "@googleTitle": {
+    "description": "Settings › Account › Google: the screen's title."
+  },
+  "googleAddBody": "Add your Google account to sign in with it as well as with your password. You choose the Google account first, then confirm with your password.",
+  "@googleAddBody": {
+    "description": "Google screen, before adding: the order of the steps (PLAN §10.2: the Google account first, then a password re-auth)."
+  },
+  "actionAddGoogle": "Add Google sign-in",
+  "@actionAddGoogle": {
+    "description": "Google screen: the add button."
+  },
+  "googleAdded": "Google sign-in was added.",
+  "@googleAdded": {
+    "description": "Google screen: after adding."
+  },
+  "googleLinkedBody": "You can sign in with the Google account {google}.",
+  "@googleLinkedBody": {
+    "description": "Google screen: the linked Google account. google is its address, as Google gave it.",
+    "placeholders": {
+      "google": {
+        "type": "String"
+      }
+    }
+  },
+  "actionRemoveGoogle": "Remove Google sign-in",
+  "@actionRemoveGoogle": {
+    "description": "Google screen: the remove button (destructive)."
+  },
+  "googleRemoveBody": "After it's removed, you sign in with your email and password, and every other device is signed out.",
+  "@googleRemoveBody": {
+    "description": "Google screen: what removing does (the server ends every other session)."
+  },
+  "googleRemoveNeedsPassword": "Google is the only way to sign in to this account. To remove it, add a password first.",
+  "@googleRemoveNeedsPassword": {
+    "description": "Google screen, an account without a password: removing isn't offered (auth_last_sign_in_method)."
+  },
+  "googleRemoved": "Google sign-in was removed. Every other device was signed out.",
+  "@googleRemoved": {
+    "description": "Google screen: after removing."
+  },
+  "errorGoogleLinkConflict": "This Google account can't be added: it's already used to sign in to another account, or this account already has Google sign-in.",
+  "@errorGoogleLinkConflict": {
+    "description": "Adding Google while signed in: auth_provider_conflict (the server's two cases; the caller holds that Google account)."
   }
 }

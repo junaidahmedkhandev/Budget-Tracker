@@ -24,8 +24,8 @@ import 'package:material_ui/material_ui.dart';
 /// Settings › Account (the label the emails use): the address and whether
 /// it's confirmed, the sign-in methods, Sessions and Sign out; signed out,
 /// Sign in and Create account. It opens changing the address and the
-/// password (or adding one) and deleting the account; adding and removing
-/// Google come in 2C push 5. It works offline from the cached profile.
+/// password (or adding one), adding or removing Google sign-in, and deleting
+/// the account. It works offline from the cached profile.
 class AccountScreen extends ConsumerStatefulWidget {
   const new({super.key});
 
@@ -153,6 +153,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               : firstStrongIsolate(
                   google.first.displayName ?? l10n.accountGoogleAdded,
                 ),
+          onTap: () => unawaited(context.push(Routes.googleAccount)),
         ),
         // After an email change, or for a Google account of another address:
         // the next password change or reset removes it (B1, PLAN §10.2).

@@ -634,7 +634,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String changeEmailSent(String newEmail, String email) {
-    return '$newEmail پر ہماری ای میل دیکھیں، اور تبدیلی کنفرم کرنے کے لیے اس کے مراحل پر عمل کریں۔ کنفرم ہونے تک آپ کا ای میل $email ہی رہے گا۔ ہم نے اس درخواست کی اطلاع $email پر بھی بھیجی ہے۔';
+    return '$newEmail دیکھیں: اگر ہماری ای میل آئے تو تبدیلی کنفرم کرنے کے لیے اس کے مراحل پر عمل کریں۔ کنفرم ہونے تک آپ کا ای میل $email ہی رہے گا۔ ہم نے اس درخواست کی اطلاع $email پر بھی بھیجی ہے۔';
   }
 
   @override
@@ -666,4 +666,62 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get accountDeletedNoEmail =>
       'ای میل نہیں مل رہی؟ لنک دوبارہ حاصل کرنے کے لیے پاس ورڈ بھول گئے استعمال کریں۔';
+
+  @override
+  String get actionContinueWithGoogle => 'Google کے ساتھ جاری رکھیں';
+
+  @override
+  String get orSeparator => 'یا';
+
+  @override
+  String get errorGoogleFailed =>
+      'Google سائن اِن مکمل نہیں ہو سکا۔ دیکھیں کہ اس فون پر Google اکاؤنٹ موجود ہے، پھر دوبارہ کوشش کریں۔';
+
+  @override
+  String get reauthGoogleBody =>
+      'آپ کی حفاظت کے لیے، اس Google اکاؤنٹ سے تصدیق کریں جس سے آپ سائن اِن کرتے ہیں۔';
+
+  @override
+  String get actionConfirmWithGoogle => 'Google سے تصدیق کریں';
+
+  @override
+  String get reauthWrongGoogleAccount =>
+      'یہ وہ Google اکاؤنٹ نہیں جو اس اکاؤنٹ میں شامل ہے۔';
+
+  @override
+  String get googleTitle => 'Google سائن اِن';
+
+  @override
+  String get googleAddBody =>
+      'اپنا Google اکاؤنٹ شامل کریں تاکہ آپ پاس ورڈ کے ساتھ ساتھ اس سے بھی سائن اِن کر سکیں۔ پہلے Google اکاؤنٹ منتخب کریں، پھر اپنے پاس ورڈ سے تصدیق کریں۔';
+
+  @override
+  String get actionAddGoogle => 'Google سائن اِن شامل کریں';
+
+  @override
+  String get googleAdded => 'Google سائن اِن شامل ہو گیا۔';
+
+  @override
+  String googleLinkedBody(String google) {
+    return 'آپ Google اکاؤنٹ $google سے سائن اِن کر سکتے ہیں۔';
+  }
+
+  @override
+  String get actionRemoveGoogle => 'Google سائن اِن ہٹائیں';
+
+  @override
+  String get googleRemoveBody =>
+      'ہٹانے کے بعد آپ اپنی ای میل اور پاس ورڈ سے سائن اِن کریں گے، اور باقی تمام آلات سائن آؤٹ ہو جائیں گے۔';
+
+  @override
+  String get googleRemoveNeedsPassword =>
+      'اس اکاؤنٹ میں سائن اِن کا واحد طریقہ Google ہے۔ اسے ہٹانے کے لیے پہلے پاس ورڈ شامل کریں۔';
+
+  @override
+  String get googleRemoved =>
+      'Google سائن اِن ہٹا دیا گیا۔ باقی تمام آلات سائن آؤٹ ہو گئے۔';
+
+  @override
+  String get errorGoogleLinkConflict =>
+      'یہ Google اکاؤنٹ شامل نہیں ہو سکتا: یہ پہلے ہی کسی دوسرے اکاؤنٹ میں سائن اِن کے لیے استعمال ہو رہا ہے، یا اس اکاؤنٹ میں Google سائن اِن پہلے سے شامل ہے۔';
 }

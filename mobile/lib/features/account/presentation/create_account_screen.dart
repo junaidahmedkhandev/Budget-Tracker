@@ -10,6 +10,7 @@ import 'package:kitaab/core/design_system/components/building_blocks.dart';
 import 'package:kitaab/core/design_system/components/form_parts.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/features/account/application/check_email.dart';
+import 'package:kitaab/features/account/presentation/continue_with_google.dart';
 import 'package:kitaab/features/account/presentation/form_page.dart';
 import 'package:kitaab/features/account/presentation/submit_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -96,6 +97,8 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen>
           waitSeconds: waitSeconds,
           onPressed: () => unawaited(_submit()),
         ),
+        if (ref.watch(googleIdTokensProvider).available)
+          const ContinueWithGoogle(),
         TextButton(
           key: const Key('createAccount.signIn'),
           onPressed: () => context.pushReplacement(Routes.signIn),

@@ -10,6 +10,7 @@ import 'package:kitaab/features/account/presentation/create_account_screen.dart'
 import 'package:kitaab/features/account/presentation/delete_account_screen.dart';
 import 'package:kitaab/features/account/presentation/email_link_screen.dart';
 import 'package:kitaab/features/account/presentation/forgot_password_screen.dart';
+import 'package:kitaab/features/account/presentation/google_account_screen.dart';
 import 'package:kitaab/features/account/presentation/paste_link_screen.dart';
 import 'package:kitaab/features/account/presentation/sessions_screen.dart';
 import 'package:kitaab/features/account/presentation/sign_in_screen.dart';
@@ -37,6 +38,7 @@ abstract final class Routes {
   static const sessions = '/more/settings/account/sessions';
   static const changePassword = '/more/settings/account/password';
   static const changeEmail = '/more/settings/account/email';
+  static const googleAccount = '/more/settings/account/google';
   static const deleteAccount = '/more/settings/account/delete';
 
   /// After the account was deleted, here or elsewhere.
@@ -114,6 +116,11 @@ GoRouter buildRouter({
                       GoRoute(
                         path: 'email',
                         builder: (context, state) => const ChangeEmailScreen(),
+                      ),
+                      GoRoute(
+                        path: 'google',
+                        builder: (context, state) =>
+                            const GoogleAccountScreen(),
                       ),
                       GoRoute(
                         path: 'delete',

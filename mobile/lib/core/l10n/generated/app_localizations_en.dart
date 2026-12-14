@@ -640,7 +640,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String changeEmailSent(String newEmail, String email) {
-    return 'Check $newEmail for an email from us, and follow its steps to confirm the change. Until it\'s confirmed, your email stays $email. We also sent a notice about this request to $email.';
+    return 'Check $newEmail: if an email from us arrives, follow its steps to confirm the change. Until it\'s confirmed, your email stays $email. We also sent a notice about this request to $email.';
   }
 
   @override
@@ -672,4 +672,62 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get accountDeletedNoEmail =>
       'Can\'t find the email? Use Forgot password to get the link again.';
+
+  @override
+  String get actionContinueWithGoogle => 'Continue with Google';
+
+  @override
+  String get orSeparator => 'or';
+
+  @override
+  String get errorGoogleFailed =>
+      'Google sign-in didn\'t finish. Check that this phone has a Google account, then try again.';
+
+  @override
+  String get reauthGoogleBody =>
+      'For your safety, confirm with the Google account you sign in with.';
+
+  @override
+  String get actionConfirmWithGoogle => 'Confirm with Google';
+
+  @override
+  String get reauthWrongGoogleAccount =>
+      'That Google account isn\'t the one added to this account.';
+
+  @override
+  String get googleTitle => 'Google sign-in';
+
+  @override
+  String get googleAddBody =>
+      'Add your Google account to sign in with it as well as with your password. You choose the Google account first, then confirm with your password.';
+
+  @override
+  String get actionAddGoogle => 'Add Google sign-in';
+
+  @override
+  String get googleAdded => 'Google sign-in was added.';
+
+  @override
+  String googleLinkedBody(String google) {
+    return 'You can sign in with the Google account $google.';
+  }
+
+  @override
+  String get actionRemoveGoogle => 'Remove Google sign-in';
+
+  @override
+  String get googleRemoveBody =>
+      'After it\'s removed, you sign in with your email and password, and every other device is signed out.';
+
+  @override
+  String get googleRemoveNeedsPassword =>
+      'Google is the only way to sign in to this account. To remove it, add a password first.';
+
+  @override
+  String get googleRemoved =>
+      'Google sign-in was removed. Every other device was signed out.';
+
+  @override
+  String get errorGoogleLinkConflict =>
+      'This Google account can\'t be added: it\'s already used to sign in to another account, or this account already has Google sign-in.';
 }

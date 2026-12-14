@@ -5,9 +5,11 @@ import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:kitaab/core/api/api_client.dart';
 import 'package:kitaab/core/api/generated/api.dart';
 import 'package:kitaab/core/auth/auth_service.dart';
+import 'package:kitaab/core/auth/google_id_tokens.dart';
 import 'package:kitaab/core/crash/crash_scrubbing.dart';
 import 'package:kitaab/core/errors/domain_rule_exception.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -143,6 +145,37 @@ void main() {
               );
             });
             await attempt(() => service.signInWithGoogle(googleIdToken));
+            await attempt(() async {
+              final token = await service.reauthWithGoogle(
+                ReauthPurpose.unlinkGoogle,
+                googleIdToken,
+              );
+              await stack.api.unlinkGoogle(reauthToken: token);
+            });
+            await attempt(() async {
+              final token = await service.reauthWithPassword(
+                ReauthPurpose.linkGoogle,
+                password,
+              );
+              await stack.api.linkGoogle(
+                const LinkGoogleRequest(idToken: googleIdToken),
+                reauthToken: token,
+              );
+            });
+            // Google's chooser on the phone failing, with the address and
+            // the token in the plugin's own description and details.
+            await attempt(
+              () => PluginGoogleIdTokens(
+                'web-client',
+                plugin: _FailingGoogle(
+                  const GoogleSignInException(
+                    code: GoogleSignInExceptionCode.unknownError,
+                    description: 'No credential available: $email',
+                    details: googleIdToken,
+                  ),
+                ),
+              ).pick(),
+            );
             await attempt(() => stack.api.revokeSession(sessionId));
             await attempt(
               () => stack.api.verifyEmail(
@@ -229,4 +262,24 @@ void main() {
 
     expect(dio.interceptors.whereType<LogInterceptor>(), isEmpty);
   });
+}
+
+/// Google's plugin failing on the phone with [error].
+final class _FailingGoogle extends Fake implements GoogleSignIn {
+  new(this.error);
+
+  final GoogleSignInException error;
+
+  @override
+  Future<void> initialize({
+    String? clientId,
+    String? serverClientId,
+    String? nonce,
+    String? hostedDomain,
+  }) async {}
+
+  @override
+  Future<GoogleSignInAccount> authenticate({
+    List<String> scopeHint = const [],
+  }) async => throw error;
 }

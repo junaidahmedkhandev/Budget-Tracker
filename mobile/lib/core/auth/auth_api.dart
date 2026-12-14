@@ -160,6 +160,23 @@ class AuthApi implements SessionTransport {
     ),
   );
 
+  /// `POST /v1/me/google` → 204, after a password re-auth (`link_google`).
+  Future<void> linkGoogle(
+    LinkGoogleRequest request, {
+    required String reauthToken,
+  }) => _send(
+    () => _dio.post<void>(
+      '/v1/me/google',
+      data: request.toJson(),
+      options: _reauth(reauthToken),
+    ),
+  );
+
+  /// `DELETE /v1/me/google` → 204, after a re-auth (`unlink_google`).
+  Future<void> unlinkGoogle({required String reauthToken}) => _send(
+    () => _dio.delete<void>('/v1/me/google', options: _reauth(reauthToken)),
+  );
+
   Future<void> deleteAccount({required String reauthToken}) =>
       _send(() => _dio.delete<void>('/v1/me', options: _reauth(reauthToken)));
 

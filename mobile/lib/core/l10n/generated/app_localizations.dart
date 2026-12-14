@@ -1166,10 +1166,10 @@ abstract class AppLocalizations {
   /// **'Enter the new address. Your email stays the same until the change is confirmed from the new address.'**
   String get changeEmailBody;
 
-  /// Change email: after the request. The same for every new address, taken or not (PLAN §10.2): it promises no link. newEmail is the address typed, email the account's current one.
+  /// Change email: after the request. The same for every new address, taken or not (PLAN §10.2): an email arrives only if the address is free, so it says "if" (owner, push 4 review). newEmail is the address typed, email the account's current one.
   ///
   /// In en, this message translates to:
-  /// **'Check {newEmail} for an email from us, and follow its steps to confirm the change. Until it\'s confirmed, your email stays {email}. We also sent a notice about this request to {email}.'**
+  /// **'Check {newEmail}: if an email from us arrives, follow its steps to confirm the change. Until it\'s confirmed, your email stays {email}. We also sent a notice about this request to {email}.'**
   String changeEmailSent(String newEmail, String email);
 
   /// Delete account: heading.
@@ -1219,6 +1219,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Can\'t find the email? Use Forgot password to get the link again.'**
   String get accountDeletedNoEmail;
+
+  /// Sign in and Create account: the Google button (2C push 5).
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with Google'**
+  String get actionContinueWithGoogle;
+
+  /// Between the email form and the Google button.
+  ///
+  /// In en, this message translates to:
+  /// **'or'**
+  String get orSeparator;
+
+  /// App-only google_failed: Google's chooser on the phone failed for a reason other than closing it (interrupted, or no Google account to choose).
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in didn\'t finish. Check that this phone has a Google account, then try again.'**
+  String get errorGoogleFailed;
+
+  /// Re-auth sheet, for an account without a password: it confirms with Google.
+  ///
+  /// In en, this message translates to:
+  /// **'For your safety, confirm with the Google account you sign in with.'**
+  String get reauthGoogleBody;
+
+  /// Re-auth sheet: confirm with the account's Google account instead of the password.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm with Google'**
+  String get actionConfirmWithGoogle;
+
+  /// Re-auth sheet: the Google account chosen isn't the account's own (auth_invalid_credentials after a Google re-auth). It doesn't count toward the five wrong passwords.
+  ///
+  /// In en, this message translates to:
+  /// **'That Google account isn\'t the one added to this account.'**
+  String get reauthWrongGoogleAccount;
+
+  /// Settings › Account › Google: the screen's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in'**
+  String get googleTitle;
+
+  /// Google screen, before adding: the order of the steps (PLAN §10.2: the Google account first, then a password re-auth).
+  ///
+  /// In en, this message translates to:
+  /// **'Add your Google account to sign in with it as well as with your password. You choose the Google account first, then confirm with your password.'**
+  String get googleAddBody;
+
+  /// Google screen: the add button.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Google sign-in'**
+  String get actionAddGoogle;
+
+  /// Google screen: after adding.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in was added.'**
+  String get googleAdded;
+
+  /// Google screen: the linked Google account. google is its address, as Google gave it.
+  ///
+  /// In en, this message translates to:
+  /// **'You can sign in with the Google account {google}.'**
+  String googleLinkedBody(String google);
+
+  /// Google screen: the remove button (destructive).
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Google sign-in'**
+  String get actionRemoveGoogle;
+
+  /// Google screen: what removing does (the server ends every other session).
+  ///
+  /// In en, this message translates to:
+  /// **'After it\'s removed, you sign in with your email and password, and every other device is signed out.'**
+  String get googleRemoveBody;
+
+  /// Google screen, an account without a password: removing isn't offered (auth_last_sign_in_method).
+  ///
+  /// In en, this message translates to:
+  /// **'Google is the only way to sign in to this account. To remove it, add a password first.'**
+  String get googleRemoveNeedsPassword;
+
+  /// Google screen: after removing.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in was removed. Every other device was signed out.'**
+  String get googleRemoved;
+
+  /// Adding Google while signed in: auth_provider_conflict (the server's two cases; the caller holds that Google account).
+  ///
+  /// In en, this message translates to:
+  /// **'This Google account can\'t be added: it\'s already used to sign in to another account, or this account already has Google sign-in.'**
+  String get errorGoogleLinkConflict;
 }
 
 class _AppLocalizationsDelegate

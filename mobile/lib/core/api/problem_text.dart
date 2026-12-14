@@ -48,7 +48,9 @@ String? codeText(AppLocalizations l10n, String code) => switch (code) {
   'auth_provider_conflict' => l10n.errorAuthProviderConflict,
   'auth_last_sign_in_method' => l10n.errorAuthLastSignInMethod,
   'auth_sign_in_conflict' => l10n.errorAuthSignInConflict,
-  'auth_provider_unavailable' => l10n.errorAuthProviderUnavailable,
+  'auth_provider_unavailable' ||
+  ApiProblem.googleUnavailable => l10n.errorAuthProviderUnavailable,
+  ApiProblem.googleFailed => l10n.errorGoogleFailed,
   'email_address_taken' => l10n.errorEmailAddressTaken,
   'email_invalid' => l10n.errorEmailInvalid,
   'email_unchanged' => l10n.errorEmailUnchanged,

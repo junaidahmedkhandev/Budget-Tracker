@@ -145,6 +145,55 @@ final class AuthSessionProvider
 
 String _$authSessionHash() => r'9e83bd40a7022663dca4071fa8c4c68f65c55e91';
 
+/// Google ID tokens: the plugin when this build has a Google client ID
+/// (`GOOGLE_SERVER_CLIENT_ID`), otherwise none, and the Google buttons hide.
+
+@ProviderFor(googleIdTokens)
+final googleIdTokensProvider = GoogleIdTokensProvider._();
+
+/// Google ID tokens: the plugin when this build has a Google client ID
+/// (`GOOGLE_SERVER_CLIENT_ID`), otherwise none, and the Google buttons hide.
+
+final class GoogleIdTokensProvider
+    extends $FunctionalProvider<GoogleIdTokens, GoogleIdTokens, GoogleIdTokens>
+    with $Provider<GoogleIdTokens> {
+  /// Google ID tokens: the plugin when this build has a Google client ID
+  /// (`GOOGLE_SERVER_CLIENT_ID`), otherwise none, and the Google buttons hide.
+  GoogleIdTokensProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'googleIdTokensProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$googleIdTokensHash();
+
+  @$internal
+  @override
+  $ProviderElement<GoogleIdTokens> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  GoogleIdTokens create(Ref ref) {
+    return googleIdTokens(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(GoogleIdTokens value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<GoogleIdTokens>(value),
+    );
+  }
+}
+
+String _$googleIdTokensHash() => r'2e4f195981e237d98c8e612afb1b42db54854c65';
+
 @ProviderFor(authService)
 final authServiceProvider = AuthServiceProvider._();
 
@@ -184,7 +233,7 @@ final class AuthServiceProvider
   }
 }
 
-String _$authServiceHash() => r'248627d88e663390667c0561fc946eb14262c76f';
+String _$authServiceHash() => r'18186ecea6afa16865b5249f06b76e03e332c66d';
 
 /// The session's state for the UI.
 

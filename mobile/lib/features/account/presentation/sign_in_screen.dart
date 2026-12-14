@@ -8,6 +8,7 @@ import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/design_system/components/building_blocks.dart';
 import 'package:kitaab/core/design_system/components/form_parts.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
+import 'package:kitaab/features/account/presentation/continue_with_google.dart';
 import 'package:kitaab/features/account/presentation/form_page.dart';
 import 'package:kitaab/features/account/presentation/submit_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -85,6 +86,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
           onPressed: () => unawaited(context.push(Routes.forgotPassword)),
           child: Text(l10n.actionForgotPassword),
         ),
+        if (ref.watch(googleIdTokensProvider).available)
+          const ContinueWithGoogle(),
         OutlinedButton(
           key: const Key('signIn.create'),
           onPressed: () => context.pushReplacement(Routes.createAccount),

@@ -6,6 +6,8 @@ import 'package:kitaab/core/auth/auth_api.dart';
 import 'package:kitaab/core/auth/auth_secret_store.dart';
 import 'package:kitaab/core/auth/auth_service.dart';
 import 'package:kitaab/core/auth/auth_session.dart';
+import 'package:kitaab/core/auth/google_id_tokens.dart';
+import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/app_info.dart';
 import 'package:kitaab/core/crash/crash_reporting.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
@@ -37,10 +39,21 @@ AuthSession authSession(Ref ref) {
   return session;
 }
 
+/// Google ID tokens: the plugin when this build has a Google client ID
+/// (`GOOGLE_SERVER_CLIENT_ID`), otherwise none, and the Google buttons hide.
+@Riverpod(keepAlive: true)
+GoogleIdTokens googleIdTokens(Ref ref) {
+  final clientId = ref.watch(appConfigProvider).googleServerClientId;
+  return clientId == null
+      ? const NoGoogleIdTokens()
+      : PluginGoogleIdTokens(clientId);
+}
+
 @Riverpod(keepAlive: true)
 AuthService authService(Ref ref) => AuthService(
   api: ref.watch(authApiProvider),
   session: ref.watch(authSessionProvider),
+  google: ref.watch(googleIdTokensProvider),
   appVersion: ref.watch(appInfoProvider).version.toString(),
   platform: clientPlatformName,
   language: () => ref.read(appLocaleProvider).languageCode,

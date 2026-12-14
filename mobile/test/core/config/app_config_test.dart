@@ -21,7 +21,8 @@ void main() {
     });
 
     test('the committed dev config uses localhost (the phone over adb '
-        'reverse) and leaves Google sign-in off', () {
+        'reverse) and the dev web client ID (2C stop B); staging and prod '
+        'leave Google sign-in off', () {
       final file = File('config/dev.json').readAsStringSync();
       final defines = (jsonDecode(file) as Map<String, Object?>).map(
         (key, value) => MapEntry(key, '$value'),
@@ -29,8 +30,10 @@ void main() {
       final config = parse(defines, nativeFlavor: 'dev');
 
       expect(config.apiBaseUrl, Uri.parse('http://localhost:8080'));
-      expect(defines.containsKey('GOOGLE_SERVER_CLIENT_ID'), isTrue);
-      expect(config.googleServerClientId, isNull);
+      expect(
+        config.googleServerClientId,
+        matches(RegExp(r'^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$')),
+      );
       for (final flavor in ['staging', 'prod']) {
         final other = File('config/$flavor.json').readAsStringSync();
         expect(

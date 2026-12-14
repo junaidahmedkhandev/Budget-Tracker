@@ -366,4 +366,139 @@ void main() {
       },
     );
   });
+
+  group('Google (push 5)', () {
+    const idToken = 'google-id-token-secret';
+
+    test('re-auth with Google sends the ID token, not a password, then the '
+        'token once', () async {
+      await signIn();
+
+      final step = await run(
+        () => actions.withGoogle<void>(
+          ReauthPurpose.deleteAccount,
+          idToken,
+          actions.deleteAccount,
+        ),
+      );
+
+      expect(step, isA<ReauthDone<void>>());
+      expect(stack.to('/v1/auth/reauth').single.data, {
+        'purpose': 'delete_account',
+        'password': null,
+        'googleIdToken': idToken,
+      });
+      expect(withToken().single.headers[reauthHeader], reauthToken);
+    });
+
+    test('another Google account is "not the linked one", not a wrong '
+        'password', () async {
+      await signIn();
+      answer = (request) => request.path == '/v1/auth/reauth'
+          ? unauthorized('auth_invalid_credentials')
+          : null;
+
+      final step = await run(
+        () => actions.withGoogle<void>(
+          ReauthPurpose.unlinkGoogle,
+          idToken,
+          actions.unlinkGoogle,
+        ),
+      );
+
+      expect(
+        step,
+        isA<ReauthFailed<void>>()
+            .having((s) => s.wrongGoogleAccount, 'wrongGoogleAccount', isTrue)
+            .having((s) => s.wrongPassword, 'wrongPassword', isFalse)
+            .having((s) => s.withGoogle, 'withGoogle', isTrue),
+      );
+      expect(withToken(), isEmpty);
+      expect(stack.session.state, isA<SignedIn>());
+    });
+
+    test('a wrong password is never "the wrong Google account"', () async {
+      await signIn();
+      answer = (request) => request.path == '/v1/auth/reauth'
+          ? unauthorized('auth_invalid_credentials')
+          : null;
+
+      final step = await changeEmail();
+
+      expect(
+        step,
+        isA<ReauthFailed<void>>().having(
+          (s) => s.wrongGoogleAccount,
+          'wrongGoogleAccount',
+          isFalse,
+        ),
+      );
+    });
+
+    test('adding Google sends the ID token with the re-auth token once, '
+        'then fetches the account', () async {
+      await signIn();
+
+      final step = await run(
+        () => actions.withPassword<void>(
+          ReauthPurpose.linkGoogle,
+          'my password',
+          (token) => actions.linkGoogle(idToken, token),
+        ),
+      );
+
+      expect(step, isA<ReauthDone<void>>());
+      expect(
+        stack.to('/v1/auth/reauth').single.data,
+        containsPair('purpose', 'link_google'),
+      );
+      final sent = withToken().single;
+      expect((sent.method, sent.path), ('POST', '/v1/me/google'));
+      expect(sent.data, {'idToken': idToken});
+      expect(sent.headers[reauthHeader], reauthToken);
+      expect(refreshes, 1);
+    });
+
+    test("a refused add is the call's problem, sent once", () async {
+      await signIn();
+      answer = (request) => request.path == '/v1/me/google'
+          ? problemBody(409, 'auth_provider_conflict')
+          : null;
+
+      final step = await run(
+        () => actions.withPassword<void>(
+          ReauthPurpose.linkGoogle,
+          'my password',
+          (token) => actions.linkGoogle(idToken, token),
+        ),
+      );
+
+      expect(
+        step,
+        isA<ReauthFailed<void>>()
+            .having((s) => s.fromAction, 'fromAction', isTrue)
+            .having((s) => s.problem.code, 'code', 'auth_provider_conflict'),
+      );
+      expect(withToken(), hasLength(1));
+      expect(refreshes, 0);
+    });
+
+    test('removing Google sends DELETE /v1/me/google with the token, then '
+        'fetches the account', () async {
+      await signIn();
+
+      final step = await run(
+        () => actions.withPassword<void>(
+          ReauthPurpose.unlinkGoogle,
+          'my password',
+          actions.unlinkGoogle,
+        ),
+      );
+
+      expect(step, isA<ReauthDone<void>>());
+      final sent = withToken().single;
+      expect((sent.method, sent.path), ('DELETE', '/v1/me/google'));
+      expect(refreshes, 1);
+    });
+  });
 }
