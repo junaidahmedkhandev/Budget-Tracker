@@ -566,4 +566,110 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signedOut => 'Signed out';
+
+  @override
+  String get actionConfirm => 'Confirm';
+
+  @override
+  String get actionDone => 'Done';
+
+  @override
+  String get actionDeleteAccount => 'Delete my account';
+
+  @override
+  String get actionWhatNow => 'What now?';
+
+  @override
+  String get fieldNewEmail => 'New email';
+
+  @override
+  String get accountChangeEmail => 'Change email';
+
+  @override
+  String get accountChangePassword => 'Change password';
+
+  @override
+  String get accountAddPassword => 'Add a password';
+
+  @override
+  String get accountDelete => 'Delete account';
+
+  @override
+  String accountGoogleUnproven(String google) {
+    return 'Google sign-in for $google isn\'t confirmed through this account\'s email, so changing or resetting your password will remove it. You can add it again afterwards.';
+  }
+
+  @override
+  String get reauthTitle => 'Confirm it\'s you';
+
+  @override
+  String get reauthBody => 'For your safety, enter your password to continue.';
+
+  @override
+  String get reauthWrongPassword => 'That password isn\'t right.';
+
+  @override
+  String get changePasswordBody =>
+      'Choose a new password. Every other device signed in to your account will be signed out.';
+
+  @override
+  String get addPasswordBody =>
+      'Add a password, so you can also sign in with your email. Every other device signed in to your account will be signed out.';
+
+  @override
+  String changePasswordGoogleWarning(String google) {
+    return 'This also removes Google sign-in for $google, because it isn\'t confirmed through this account\'s email. You can add it again afterwards in Settings, then Account.';
+  }
+
+  @override
+  String get passwordChangedDone =>
+      'Your password was changed. Every other device was signed out.';
+
+  @override
+  String get passwordAddedDone =>
+      'Your password was added. Every other device was signed out.';
+
+  @override
+  String passwordGoogleRemoved(String google) {
+    return 'Google sign-in for $google was removed. You can add it again in Settings, then Account.';
+  }
+
+  @override
+  String get changeEmailBody =>
+      'Enter the new address. Your email stays the same until the change is confirmed from the new address.';
+
+  @override
+  String changeEmailSent(String newEmail, String email) {
+    return 'Check $newEmail for an email from us, and follow its steps to confirm the change. Until it\'s confirmed, your email stays $email. We also sent a notice about this request to $email.';
+  }
+
+  @override
+  String get deleteAccountWhat => 'What happens';
+
+  @override
+  String get deleteAccountNow =>
+      'Your account is deleted at once, and every device signed in to it is signed out, this phone too.';
+
+  @override
+  String get deleteAccountLater =>
+      'After 30 days, the account and all its data are removed from our servers for good.';
+
+  @override
+  String get deleteAccountKeep =>
+      'Until then, you can keep it: we\'ll email you a link to do that.';
+
+  @override
+  String get accountDeletedTitle => 'Account deleted';
+
+  @override
+  String get accountDeletedBody =>
+      'This account was deleted. It will be removed for good, with all its data, 30 days after it was deleted. To keep it, open the link in the email we sent to its address when it was deleted, and choose a new password.';
+
+  @override
+  String get accountDeletedNotYou =>
+      'If you didn\'t delete it, someone else may know your password. Keeping the account sets a new one.';
+
+  @override
+  String get accountDeletedNoEmail =>
+      'Can\'t find the email? Use Forgot password to get the link again.';
 }

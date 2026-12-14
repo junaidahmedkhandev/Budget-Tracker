@@ -224,7 +224,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get errorAuthSocialTokenInvalid =>
-      'گوگل سے سائن اِن نہیں ہو سکا۔ دوبارہ کوشش کریں۔';
+      'Google سے سائن اِن نہیں ہو سکا۔ دوبارہ کوشش کریں۔';
 
   @override
   String get errorAuthReauthRequired =>
@@ -240,11 +240,11 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get errorAuthLinkRequiresSignIn =>
-      'اس ای میل کے ساتھ گوگل استعمال کرنے کے لیے پہلے کسی اور طریقے سے سائن اِن کریں، پھر سیٹنگز، پھر اکاؤنٹ میں گوگل شامل کریں۔ اگر سائن اِن نہیں ہو رہا تو پاس ورڈ بھول گئے استعمال کریں۔';
+      'اس ای میل کے ساتھ Google استعمال کرنے کے لیے پہلے کسی اور طریقے سے سائن اِن کریں، پھر سیٹنگز، پھر اکاؤنٹ میں Google شامل کریں۔ اگر سائن اِن نہیں ہو رہا تو پاس ورڈ بھول گئے استعمال کریں۔';
 
   @override
   String get errorAuthProviderConflict =>
-      'اس ای میل کا اکاؤنٹ کسی دوسرے گوگل اکاؤنٹ سے منسلک ہے۔';
+      'اس ای میل کا اکاؤنٹ کسی دوسرے Google اکاؤنٹ سے منسلک ہے۔';
 
   @override
   String get errorAuthLastSignInMethod =>
@@ -256,7 +256,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get errorAuthProviderUnavailable =>
-      'گوگل سائن اِن ابھی دستیاب نہیں۔ بعد میں دوبارہ کوشش کریں۔';
+      'Google سائن اِن ابھی دستیاب نہیں۔ بعد میں دوبارہ کوشش کریں۔';
 
   @override
   String get errorEmailAddressTaken =>
@@ -296,7 +296,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get errorVerifyRequiresSignIn =>
-      'یہ لنک ایپ میں اسی اکاؤنٹ سے سائن اِن ہو کر کھولیں۔ یا پاس ورڈ بھول گئے استعمال کریں: اس سے ایڈریس کنفرم ہو جاتا ہے لیکن غیر تصدیق شدہ گوگل سائن اِن ہٹ جاتا ہے؛ آپ سیٹنگز، پھر اکاؤنٹ میں گوگل دوبارہ شامل کر سکتے ہیں۔';
+      'یہ لنک ایپ میں اسی اکاؤنٹ سے سائن اِن ہو کر کھولیں۔ یا پاس ورڈ بھول گئے استعمال کریں: اس سے ایڈریس کنفرم ہو جاتا ہے لیکن غیر تصدیق شدہ Google سائن اِن ہٹ جاتا ہے؛ آپ سیٹنگز، پھر اکاؤنٹ میں Google دوبارہ شامل کر سکتے ہیں۔';
 
   @override
   String get actionSignIn => 'سائن اِن کریں';
@@ -559,4 +559,111 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get signedOut => 'سائن آؤٹ ہو گیا';
+
+  @override
+  String get actionConfirm => 'تصدیق کریں';
+
+  @override
+  String get actionDone => 'ہو گیا';
+
+  @override
+  String get actionDeleteAccount => 'میرا اکاؤنٹ ڈیلیٹ کریں';
+
+  @override
+  String get actionWhatNow => 'اب کیا کریں؟';
+
+  @override
+  String get fieldNewEmail => 'نیا ای میل';
+
+  @override
+  String get accountChangeEmail => 'ای میل تبدیل کریں';
+
+  @override
+  String get accountChangePassword => 'پاس ورڈ تبدیل کریں';
+
+  @override
+  String get accountAddPassword => 'پاس ورڈ شامل کریں';
+
+  @override
+  String get accountDelete => 'اکاؤنٹ ڈیلیٹ کریں';
+
+  @override
+  String accountGoogleUnproven(String google) {
+    return '$google کے لیے Google سائن اِن اس اکاؤنٹ کی ای میل سے کنفرم نہیں، اس لیے پاس ورڈ تبدیل یا ری سیٹ کرنے سے یہ ہٹ جائے گا۔ آپ اسے بعد میں دوبارہ شامل کر سکتے ہیں۔';
+  }
+
+  @override
+  String get reauthTitle => 'تصدیق کریں کہ یہ آپ ہیں';
+
+  @override
+  String get reauthBody =>
+      'آپ کی حفاظت کے لیے، آگے بڑھنے کے لیے اپنا پاس ورڈ درج کریں۔';
+
+  @override
+  String get reauthWrongPassword => 'یہ پاس ورڈ درست نہیں۔';
+
+  @override
+  String get changePasswordBody =>
+      'نیا پاس ورڈ بنائیں۔ آپ کے اکاؤنٹ میں سائن اِن باقی تمام آلات سائن آؤٹ ہو جائیں گے۔';
+
+  @override
+  String get addPasswordBody =>
+      'پاس ورڈ شامل کریں، تاکہ آپ اپنی ای میل سے بھی سائن اِن کر سکیں۔ آپ کے اکاؤنٹ میں سائن اِن باقی تمام آلات سائن آؤٹ ہو جائیں گے۔';
+
+  @override
+  String changePasswordGoogleWarning(String google) {
+    return 'اس سے $google کے لیے Google سائن اِن بھی ہٹ جائے گا، کیونکہ یہ اس اکاؤنٹ کی ای میل سے کنفرم نہیں۔ آپ اسے بعد میں سیٹنگز، پھر اکاؤنٹ میں دوبارہ شامل کر سکتے ہیں۔';
+  }
+
+  @override
+  String get passwordChangedDone =>
+      'آپ کا پاس ورڈ تبدیل ہو گیا۔ باقی تمام آلات سائن آؤٹ ہو گئے۔';
+
+  @override
+  String get passwordAddedDone =>
+      'آپ کا پاس ورڈ شامل ہو گیا۔ باقی تمام آلات سائن آؤٹ ہو گئے۔';
+
+  @override
+  String passwordGoogleRemoved(String google) {
+    return '$google کے لیے Google سائن اِن ہٹا دیا گیا۔ آپ اسے سیٹنگز، پھر اکاؤنٹ میں دوبارہ شامل کر سکتے ہیں۔';
+  }
+
+  @override
+  String get changeEmailBody =>
+      'نیا ایڈریس درج کریں۔ جب تک نئے ایڈریس سے تبدیلی کنفرم نہیں ہوتی، آپ کا ای میل وہی رہے گا۔';
+
+  @override
+  String changeEmailSent(String newEmail, String email) {
+    return '$newEmail پر ہماری ای میل دیکھیں، اور تبدیلی کنفرم کرنے کے لیے اس کے مراحل پر عمل کریں۔ کنفرم ہونے تک آپ کا ای میل $email ہی رہے گا۔ ہم نے اس درخواست کی اطلاع $email پر بھی بھیجی ہے۔';
+  }
+
+  @override
+  String get deleteAccountWhat => 'کیا ہو گا';
+
+  @override
+  String get deleteAccountNow =>
+      'آپ کا اکاؤنٹ فوراً ڈیلیٹ ہو جائے گا، اور اس میں سائن اِن ہر آلہ سائن آؤٹ ہو جائے گا، یہ فون بھی۔';
+
+  @override
+  String get deleteAccountLater =>
+      '30 دن بعد اکاؤنٹ اور اس کا سارا ڈیٹا ہمارے سرورز سے ہمیشہ کے لیے ہٹا دیا جائے گا۔';
+
+  @override
+  String get deleteAccountKeep =>
+      'تب تک آپ اسے رکھ سکتے ہیں: اس کے لیے ہم آپ کو ای میل میں ایک لنک بھیجیں گے۔';
+
+  @override
+  String get accountDeletedTitle => 'اکاؤنٹ ڈیلیٹ ہو گیا';
+
+  @override
+  String get accountDeletedBody =>
+      'یہ اکاؤنٹ ڈیلیٹ کر دیا گیا ہے۔ ڈیلیٹ ہونے کے 30 دن بعد یہ اپنے سارے ڈیٹا سمیت ہمیشہ کے لیے ہٹا دیا جائے گا۔ اسے رکھنے کے لیے وہ لنک کھولیں جو ڈیلیٹ ہوتے وقت ہم نے اس کے ایڈریس پر ای میل کیا تھا، اور نیا پاس ورڈ بنائیں۔';
+
+  @override
+  String get accountDeletedNotYou =>
+      'اگر آپ نے اسے ڈیلیٹ نہیں کیا تو کسی اور کو آپ کا پاس ورڈ معلوم ہو سکتا ہے۔ اکاؤنٹ رکھنے سے نیا پاس ورڈ بن جاتا ہے۔';
+
+  @override
+  String get accountDeletedNoEmail =>
+      'ای میل نہیں مل رہی؟ لنک دوبارہ حاصل کرنے کے لیے پاس ورڈ بھول گئے استعمال کریں۔';
 }

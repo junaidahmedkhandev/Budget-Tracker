@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kitaab/app/routes.dart';
+import 'package:kitaab/core/auth/auth_providers.dart';
+import 'package:kitaab/core/auth/auth_session.dart';
 import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/forced_update.dart';
 import 'package:kitaab/core/design_system/app_theme.dart';
@@ -16,7 +18,8 @@ part 'app.g.dart';
 
 /// The app's router: an email link's token is taken out first, then the
 /// redirect guards run in order (PLAN §3.4): forced update first.
-/// Onboarding and app lock join in Phase 2.
+/// Onboarding and app lock join in Phase 2. A deleted account opens its
+/// screen.
 @Riverpod(keepAlive: true)
 GoRouter appRouter(Ref ref) {
   final refresh = ValueNotifier<int>(0);
@@ -54,7 +57,18 @@ GoRouter appRouter(Ref ref) {
         ),
     ],
   );
-  ref.onDispose(router.dispose);
+  // A deleted account (deleted here, or found out from a refresh or any
+  // call) gets its own screen, after the session and the account's cached
+  // details are gone (2C plan §2). A sign-in refused as deleted opens it from
+  // the sign-in screen: there was no session.
+  ref
+    ..listen(authStatusProvider, (previous, next) {
+      if (next case SignedOut(reason: SignOutReason.accountDeleted)
+          when previous is! SignedOut) {
+        router.go(Routes.accountDeleted);
+      }
+    })
+    ..onDispose(router.dispose);
   return router;
 }
 

@@ -83,7 +83,8 @@ class SyncStatusIndicator extends StatelessWidget {
 }
 
 /// A settings row (PLAN §12.4): icon, title, optional subtitle, and a chevron
-/// that mirrors in RTL when it opens another screen.
+/// that mirrors in RTL when it opens another screen. A [destructive] row
+/// (deleting the account) has its icon and title in the theme's error color.
 class SettingsTile extends StatelessWidget {
   const new({
     required this.title,
@@ -91,6 +92,7 @@ class SettingsTile extends StatelessWidget {
     this.subtitle,
     this.onTap,
     this.trailing,
+    this.destructive = false,
     super.key,
   });
 
@@ -98,6 +100,7 @@ class SettingsTile extends StatelessWidget {
   final String title;
   final String? subtitle;
   final VoidCallback? onTap;
+  final bool destructive;
 
   /// Replaces the chevron, for example with a value.
   final Widget? trailing;
@@ -108,8 +111,16 @@ class SettingsTile extends StatelessWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return ListTile(
       minTileHeight: AppSpacing.rowHeight,
-      leading: icon == null ? null : Icon(icon, color: colors.onSurfaceVariant),
-      title: Text(title),
+      leading: icon == null
+          ? null
+          : Icon(
+              icon,
+              color: destructive ? colors.error : colors.onSurfaceVariant,
+            ),
+      title: Text(
+        title,
+        style: destructive ? TextStyle(color: colors.error) : null,
+      ),
       subtitle: subtitle == null ? null : Text(subtitle!),
       trailing:
           trailing ??

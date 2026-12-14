@@ -120,8 +120,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
     if (ok && mounted) {
       TextInput.finishAutofillContext();
       leaveSignedIn(context);
+    } else if (problem?.code == _accountDeactivated && mounted) {
+      // Only after the right password (PLAN §10.2): what to do next.
+      context.pushReplacement(Routes.accountDeleted);
     }
   }
+
+  static const _accountDeactivated = 'auth_account_deactivated';
 }
 
 /// After a sign-in: back to the screen that opened it, or Home.

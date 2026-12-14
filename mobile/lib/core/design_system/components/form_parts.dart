@@ -158,13 +158,15 @@ class NoticeBanner extends StatelessWidget {
 
 /// A form's main button. While [busy] it shows progress and can't be
 /// pressed again; with [waitSeconds] it counts down a 429's `Retry-After`
-/// instead of its label.
+/// instead of its label. A [destructive] one (deleting the account) is in the
+/// theme's error colors, and its label says what it does (PLAN §12.4).
 class ProgressButton extends StatelessWidget {
   const new({
     required this.label,
     required this.onPressed,
     this.busy = false,
     this.waitSeconds,
+    this.destructive = false,
     super.key,
   });
 
@@ -172,12 +174,20 @@ class ProgressButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool busy;
   final int? waitSeconds;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
     final waiting = waitSeconds != null && waitSeconds! > 0;
     final text = waiting ? context.l10n.actionRetryIn(waitSeconds!) : label;
+    final scheme = Theme.of(context).colorScheme;
     return FilledButton(
+      style: destructive
+          ? FilledButton.styleFrom(
+              backgroundColor: scheme.error,
+              foregroundColor: scheme.onError,
+            )
+          : null,
       onPressed: busy || waiting ? null : onPressed,
       child: busy
           ? Semantics(

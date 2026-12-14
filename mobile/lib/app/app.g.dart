@@ -10,21 +10,24 @@ part of 'app.dart';
 // ignore_for_file: type=lint, type=warning
 /// The app's router: an email link's token is taken out first, then the
 /// redirect guards run in order (PLAN §3.4): forced update first.
-/// Onboarding and app lock join in Phase 2.
+/// Onboarding and app lock join in Phase 2. A deleted account opens its
+/// screen.
 
 @ProviderFor(appRouter)
 final appRouterProvider = AppRouterProvider._();
 
 /// The app's router: an email link's token is taken out first, then the
 /// redirect guards run in order (PLAN §3.4): forced update first.
-/// Onboarding and app lock join in Phase 2.
+/// Onboarding and app lock join in Phase 2. A deleted account opens its
+/// screen.
 
 final class AppRouterProvider
     extends $FunctionalProvider<GoRouter, GoRouter, GoRouter>
     with $Provider<GoRouter> {
   /// The app's router: an email link's token is taken out first, then the
   /// redirect guards run in order (PLAN §3.4): forced update first.
-  /// Onboarding and app lock join in Phase 2.
+  /// Onboarding and app lock join in Phase 2. A deleted account opens its
+  /// screen.
   AppRouterProvider._()
     : super(
         from: null,
@@ -58,4 +61,4 @@ final class AppRouterProvider
   }
 }
 
-String _$appRouterHash() => r'ed0236a7728b3e9a93e961f0516fb2c86d177521';
+String _$appRouterHash() => r'f4caec35c36d995eea5993f683798ad1a16b55b1';

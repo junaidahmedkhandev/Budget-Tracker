@@ -13,6 +13,7 @@ import 'package:kitaab/core/auth/auth_api.dart';
 import 'package:kitaab/core/auth/auth_interceptor.dart';
 import 'package:kitaab/core/auth/auth_service.dart';
 import 'package:kitaab/core/auth/auth_session.dart';
+import 'package:kitaab/features/account/application/account_actions.dart';
 import 'package:kitaab/features/account/application/email_link.dart';
 import 'package:uuid/uuid.dart';
 
@@ -82,6 +83,10 @@ void main() {
       expect(me.emailVerified, isTrue);
       expect(me.hasPassword, isTrue);
       expect(link.userId, me.id);
+      expect(
+        [for (final p in me.providers) (p.provider, p.inboxProven)],
+        [('password', false)],
+      );
     });
 
     test('rotates the refresh token, and a lost answer gets the same '
@@ -106,19 +111,18 @@ void main() {
 
     test('changes the password after a re-auth; nothing else is '
         'removed', () async {
-      final token = await patiently(
-        () => a.service.reauthWithPassword(
+      final step = await patientStep(
+        () => a.actions.withPassword(
           ReauthPurpose.changePassword,
           password,
+          (token) => a.actions.changePassword(newPassword, token),
         ),
       );
-      final result = await a.api.changePassword(
-        const ChangePasswordRequest(newPassword: newPassword),
-        reauthToken: token,
-      );
 
+      final result = (step as ReauthDone<ChangePasswordResult>).value;
       expect(result.removedSignInMethods, isEmpty);
       expect(a.session.state, isA<SignedIn>());
+      expect(a.profiles.single.hasPassword, isTrue);
     });
 
     test('a re-auth token works once', () async {
@@ -239,13 +243,23 @@ void main() {
         await patiently(
           () => b.service.signIn(email: newEmail, password: newPassword),
         );
-        final token = await patiently(
-          () => a.service.reauthWithPassword(
+        final step = await patientStep(
+          () => a.actions.withPassword<void>(
             ReauthPurpose.deleteAccount,
             newPassword,
+            a.actions.deleteAccount,
           ),
         );
-        await a.api.deleteAccount(reauthToken: token);
+        expect(step, isA<ReauthDone<void>>());
+        await a.actions.finishDeletion();
+        expect(
+          a.session.state,
+          isA<SignedOut>().having(
+            (s) => s.reason,
+            'reason',
+            SignOutReason.accountDeleted,
+          ),
+        );
 
         await expectLater(
           b.api.me(),
@@ -269,6 +283,18 @@ void main() {
     );
   });
 }
+
+/// [patiently] for a re-auth step: a 429 on the re-auth itself is waited out
+/// too (nothing was sent with a re-auth token then).
+Future<ReauthStep<T>> patientStep<T>(Future<ReauthStep<T>> Function() call) =>
+    patiently(() async {
+      final step = await call();
+      if (step case ReauthFailed(:final problem, fromAction: false)
+          when problem.code == 'rate_limited') {
+        throw problem;
+      }
+      return step;
+    });
 
 /// Sends [call] again after a 429, waiting `Retry-After` (at most 65 s), up
 /// to three times.
@@ -322,6 +348,12 @@ final class Device {
       readDeviceName: () async =>
           (userName: deviceName, manufacturer: 'Xiaomi', model: 'Redmi'),
     );
+    actions = AccountActions(
+      service: service,
+      api: api,
+      session: session,
+      refreshProfile: () async => profiles.add(await api.me()),
+    );
   }
 
   final store = MapAuthSecretStore();
@@ -329,6 +361,10 @@ final class Device {
   late final AuthApi api;
   late final AuthSession session;
   late final AuthService service;
+  late final AccountActions actions;
+
+  /// Each `GET /v1/me` the account actions fetched afterwards.
+  final profiles = <MeDto>[];
 
   String storedRefreshToken() {
     final stored = store.values[AuthSession.sessionKey]!;

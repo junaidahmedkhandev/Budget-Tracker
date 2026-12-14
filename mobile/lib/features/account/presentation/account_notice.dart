@@ -17,7 +17,7 @@ import 'package:material_ui/material_ui.dart';
 /// The account's notice for Home and Settings › Account, or nothing:
 /// - signed in with an unconfirmed address: [VerifyEmailBanner];
 /// - the server ended the session: sign in again;
-/// - the account was deleted: what happened (2C push 4 adds its screen).
+/// - the account was deleted: what happened, and its screen.
 class AccountNotice extends ConsumerWidget {
   const new({this.padding = EdgeInsetsDirectional.zero, super.key});
 
@@ -47,6 +47,13 @@ class AccountNotice extends ConsumerWidget {
         key: const Key('accountNotice.deleted'),
         tone: NoticeTone.error,
         message: l10n.errorAuthAccountDeactivated,
+        actions: [
+          TextButton(
+            key: const Key('accountNotice.deletedMore'),
+            onPressed: () => unawaited(context.push(Routes.accountDeleted)),
+            child: Text(l10n.actionWhatNow),
+          ),
+        ],
       ),
       _ => null,
     };

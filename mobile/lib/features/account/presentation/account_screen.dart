@@ -11,19 +11,21 @@ import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/auth/auth_session.dart';
 import 'package:kitaab/core/design_system/components/building_blocks.dart';
 import 'package:kitaab/core/design_system/components/empty_state.dart';
+import 'package:kitaab/core/design_system/components/form_parts.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:kitaab/core/text/bidi_isolate.dart';
 import 'package:kitaab/features/account/application/account_profile.dart';
 import 'package:kitaab/features/account/presentation/account_notice.dart';
+import 'package:kitaab/features/account/presentation/change_password_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Settings › Account (the label the emails use): the address and whether
 /// it's confirmed, the sign-in methods, Sessions and Sign out; signed out,
-/// Sign in and Create account. Read-only in 2C push 3: changing the
-/// password, the address and Google, and deleting the account, come in
-/// pushes 4 and 5. It works offline from the cached profile.
+/// Sign in and Create account. It opens changing the address and the
+/// password (or adding one) and deleting the account; adding and removing
+/// Google come in 2C push 5. It works offline from the cached profile.
 class AccountScreen extends ConsumerStatefulWidget {
   const new({super.key});
 
@@ -124,14 +126,23 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               ? l10n.accountEmailConfirmed
               : l10n.accountEmailNotConfirmed,
         ),
+        SettingsTile(
+          key: const Key('account.changeEmail'),
+          icon: LucideIcons.mail_pen,
+          title: l10n.accountChangeEmail,
+          onTap: () => unawaited(context.push(Routes.changeEmail)),
+        ),
         SectionHeader(l10n.accountSignInMethods),
         SettingsTile(
           key: const Key('account.password'),
           icon: LucideIcons.key_round,
-          title: l10n.fieldPassword,
+          title: profile.hasPassword
+              ? l10n.accountChangePassword
+              : l10n.accountAddPassword,
           subtitle: profile.hasPassword
               ? l10n.accountPasswordSet
               : l10n.accountPasswordNotSet,
+          onTap: () => unawaited(context.push(Routes.changePassword)),
         ),
         SettingsTile(
           key: const Key('account.google'),
@@ -143,6 +154,21 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                   google.first.displayName ?? l10n.accountGoogleAdded,
                 ),
         ),
+        // After an email change, or for a Google account of another address:
+        // the next password change or reset removes it (B1, PLAN §10.2).
+        for (final unproven in unprovenGoogle(profile))
+          Padding(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: AppSpacing.gutter,
+            ),
+            child: NoticeBanner(
+              key: const Key('account.googleUnproven'),
+              tone: NoticeTone.warning,
+              message: l10n.accountGoogleUnproven(
+                firstStrongIsolate(unproven.displayName ?? l10n.accountGoogle),
+              ),
+            ),
+          ),
         SectionHeader(l10n.accountDevices),
         SettingsTile(
           key: const Key('account.sessions'),
@@ -156,6 +182,14 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           icon: LucideIcons.log_out,
           title: l10n.actionSignOut,
           onTap: () => unawaited(_signOut()),
+        ),
+        const Divider(),
+        SettingsTile(
+          key: const Key('account.delete'),
+          icon: LucideIcons.trash,
+          title: l10n.accountDelete,
+          destructive: true,
+          onTap: () => unawaited(context.push(Routes.deleteAccount)),
         ),
       ],
     );

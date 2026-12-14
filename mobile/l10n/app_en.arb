@@ -698,5 +698,144 @@
   "signedOut": "Signed out",
   "@signedOut": {
     "description": "Snackbar after a sign-out."
+  },
+  "actionConfirm": "Confirm",
+  "@actionConfirm": {
+    "description": "Re-auth sheet: the main button."
+  },
+  "actionDone": "Done",
+  "@actionDone": {
+    "description": "Closes a finished account action."
+  },
+  "actionDeleteAccount": "Delete my account",
+  "@actionDeleteAccount": {
+    "description": "Delete account: the destructive button."
+  },
+  "actionWhatNow": "What now?",
+  "@actionWhatNow": {
+    "description": "Deleted-account notice: opens the deleted-account screen."
+  },
+  "fieldNewEmail": "New email",
+  "@fieldNewEmail": {
+    "description": "Change email: the field label."
+  },
+  "accountChangeEmail": "Change email",
+  "@accountChangeEmail": {
+    "description": "Settings › Account: row and screen title."
+  },
+  "accountChangePassword": "Change password",
+  "@accountChangePassword": {
+    "description": "Settings › Account: row and screen title when the account has a password."
+  },
+  "accountAddPassword": "Add a password",
+  "@accountAddPassword": {
+    "description": "Settings › Account: row and screen title when the account has no password."
+  },
+  "accountDelete": "Delete account",
+  "@accountDelete": {
+    "description": "Settings › Account: row and screen title."
+  },
+  "accountGoogleUnproven": "Google sign-in for {google} isn't confirmed through this account's email, so changing or resetting your password will remove it. You can add it again afterwards.",
+  "@accountGoogleUnproven": {
+    "description": "Settings › Account: a Google sign-in that isn't inbox-proven (B1). google is the Google account's address.",
+    "placeholders": {
+      "google": {
+        "type": "String"
+      }
+    }
+  },
+  "reauthTitle": "Confirm it's you",
+  "@reauthTitle": {
+    "description": "Re-auth sheet: title."
+  },
+  "reauthBody": "For your safety, enter your password to continue.",
+  "@reauthBody": {
+    "description": "Re-auth sheet: text."
+  },
+  "reauthWrongPassword": "That password isn't right.",
+  "@reauthWrongPassword": {
+    "description": "Re-auth sheet: a wrong password. Never says how many tries are left."
+  },
+  "changePasswordBody": "Choose a new password. Every other device signed in to your account will be signed out.",
+  "@changePasswordBody": {
+    "description": "Change password: text."
+  },
+  "addPasswordBody": "Add a password, so you can also sign in with your email. Every other device signed in to your account will be signed out.",
+  "@addPasswordBody": {
+    "description": "Add a password: text."
+  },
+  "changePasswordGoogleWarning": "This also removes Google sign-in for {google}, because it isn't confirmed through this account's email. You can add it again afterwards in Settings, then Account.",
+  "@changePasswordGoogleWarning": {
+    "description": "Change password: before the change, for a Google sign-in that isn't inbox-proven (B1). google is the Google account's address.",
+    "placeholders": {
+      "google": {
+        "type": "String"
+      }
+    }
+  },
+  "passwordChangedDone": "Your password was changed. Every other device was signed out.",
+  "@passwordChangedDone": {
+    "description": "Change password: done."
+  },
+  "passwordAddedDone": "Your password was added. Every other device was signed out.",
+  "@passwordAddedDone": {
+    "description": "Add a password: done."
+  },
+  "passwordGoogleRemoved": "Google sign-in for {google} was removed. You can add it again in Settings, then Account.",
+  "@passwordGoogleRemoved": {
+    "description": "Change password: done, for each Google sign-in the server removed. google is the Google account's address.",
+    "placeholders": {
+      "google": {
+        "type": "String"
+      }
+    }
+  },
+  "changeEmailBody": "Enter the new address. Your email stays the same until the change is confirmed from the new address.",
+  "@changeEmailBody": {
+    "description": "Change email: text."
+  },
+  "changeEmailSent": "Check {newEmail} for an email from us, and follow its steps to confirm the change. Until it's confirmed, your email stays {email}. We also sent a notice about this request to {email}.",
+  "@changeEmailSent": {
+    "description": "Change email: after the request. The same for every new address, taken or not (PLAN §10.2): it promises no link. newEmail is the address typed, email the account's current one.",
+    "placeholders": {
+      "newEmail": {
+        "type": "String"
+      },
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteAccountWhat": "What happens",
+  "@deleteAccountWhat": {
+    "description": "Delete account: heading."
+  },
+  "deleteAccountNow": "Your account is deleted at once, and every device signed in to it is signed out, this phone too.",
+  "@deleteAccountNow": {
+    "description": "Delete account: what happens now."
+  },
+  "deleteAccountLater": "After 30 days, the account and all its data are removed from our servers for good.",
+  "@deleteAccountLater": {
+    "description": "Delete account: what happens later (ADR-0029)."
+  },
+  "deleteAccountKeep": "Until then, you can keep it: we'll email you a link to do that.",
+  "@deleteAccountKeep": {
+    "description": "Delete account: how to keep it."
+  },
+  "accountDeletedTitle": "Account deleted",
+  "@accountDeletedTitle": {
+    "description": "Deleted-account screen: title."
+  },
+  "accountDeletedBody": "This account was deleted. It will be removed for good, with all its data, 30 days after it was deleted. To keep it, open the link in the email we sent to its address when it was deleted, and choose a new password.",
+  "@accountDeletedBody": {
+    "description": "Deleted-account screen: true whether it was deleted on this phone or elsewhere."
+  },
+  "accountDeletedNotYou": "If you didn't delete it, someone else may know your password. Keeping the account sets a new one.",
+  "@accountDeletedNotYou": {
+    "description": "Deleted-account screen: if it was someone else."
+  },
+  "accountDeletedNoEmail": "Can't find the email? Use Forgot password to get the link again.",
+  "@accountDeletedNoEmail": {
+    "description": "Deleted-account screen: Forgot password resends the link for a deleted account."
   }
 }

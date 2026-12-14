@@ -1,9 +1,13 @@
 import 'package:go_router/go_router.dart';
 import 'package:kitaab/app/app_shell.dart';
 import 'package:kitaab/features/account/application/email_link.dart';
+import 'package:kitaab/features/account/presentation/account_deleted_screen.dart';
 import 'package:kitaab/features/account/presentation/account_screen.dart';
+import 'package:kitaab/features/account/presentation/change_email_screen.dart';
+import 'package:kitaab/features/account/presentation/change_password_screen.dart';
 import 'package:kitaab/features/account/presentation/check_email_screen.dart';
 import 'package:kitaab/features/account/presentation/create_account_screen.dart';
+import 'package:kitaab/features/account/presentation/delete_account_screen.dart';
 import 'package:kitaab/features/account/presentation/email_link_screen.dart';
 import 'package:kitaab/features/account/presentation/forgot_password_screen.dart';
 import 'package:kitaab/features/account/presentation/paste_link_screen.dart';
@@ -31,6 +35,12 @@ abstract final class Routes {
   static const settings = '/more/settings';
   static const account = '/more/settings/account';
   static const sessions = '/more/settings/account/sessions';
+  static const changePassword = '/more/settings/account/password';
+  static const changeEmail = '/more/settings/account/email';
+  static const deleteAccount = '/more/settings/account/delete';
+
+  /// After the account was deleted, here or elsewhere.
+  static const accountDeleted = '/account-deleted';
 
   static const signIn = '/sign-in';
   static const createAccount = '/create-account';
@@ -96,6 +106,20 @@ GoRouter buildRouter({
                         path: 'sessions',
                         builder: (context, state) => const SessionsScreen(),
                       ),
+                      GoRoute(
+                        path: 'password',
+                        builder: (context, state) =>
+                            const ChangePasswordScreen(),
+                      ),
+                      GoRoute(
+                        path: 'email',
+                        builder: (context, state) => const ChangeEmailScreen(),
+                      ),
+                      GoRoute(
+                        path: 'delete',
+                        builder: (context, state) =>
+                            const DeleteAccountScreen(),
+                      ),
                     ],
                   ),
                 ],
@@ -125,6 +149,11 @@ GoRouter buildRouter({
       ),
       _page(rootNavigatorKey, Routes.checkEmail, const CheckEmailScreen()),
       _page(rootNavigatorKey, Routes.pasteLink, const PasteLinkScreen()),
+      _page(
+        rootNavigatorKey,
+        Routes.accountDeleted,
+        const AccountDeletedScreen(),
+      ),
       for (final page in EmailLinkPage.values)
         _page(rootNavigatorKey, page.route, EmailLinkScreen(page: page)),
       ...extraRoutes,

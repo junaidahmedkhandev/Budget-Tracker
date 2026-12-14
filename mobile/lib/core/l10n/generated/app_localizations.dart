@@ -1045,6 +1045,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Signed out'**
   String get signedOut;
+
+  /// Re-auth sheet: the main button.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get actionConfirm;
+
+  /// Closes a finished account action.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get actionDone;
+
+  /// Delete account: the destructive button.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete my account'**
+  String get actionDeleteAccount;
+
+  /// Deleted-account notice: opens the deleted-account screen.
+  ///
+  /// In en, this message translates to:
+  /// **'What now?'**
+  String get actionWhatNow;
+
+  /// Change email: the field label.
+  ///
+  /// In en, this message translates to:
+  /// **'New email'**
+  String get fieldNewEmail;
+
+  /// Settings › Account: row and screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Change email'**
+  String get accountChangeEmail;
+
+  /// Settings › Account: row and screen title when the account has a password.
+  ///
+  /// In en, this message translates to:
+  /// **'Change password'**
+  String get accountChangePassword;
+
+  /// Settings › Account: row and screen title when the account has no password.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a password'**
+  String get accountAddPassword;
+
+  /// Settings › Account: row and screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get accountDelete;
+
+  /// Settings › Account: a Google sign-in that isn't inbox-proven (B1). google is the Google account's address.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in for {google} isn\'t confirmed through this account\'s email, so changing or resetting your password will remove it. You can add it again afterwards.'**
+  String accountGoogleUnproven(String google);
+
+  /// Re-auth sheet: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm it\'s you'**
+  String get reauthTitle;
+
+  /// Re-auth sheet: text.
+  ///
+  /// In en, this message translates to:
+  /// **'For your safety, enter your password to continue.'**
+  String get reauthBody;
+
+  /// Re-auth sheet: a wrong password. Never says how many tries are left.
+  ///
+  /// In en, this message translates to:
+  /// **'That password isn\'t right.'**
+  String get reauthWrongPassword;
+
+  /// Change password: text.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a new password. Every other device signed in to your account will be signed out.'**
+  String get changePasswordBody;
+
+  /// Add a password: text.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a password, so you can also sign in with your email. Every other device signed in to your account will be signed out.'**
+  String get addPasswordBody;
+
+  /// Change password: before the change, for a Google sign-in that isn't inbox-proven (B1). google is the Google account's address.
+  ///
+  /// In en, this message translates to:
+  /// **'This also removes Google sign-in for {google}, because it isn\'t confirmed through this account\'s email. You can add it again afterwards in Settings, then Account.'**
+  String changePasswordGoogleWarning(String google);
+
+  /// Change password: done.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password was changed. Every other device was signed out.'**
+  String get passwordChangedDone;
+
+  /// Add a password: done.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password was added. Every other device was signed out.'**
+  String get passwordAddedDone;
+
+  /// Change password: done, for each Google sign-in the server removed. google is the Google account's address.
+  ///
+  /// In en, this message translates to:
+  /// **'Google sign-in for {google} was removed. You can add it again in Settings, then Account.'**
+  String passwordGoogleRemoved(String google);
+
+  /// Change email: text.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the new address. Your email stays the same until the change is confirmed from the new address.'**
+  String get changeEmailBody;
+
+  /// Change email: after the request. The same for every new address, taken or not (PLAN §10.2): it promises no link. newEmail is the address typed, email the account's current one.
+  ///
+  /// In en, this message translates to:
+  /// **'Check {newEmail} for an email from us, and follow its steps to confirm the change. Until it\'s confirmed, your email stays {email}. We also sent a notice about this request to {email}.'**
+  String changeEmailSent(String newEmail, String email);
+
+  /// Delete account: heading.
+  ///
+  /// In en, this message translates to:
+  /// **'What happens'**
+  String get deleteAccountWhat;
+
+  /// Delete account: what happens now.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is deleted at once, and every device signed in to it is signed out, this phone too.'**
+  String get deleteAccountNow;
+
+  /// Delete account: what happens later (ADR-0029).
+  ///
+  /// In en, this message translates to:
+  /// **'After 30 days, the account and all its data are removed from our servers for good.'**
+  String get deleteAccountLater;
+
+  /// Delete account: how to keep it.
+  ///
+  /// In en, this message translates to:
+  /// **'Until then, you can keep it: we\'ll email you a link to do that.'**
+  String get deleteAccountKeep;
+
+  /// Deleted-account screen: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Account deleted'**
+  String get accountDeletedTitle;
+
+  /// Deleted-account screen: true whether it was deleted on this phone or elsewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'This account was deleted. It will be removed for good, with all its data, 30 days after it was deleted. To keep it, open the link in the email we sent to its address when it was deleted, and choose a new password.'**
+  String get accountDeletedBody;
+
+  /// Deleted-account screen: if it was someone else.
+  ///
+  /// In en, this message translates to:
+  /// **'If you didn\'t delete it, someone else may know your password. Keeping the account sets a new one.'**
+  String get accountDeletedNotYou;
+
+  /// Deleted-account screen: Forgot password resends the link for a deleted account.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t find the email? Use Forgot password to get the link again.'**
+  String get accountDeletedNoEmail;
 }
 
 class _AppLocalizationsDelegate
