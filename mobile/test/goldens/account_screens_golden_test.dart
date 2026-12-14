@@ -14,10 +14,12 @@ import '../helpers/auth_fixtures.dart';
 import '../helpers/test_app.dart';
 import 'golden_matrix.dart';
 
-/// The 2C push 3 screens in the full matrix (PLAN §17.1, 2C plan §9): sign
+/// The 2C screens in the full matrix (PLAN §17.1, 2C plan §9). Push 3: sign
 /// in, create account, check your email, paste the link, two link screens,
 /// Settings, Account in each state, Sessions, and Home with the verify
-/// banner.
+/// banner. Push 4: change password (with the Google warning, the re-auth
+/// sheet, and done with what was removed), change email and its answer,
+/// delete account, and the deleted-account screen.
 void main() {
   const phone = Size(360, 760);
   const email = 'ayesha@example.com';
@@ -226,6 +228,93 @@ void main() {
             );
           },
         ),
+        // 2C push 4: re-auth and the account actions.
+        (
+          'change_password_google_warning',
+          (tester, urdu) async {
+            final app = await _pump(
+              tester,
+              urdu: urdu,
+              signedIn: true,
+              me: meJson(email: email, providers: [unprovenGoogle]),
+            );
+            await app.go(tester, Routes.changePassword);
+          },
+        ),
+        (
+          'reauth_sheet',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu, signedIn: true);
+            await app.go(tester, Routes.changePassword);
+            await _type(tester, 'changePassword.password', 'a new password!');
+            await _tap(tester, 'changePassword.submit');
+          },
+        ),
+        (
+          'change_password_done',
+          (tester, urdu) async {
+            final app = await _pump(
+              tester,
+              urdu: urdu,
+              signedIn: true,
+              me: meJson(email: email, providers: [unprovenGoogle]),
+              respond: (request) => switch (request.path) {
+                '/v1/auth/reauth' => FakeHttpAdapter.json(reauthJson),
+                '/v1/me/password' => FakeHttpAdapter.json({
+                  'removedSignInMethods': [unprovenGoogle],
+                }),
+                _ => null,
+              },
+            );
+            await app.go(tester, Routes.changePassword);
+            await _type(tester, 'changePassword.password', 'a new password!');
+            await _tap(tester, 'changePassword.submit');
+            await _type(tester, 'reauth.password', 'my password');
+            await _tap(tester, 'reauth.confirm');
+          },
+        ),
+        (
+          'change_email',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu, signedIn: true);
+            await app.go(tester, Routes.changeEmail);
+          },
+        ),
+        (
+          'change_email_done',
+          (tester, urdu) async {
+            final app = await _pump(
+              tester,
+              urdu: urdu,
+              signedIn: true,
+              me: meJson(email: email),
+              respond: (request) => switch (request.path) {
+                '/v1/auth/reauth' => FakeHttpAdapter.json(reauthJson),
+                '/v1/me/email' => FakeHttpAdapter.empty(202),
+                _ => null,
+              },
+            );
+            await app.go(tester, Routes.changeEmail);
+            await _type(tester, 'changeEmail.email', 'ayesha.new@example.com');
+            await _tap(tester, 'changeEmail.submit');
+            await _type(tester, 'reauth.password', 'my password');
+            await _tap(tester, 'reauth.confirm');
+          },
+        ),
+        (
+          'delete_account',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu, signedIn: true);
+            await app.go(tester, Routes.deleteAccount);
+          },
+        ),
+        (
+          'account_deleted',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu);
+            await app.go(tester, Routes.accountDeleted);
+          },
+        ),
       ];
 
   for (final variant in goldenVariants) {
@@ -247,6 +336,39 @@ void main() {
       });
     }
   }
+}
+
+/// A Google sign-in for another address: the next password change removes
+/// it (B1).
+const Map<String, Object?> unprovenGoogle = {
+  'provider': 'google',
+  'displayName': 'ayesha.personal@gmail.com',
+  'inboxProven': false,
+};
+
+final Map<String, Object?> reauthJson = {
+  'reauthToken': 'golden-reauth-token',
+  'expiresAt': DateTime.now()
+      .toUtc()
+      .add(const Duration(minutes: 5))
+      .toIso8601String(),
+};
+
+Future<void> _type(WidgetTester tester, String key, String text) async {
+  // At 2x text a field can be below the list's built area.
+  await tester.scrollUntilVisible(
+    find.byKey(Key(key)),
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.enterText(find.byKey(Key(key)), text);
+  await tester.pump();
+}
+
+Future<void> _tap(WidgetTester tester, String key) async {
+  await tester.ensureVisible(find.byKey(Key(key)));
+  await tester.tap(find.byKey(Key(key)));
+  await tester.pumpAndSettle();
 }
 
 Future<AccountApp> _pump(
