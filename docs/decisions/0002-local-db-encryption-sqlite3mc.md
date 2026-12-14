@@ -219,7 +219,8 @@ cleared.
 ## Recovery on the device (2C push 6, 2026-12-14)
 
 2C adds what the Consequences above left to Phase 2: the damaged record rebuilt, the set-aside data
-restored or deleted, and "Sign in to restore" on the error screen (2C plan §2.3).
+restored or deleted, and "Set aside and sign in" on the error screen (2C plan §2.3; named
+"Sign in to restore" until push 6c, renamed by the owner because nothing comes back from the account before sync).
 
 ### `KeyStore` can list and delete
 - `databaseKeyNames()` lists the stored `db.key.*` entry names. Android's secure storage has no way to
@@ -318,7 +319,7 @@ record and a wrong key listed first, they also check after every step that the r
 the right key.
 
 ### The error screen
-| Reason | "Sign in to restore" | Set-aside data |
+| Reason | "Set aside and sign in" | Set-aside data |
 |---|---|---|
 | every database reason except `diskFull` | at once, after a confirmation: start fresh's steps, then the app opens on a screen that offers Sign in (or, already signed in, says so). The books come back only once sync arrives (Phase 3), and the text promises nothing sooner | when any set-aside file exists |
 | `diskFull` | never: setting the data aside frees nothing, and a new database needs space (as start fresh) | as above |
@@ -337,4 +338,4 @@ fails at its restart ends on the error screen with the new reason.
   exists, the source above means the open ends in `SQLITE_CORRUPT`, so the screen says `fileDamaged`
   instead of `keyMismatch`, and the uncommitted pages are cut off as the right key's rollback would cut
   them. No committed page is written and the journal is kept, so nothing is lost, and both reasons offer
-  start fresh with the file kept. Left as it is, and raised with the owner in push 6b's report.
+  start fresh with the file kept. **Accepted by the owner** (push 6b review, 2026-12-14): left as it is.
