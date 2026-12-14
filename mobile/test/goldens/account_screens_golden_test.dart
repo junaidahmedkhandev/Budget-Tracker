@@ -6,11 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/app/app.dart';
 import 'package:kitaab/app/routes.dart';
+import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/account_app.dart';
 import '../helpers/auth_fixtures.dart';
+import '../helpers/fake_google.dart';
 import '../helpers/test_app.dart';
 import 'golden_matrix.dart';
 
@@ -19,7 +21,9 @@ import 'golden_matrix.dart';
 /// Settings, Account in each state, Sessions, and Home with the verify
 /// banner. Push 4: change password (with the Google warning, the re-auth
 /// sheet, and done with what was removed), change email and its answer,
-/// delete account, and the deleted-account screen.
+/// delete account, and the deleted-account screen. Push 5: Sign in with
+/// Continue with Google, Settings › Account › Google (to add; linked; the
+/// only way to sign in), and the re-auth sheet with Confirm with Google.
 void main() {
   const phone = Size(360, 760);
   const email = 'ayesha@example.com';
@@ -315,6 +319,77 @@ void main() {
             await app.go(tester, Routes.accountDeleted);
           },
         ),
+        // 2C push 5: Google.
+        (
+          'sign_in_google',
+          (tester, urdu) async {
+            final app = await _pump(tester, urdu: urdu, google: true);
+            await app.go(tester, Routes.signIn);
+          },
+        ),
+        (
+          'google_add',
+          (tester, urdu) async {
+            final app = await _pump(
+              tester,
+              urdu: urdu,
+              google: true,
+              signedIn: true,
+              me: meJson(email: email),
+            );
+            await app.go(tester, Routes.googleAccount);
+          },
+        ),
+        (
+          'google_linked',
+          (tester, urdu) async {
+            final app = await _pump(
+              tester,
+              urdu: urdu,
+              google: true,
+              signedIn: true,
+              me: meJson(email: email, providers: [unprovenGoogle]),
+            );
+            await app.go(tester, Routes.googleAccount);
+          },
+        ),
+        (
+          'google_only',
+          (tester, urdu) async {
+            final app = await _pump(
+              tester,
+              urdu: urdu,
+              google: true,
+              signedIn: true,
+              me: meJson(
+                email: 'ayesha@gmail.com',
+                hasPassword: false,
+                providers: [provenGoogle],
+              ),
+            );
+            await app.go(tester, Routes.googleAccount);
+          },
+        ),
+        (
+          'reauth_sheet_google',
+          (tester, urdu) async {
+            final app = await _pump(
+              tester,
+              urdu: urdu,
+              google: true,
+              signedIn: true,
+              me: meJson(email: email, providers: [unprovenGoogle]),
+            );
+            await app.go(tester, Routes.deleteAccount);
+            // At 2x text the button is below the list's built area.
+            await tester.scrollUntilVisible(
+              find.byKey(const Key('deleteAccount.submit')),
+              200,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await _tap(tester, 'deleteAccount.submit');
+          },
+        ),
       ];
 
   for (final variant in goldenVariants) {
@@ -344,6 +419,13 @@ const Map<String, Object?> unprovenGoogle = {
   'provider': 'google',
   'displayName': 'ayesha.personal@gmail.com',
   'inboxProven': false,
+};
+
+/// The Google sign-in of a Google-only Gmail account: inbox-proven.
+const Map<String, Object?> provenGoogle = {
+  'provider': 'google',
+  'displayName': 'ayesha@gmail.com',
+  'inboxProven': true,
 };
 
 final Map<String, Object?> reauthJson = {
@@ -377,6 +459,7 @@ Future<AccountApp> _pump(
   bool signedIn = false,
   Map<String, Object?>? me,
   ResponseBody? Function(RequestOptions request)? respond,
+  bool google = false,
 }) => pumpAccountApp(
   tester,
   signedIn: signedIn,
@@ -384,4 +467,7 @@ Future<AccountApp> _pump(
   respond: respond,
   size: const Size(360, 760),
   settings: {SettingsKeys.language: urdu ? 'ur' : 'en'},
+  overrides: [
+    if (google) googleIdTokensProvider.overrideWithValue(FakeGoogleIdTokens()),
+  ],
 );
