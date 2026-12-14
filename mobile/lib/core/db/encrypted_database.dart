@@ -108,6 +108,18 @@ DatabaseUnavailable databaseFailureOf(Object error) {
       DatabaseUnavailableReason.keyUnreadable,
       'write:$platformCode',
     ),
+    KeyStoreFailed(:final operation, :final platformCode) =>
+      DatabaseUnavailable(
+        DatabaseUnavailableReason.keyUnreadable,
+        '$operation:$platformCode',
+      ),
+    SetAsideNotRestorable(:final problem, :final platformCode) =>
+      DatabaseUnavailable(
+        problem == SetAsideRestoreProblem.keyUnreadable
+            ? DatabaseUnavailableReason.keyUnreadable
+            : DatabaseUnavailableReason.keyMismatch,
+        ['setAside', problem.name, ?platformCode].join(':'),
+      ),
     DatabaseKeyRecordDamaged() => const DatabaseUnavailable(
       DatabaseUnavailableReason.fileDamaged,
       'keyRecord',
@@ -150,8 +162,9 @@ DatabaseUnavailableReason _sqliteReason(int resultCode) => switch (resultCode) {
 /// the tests run.
 const _noSpaceLeft = {28, 39, 112};
 
-/// The steps of a set-aside or a new install, for tests that stop the
-/// process between any two of them (ADR-0002).
+/// The steps of a set-aside, a new install, a key-record rebuild, a restore
+/// and a delete, for tests that stop the process between any two of them
+/// (ADR-0002).
 enum DatabaseStep {
   /// A new key entry was written and read back.
   keyWritten,
@@ -162,8 +175,21 @@ enum DatabaseStep {
   /// One file (a journal, or the database itself) was renamed aside.
   fileMoved,
 
-  /// The key record names the new key as current, with nothing pending.
+  /// The key record was written: the new key current with nothing pending,
+  /// a rebuilt record, or a record without a deleted file.
   recordUpdated,
+
+  /// A damaged key record was copied aside before being replaced.
+  recordCopied,
+
+  /// One file of a restored database was moved to `kitaab.db`.
+  fileRestored,
+
+  /// One file of a deleted set-aside database was deleted.
+  fileDeleted,
+
+  /// The key entry of a deleted set-aside database was removed.
+  keyDeleted,
 }
 
 typedef DatabaseStepHook = void Function(DatabaseStep step);
@@ -172,7 +198,10 @@ typedef DatabaseStepHook = void Function(DatabaseStep step);
 /// isolate (PLAN §3.4, §8, ADR-0002). The key record says which key entry
 /// opens `kitaab.db`; without a record, that's `db.key.v1` (an install from
 /// before the record, which opens unchanged).
-/// - A set-aside that was interrupted is finished first.
+/// - A damaged key record is rebuilt when a stored `db.key.*` entry opens
+///   `kitaab.db` (2C): the damaged record is copied aside, never deleted.
+///   When none does, the damage is reported and nothing changes.
+/// - A set-aside or a restore that was interrupted is finished first.
 /// - No key and no file (a new install): a new key entry is saved and read
 ///   back, then recorded, **before** the file is created.
 /// - A key that opens the file: normal start.
@@ -188,10 +217,7 @@ Future<OpenedDatabase> openEncryptedDatabase({
   @visibleForTesting DatabaseStepHook? debugAfterStep,
 }) => _classified(() async {
   final folder = await _DatabaseFolder.open(filesDirectory, debugAfterStep);
-  var record = folder.records.read();
-  if (record?.pending != null) {
-    record = await folder.finishSetAside(record!);
-  }
+  final record = await folder.finishPending(await folder.readOrRebuild(keys));
   final currentKey = record?.currentKey ?? legacyDatabaseKeyName;
 
   switch (await keys.read(currentKey)) {
@@ -223,7 +249,9 @@ Future<OpenedDatabase> openEncryptedDatabase({
 /// The recovery the user chose and confirmed on the error screen: the
 /// current database is set aside (never deleted) together with its key
 /// entry, and an empty database starts under a new key entry. Never called
-/// automatically. A damaged key record is set aside too.
+/// automatically. A damaged key record is copied aside, and the record that
+/// replaces it lists the set-aside files with whichever stored key entry
+/// opens each (2C).
 ///
 /// Throws only [DatabaseUnavailable].
 Future<OpenedDatabase> startFreshDatabase({
@@ -233,39 +261,245 @@ Future<OpenedDatabase> startFreshDatabase({
 }) => _classified(() async {
   final folder = await _DatabaseFolder.open(filesDirectory, debugAfterStep);
   DatabaseKeyRecord? record;
-  var recordDamaged = false;
+  String? oldKey;
   try {
     record = folder.records.read();
+    oldKey = record?.currentKey ?? legacyDatabaseKeyName;
   } on DatabaseKeyRecordDamaged {
-    await folder.records.moveDamagedAside(_stamp());
-    recordDamaged = true;
+    final names = await folder.storedKeyNames(keys);
+    oldKey = await folder.keyOpeningDatabase(names, keys);
+    record = DatabaseKeyRecord(
+      currentKey: legacyDatabaseKeyName,
+      setAside: await folder.scanSetAside(names, keys),
+    );
+    await folder.copyDamagedRecordAside();
   }
 
-  if (record?.pending != null) {
-    // A start fresh that was interrupted: finishing it is this start fresh.
-    record = await folder.finishSetAside(record!);
-    final key = switch (await keys.read(record.currentKey)) {
-      SecretPresent(:final value) => DatabaseKey.tryParse(value),
-      _ => null,
-    };
-    if (key == null) {
-      throw const DatabaseUnavailable(
-        DatabaseUnavailableReason.keyUnreadable,
-        'write:verify',
-      );
+  if (record != null && (record.pending != null || record.restoring != null)) {
+    final wasRestore =
+        record.restoring != null || record.pending?.restoreFrom != null;
+    record = await folder.finishPending(record);
+    if (!wasRestore) {
+      // A start fresh that was interrupted: finishing it is this start
+      // fresh. (An interrupted restore is finished, then set aside below.)
+      final key = switch (await keys.read(record!.currentKey)) {
+        SecretPresent(:final value) => DatabaseKey.tryParse(value),
+        _ => null,
+      };
+      if (key == null) {
+        throw const DatabaseUnavailable(
+          DatabaseUnavailableReason.keyUnreadable,
+          'write:verify',
+        );
+      }
+      return OpenedDatabase(executor: _executor(folder.database, key));
     }
-    return OpenedDatabase(executor: _executor(folder.database, key));
+    oldKey = record!.currentKey;
   }
 
   final key = await folder.replaceDatabase(
     keys,
     record: record ?? folder.legacyRecord(),
-    oldKey: recordDamaged
-        ? null
-        : (record?.currentKey ?? legacyDatabaseKeyName),
+    oldKey: oldKey,
     reason: SetAsideReason.startFresh,
   );
   return OpenedDatabase(executor: _executor(folder.database, key));
+});
+
+/// A database file set aside on this phone, as the set-aside data manager
+/// shows it (2C plan §2.3).
+@immutable
+final class SetAsideFile {
+  const new({
+    required this.file,
+    required this.reason,
+    required this.at,
+    required this.bytes,
+    required this.hasKey,
+  });
+
+  /// Its name in the database folder: what restore and delete take.
+  final String file;
+  final SetAsideReason reason;
+
+  /// When it was set aside, when known.
+  final DateTime? at;
+
+  /// Its size with SQLite's files next to it.
+  final int bytes;
+
+  /// Whether the record names a key entry for it. Without one it can't be
+  /// restored, only deleted.
+  final bool hasKey;
+}
+
+/// Why a set-aside file can't be restored.
+enum SetAsideRestoreProblem {
+  /// It's no longer in the record or the folder.
+  gone,
+
+  /// No key entry is recorded for it, or that entry is gone or isn't a key.
+  noKey,
+
+  /// Secure storage couldn't read its key entry: it may work later.
+  keyUnreadable,
+
+  /// Its key doesn't open it, or it isn't an encrypted database.
+  keyDoesNotOpen,
+
+  /// Its key opens it, but its pages are damaged.
+  damaged,
+}
+
+/// A set-aside file that can't be restored. Nothing was changed.
+final class SetAsideNotRestorable implements Exception, ErrorWithCode {
+  const new(this.problem, [this.platformCode]);
+
+  final SetAsideRestoreProblem problem;
+
+  /// The plugin's code when the key entry was unreadable.
+  final String? platformCode;
+
+  @override
+  String get code =>
+      ['set_aside_not_restorable', problem.name, ?platformCode].join(':');
+
+  @override
+  String toString() => 'SetAsideNotRestorable($code)';
+}
+
+/// The set-aside files on this phone whose file is still there, oldest
+/// first. Reads only: nothing is written, even for an install from before
+/// the key record.
+///
+/// Throws only [DatabaseUnavailable] (a damaged record: `fileDamaged`).
+Future<List<SetAsideFile>> listSetAsideDatabases({
+  required Directory filesDirectory,
+}) => _classified(() async {
+  final folder = await _DatabaseFolder.open(filesDirectory, null);
+  final record = folder.records.read() ?? folder.legacyRecord();
+  return [
+    for (final entry in record.setAside)
+      if (folder.exists(entry.file))
+        SetAsideFile(
+          file: entry.file,
+          reason: entry.reason,
+          at: entry.at,
+          bytes: folder.sizeOf(entry.file),
+          hasKey: entry.key != null,
+        ),
+  ];
+});
+
+/// Whether [file] can be restored, checked without changing anything: null
+/// when it can, or why not.
+///
+/// Throws only [DatabaseUnavailable].
+Future<SetAsideRestoreProblem?> checkSetAsideRestorable({
+  required Directory filesDirectory,
+  required KeyStore keys,
+  required String file,
+}) => _classified(() async {
+  final folder = await _DatabaseFolder.open(filesDirectory, null);
+  final record = folder.records.read() ?? folder.legacyRecord();
+  try {
+    await folder.restorableKey(record, file, keys);
+    return null;
+  } on SetAsideNotRestorable catch (refused) {
+    return refused.problem;
+  }
+});
+
+/// Makes the set-aside [file] the current database, after the user
+/// confirmed it (2C plan §2.3). Its key must open it first; otherwise
+/// nothing changes. Then, in order, each step safe to interrupt:
+/// 1. the record notes the pending set-aside of the current database
+///    (`replaced`) and which file comes back (`restoreFrom`);
+/// 2. the current database's files are renamed aside;
+/// 3. the record names the restored file's key as current, with the file
+///    `restoring`;
+/// 4. the restored file's journals, then the file, are renamed to
+///    `kitaab.db`;
+/// 5. the record drops `restoring`.
+/// Every open finishes steps 2–5 before anything opens the database.
+///
+/// Throws only [DatabaseUnavailable].
+Future<OpenedDatabase> restoreSetAsideDatabase({
+  required Directory filesDirectory,
+  required KeyStore keys,
+  required String file,
+  @visibleForTesting DatabaseStepHook? debugAfterStep,
+}) => _classified(() async {
+  final folder = await _DatabaseFolder.open(filesDirectory, debugAfterStep);
+  final record = (await folder.finishPending(
+    folder.records.read() ?? folder.legacyRecord(),
+  ))!;
+  final (:name, :key) = await folder.restorableKey(record, file, keys);
+
+  final pending = DatabaseKeyRecord(
+    currentKey: record.currentKey,
+    setAside: record.setAside,
+    pending: PendingSetAside(
+      target: '$databaseFileName.set-aside-${_stamp()}-${_randomHex()}',
+      oldKey: record.currentKey,
+      newKey: name,
+      reason: SetAsideReason.replaced,
+      at: clock.now().toUtc(),
+      restoreFrom: file,
+    ),
+  );
+  await folder.records.write(pending);
+  debugAfterStep?.call(DatabaseStep.setAsideRecorded);
+  await folder.finishPending(pending);
+  return OpenedDatabase(executor: _executor(folder.database, key));
+});
+
+/// Deletes the set-aside [file] for good, after the user confirmed it (2C
+/// plan §2.3): its journals and the file, then its key entry, then its
+/// line in the record. A key entry is removed only when nothing else uses
+/// it: not the current database, nor another set-aside file. A file whose
+/// deletion was interrupted (its record line left, the file gone) is
+/// finished here too. Never runs while a set-aside or restore is
+/// unfinished: the next open finishes those first.
+///
+/// Throws only [DatabaseUnavailable].
+Future<void> deleteSetAsideDatabase({
+  required Directory filesDirectory,
+  required KeyStore keys,
+  required String file,
+  @visibleForTesting DatabaseStepHook? debugAfterStep,
+}) => _classified(() async {
+  final folder = await _DatabaseFolder.open(filesDirectory, debugAfterStep);
+  final record = folder.records.read() ?? folder.legacyRecord();
+  if (record.pending != null || record.restoring != null) {
+    throw StateError('A set-aside or a restore is unfinished.');
+  }
+  final removing = [
+    for (final entry in record.setAside)
+      if (entry.file == file || !folder.exists(entry.file)) entry,
+  ];
+  if (removing.isEmpty) {
+    return;
+  }
+  final keeping = [
+    for (final entry in record.setAside)
+      if (!removing.contains(entry)) entry,
+  ];
+  final inUse = {record.currentKey, for (final entry in keeping) ?entry.key};
+
+  for (final entry in removing) {
+    await folder.deleteFiles(entry.file);
+  }
+  for (final name in {for (final entry in removing) ?entry.key}) {
+    if (!inUse.contains(name)) {
+      await keys.delete(name);
+      debugAfterStep?.call(DatabaseStep.keyDeleted);
+    }
+  }
+  await folder.records.write(
+    DatabaseKeyRecord(currentKey: record.currentKey, setAside: keeping),
+  );
+  debugAfterStep?.call(DatabaseStep.recordUpdated);
 });
 
 /// Runs [body], turning anything it throws into [DatabaseUnavailable] with
@@ -298,6 +532,7 @@ final class _DatabaseFolder {
   /// The database file, then the files SQLite keeps next to it.
   static const _companions = ['-journal', '-wal', '-shm'];
   static const _legacyPrefix = '$databaseFileName.unreadable-';
+  static const _setAsidePrefix = '$databaseFileName.set-aside-';
 
   final Directory directory;
   final DatabaseKeyRecordFile records;
@@ -379,7 +614,9 @@ final class _DatabaseFolder {
   }
 
   /// Moves whatever of the database is still at its path to the pending
-  /// target, then records the result. Safe to run again after any step.
+  /// target, then records the result. For a restore, the record then names
+  /// the restored file as `restoring` (and no longer lists it as set
+  /// aside). Safe to run again after any step.
   Future<DatabaseKeyRecord> finishSetAside(DatabaseKeyRecord record) async {
     final pending = record.pending!;
     for (final suffix in [..._companions, '']) {
@@ -399,7 +636,8 @@ final class _DatabaseFolder {
     final done = DatabaseKeyRecord(
       currentKey: pending.newKey,
       setAside: [
-        ...record.setAside,
+        for (final entry in record.setAside)
+          if (entry.file != pending.restoreFrom) entry,
         if (_exists(_file(pending.target).path))
           SetAsideDatabase(
             file: pending.target,
@@ -408,10 +646,262 @@ final class _DatabaseFolder {
             at: pending.at,
           ),
       ],
+      restoring: pending.restoreFrom,
     );
     await records.write(done);
     _afterStep?.call(DatabaseStep.recordUpdated);
     return done;
+  }
+
+  /// Moves whatever of the restored file is still at its set-aside name to
+  /// `kitaab.db` (journals first), then records that nothing is left to
+  /// move. Safe to run again after any step.
+  Future<DatabaseKeyRecord> finishRestore(DatabaseKeyRecord record) async {
+    final restoring = record.restoring!;
+    for (final suffix in [..._companions, '']) {
+      final from = _file('$restoring$suffix');
+      if (!_exists(from.path)) {
+        continue;
+      }
+      final to = _file('$databaseFileName$suffix');
+      if (_exists(to.path)) {
+        throw StateError('The database path is already taken.');
+      }
+      await from.rename(to.path);
+      _afterStep?.call(DatabaseStep.fileRestored);
+    }
+    final done = DatabaseKeyRecord(
+      currentKey: record.currentKey,
+      setAside: record.setAside,
+    );
+    await records.write(done);
+    _afterStep?.call(DatabaseStep.recordUpdated);
+    return done;
+  }
+
+  /// Finishes an interrupted set-aside, then an interrupted restore.
+  Future<DatabaseKeyRecord?> finishPending(DatabaseKeyRecord? record) async {
+    var current = record;
+    if (current?.pending != null) {
+      current = await finishSetAside(current!);
+    }
+    if (current?.restoring != null) {
+      current = await finishRestore(current!);
+    }
+    return current;
+  }
+
+  /// The record. A damaged one is rebuilt when a stored key entry opens
+  /// `kitaab.db`: the damaged record is copied aside, and the new one names
+  /// that entry as current and lists the set-aside files in the folder,
+  /// each with the entry that opens it (or none). Otherwise the damage is
+  /// reported as before, and nothing changes.
+  Future<DatabaseKeyRecord?> readOrRebuild(KeyStore keys) async {
+    try {
+      return records.read();
+    } on DatabaseKeyRecordDamaged {
+      if (!databaseExists) {
+        rethrow;
+      }
+      final names = await keys.databaseKeyNames();
+      final match = await _keyOpening(database, names, keys);
+      final current = match.name;
+      if (current == null) {
+        if (match.unreadable case final platformCode?) {
+          // One of them may open it once the storage recovers.
+          throw DatabaseUnavailable(
+            DatabaseUnavailableReason.keyUnreadable,
+            platformCode,
+          );
+        }
+        rethrow;
+      }
+      final rebuilt = DatabaseKeyRecord(
+        currentKey: current,
+        setAside: await scanSetAside(names, keys),
+      );
+      await copyDamagedRecordAside();
+      await records.write(rebuilt);
+      _afterStep?.call(DatabaseStep.recordUpdated);
+      return rebuilt;
+    }
+  }
+
+  Future<void> copyDamagedRecordAside() async {
+    await records.copyDamagedAside('${_stamp()}-${_randomHex()}');
+    _afterStep?.call(DatabaseStep.recordCopied);
+  }
+
+  /// Every stored database key entry's name; none when the storage can't
+  /// list them (start fresh goes on without the keys of set-aside files).
+  Future<List<String>> storedKeyNames(KeyStore keys) async {
+    try {
+      return await keys.databaseKeyNames();
+    } on KeyStoreFailed {
+      return const [];
+    }
+  }
+
+  /// The stored entry that opens `kitaab.db`, if any; null when none does
+  /// or the file can't be read.
+  Future<String?> keyOpeningDatabase(List<String> names, KeyStore keys) async {
+    if (!databaseExists) {
+      return null;
+    }
+    try {
+      return (await _keyOpening(database, names, keys)).name;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// The set-aside files in the folder (this version's and older ones),
+  /// each with the stored entry that opens it, for a rebuilt record. Their
+  /// reasons were in the damaged record; the time comes from the name.
+  Future<List<SetAsideDatabase>> scanSetAside(
+    List<String> names,
+    KeyStore keys,
+  ) async {
+    final files =
+        directory
+            .listSync()
+            .map((entry) => entry.uri.pathSegments.last)
+            .where(
+              (name) =>
+                  (name.startsWith(_setAsidePrefix) ||
+                      name.startsWith(_legacyPrefix)) &&
+                  !_companions.any(name.endsWith),
+            )
+            .toList()
+          ..sort();
+    return [
+      for (final name in files)
+        SetAsideDatabase(
+          file: name,
+          key: await _keyOpeningQuietly(_file(name), names, keys),
+          reason: name.startsWith(_legacyPrefix)
+              ? SetAsideReason.legacy
+              : SetAsideReason.recordRebuilt,
+          at: _setAsideTime(name),
+        ),
+    ];
+  }
+
+  Future<String?> _keyOpeningQuietly(
+    File file,
+    List<String> names,
+    KeyStore keys,
+  ) async {
+    try {
+      return (await _keyOpening(file, names, keys)).name;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// The first of [names] whose key opens [file], and the code of the first
+  /// entry that couldn't be read. A key whose pages turn out damaged still
+  /// counts (it decrypted the header); `SQLITE_NOTADB` means it isn't the
+  /// one. Other errors are thrown.
+  static Future<({String? name, String? unreadable})> _keyOpening(
+    File file,
+    List<String> names,
+    KeyStore keys,
+  ) async {
+    if (_isPlaintext(file)) {
+      return (name: null, unreadable: null);
+    }
+    String? unreadable;
+    for (final name in names) {
+      switch (await keys.read(name)) {
+        case SecretUnreadable(:final platformCode):
+          unreadable ??= platformCode;
+        case SecretAbsent():
+          break;
+        case SecretPresent(:final value):
+          final key = DatabaseKey.tryParse(value);
+          if (key != null && _opens(file, key) != _Opens.no) {
+            return (name: name, unreadable: null);
+          }
+      }
+    }
+    return (name: null, unreadable: unreadable);
+  }
+
+  /// `yyyyMMddTHHmmss` in a set-aside file's name, as UTC.
+  static DateTime? _setAsideTime(String name) {
+    final match = RegExp(
+      r'^.+\.set-aside-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})-',
+    ).firstMatch(name);
+    if (match == null) {
+      return null;
+    }
+    final [year, month, day, hour, minute, second] = [
+      for (var group = 1; group <= 6; group++) int.parse(match.group(group)!),
+    ];
+    return DateTime.utc(year, month, day, hour, minute, second);
+  }
+
+  bool exists(String name) => _exists(_file(name).path);
+
+  /// The file's size with its journals.
+  int sizeOf(String name) => [
+    for (final suffix in ['', ..._companions])
+      if (_file('$name$suffix') case final file when file.existsSync())
+        file.lengthSync(),
+  ].fold(0, (sum, length) => sum + length);
+
+  /// The key entry and key that open the set-aside [file], or throws
+  /// [SetAsideNotRestorable]. Changes nothing.
+  Future<({String name, DatabaseKey key})> restorableKey(
+    DatabaseKeyRecord record,
+    String file,
+    KeyStore keys,
+  ) async {
+    final entry = record.setAside.where((entry) => entry.file == file);
+    if (entry.isEmpty || !exists(file)) {
+      throw const SetAsideNotRestorable(SetAsideRestoreProblem.gone);
+    }
+    final name = entry.first.key;
+    if (name == null) {
+      throw const SetAsideNotRestorable(SetAsideRestoreProblem.noKey);
+    }
+    final key = switch (await keys.read(name)) {
+      SecretUnreadable(:final platformCode) => throw SetAsideNotRestorable(
+        SetAsideRestoreProblem.keyUnreadable,
+        platformCode,
+      ),
+      SecretAbsent() => null,
+      SecretPresent(:final value) => DatabaseKey.tryParse(value),
+    };
+    if (key == null) {
+      throw const SetAsideNotRestorable(SetAsideRestoreProblem.noKey);
+    }
+    final target = _file(file);
+    if (_isPlaintext(target)) {
+      throw const SetAsideNotRestorable(SetAsideRestoreProblem.keyDoesNotOpen);
+    }
+    switch (_opens(target, key)) {
+      case _Opens.yes:
+        return (name: name, key: key);
+      case _Opens.damaged:
+        throw const SetAsideNotRestorable(SetAsideRestoreProblem.damaged);
+      case _Opens.no:
+        throw const SetAsideNotRestorable(
+          SetAsideRestoreProblem.keyDoesNotOpen,
+        );
+    }
+  }
+
+  /// Deletes a set-aside file's journals, then the file.
+  Future<void> deleteFiles(String name) async {
+    for (final suffix in [..._companions, '']) {
+      final file = _file('$name$suffix');
+      if (_exists(file.path)) {
+        await file.delete();
+        _afterStep?.call(DatabaseStep.fileDeleted);
+      }
+    }
   }
 
   /// A new random key under a new entry, read back before it's used. An
@@ -495,5 +985,25 @@ bool _isPlaintext(File file) {
     return String.fromCharCodes(header) == _plaintextHeader;
   } finally {
     handle.closeSync();
+  }
+}
+
+enum _Opens { yes, damaged, no }
+
+/// Whether [key] opens the encrypted [file]: `SQLITE_NOTADB` means no;
+/// `SQLITE_CORRUPT` means it decrypted the header but pages are damaged.
+/// Other errors are thrown. Opened as a normal open does (read and write,
+/// so a hot journal is rolled back): read-only, SQLite refuses a database
+/// with a hot journal (`SQLITE_READONLY_ROLLBACK`) whatever the key.
+_Opens _opens(File file, DatabaseKey key) {
+  try {
+    _check(file, key);
+    return _Opens.yes;
+  } on SqliteException catch (error) {
+    return switch (error.resultCode) {
+      SqlError.SQLITE_NOTADB => _Opens.no,
+      SqlError.SQLITE_CORRUPT => _Opens.damaged,
+      _ => throw error,
+    };
   }
 }

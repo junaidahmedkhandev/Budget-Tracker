@@ -906,5 +906,157 @@
   "errorGoogleLinkConflict": "This Google account can't be added: it's already used to sign in to another account, or this account already has Google sign-in.",
   "@errorGoogleLinkConflict": {
     "description": "Adding Google while signed in: auth_provider_conflict (the server's two cases; the caller holds that Google account)."
+  },
+  "actionRestore": "Restore",
+  "@actionRestore": {
+    "description": "Set-aside data: restore one as the current data (2C push 6)."
+  },
+  "actionDelete": "Delete",
+  "@actionDelete": {
+    "description": "Set-aside data: delete one for good."
+  },
+  "actionNotNow": "Not now",
+  "@actionNotNow": {
+    "description": "Restore from your account: go to Home without signing in."
+  },
+  "databaseErrorSignInToRestore": "Sign in to restore",
+  "@databaseErrorSignInToRestore": {
+    "description": "Database error screen: set the data aside, then sign in (2C plan §2.3). Not offered for a full disk."
+  },
+  "databaseErrorSetAside": "Set-aside data",
+  "@databaseErrorSetAside": {
+    "description": "Database error screen: opens the set-aside data, when there is any."
+  },
+  "signInToRestoreTitle": "Set your data aside and sign in?",
+  "@signInToRestoreTitle": {
+    "description": "Confirmation before \"Sign in to restore\"."
+  },
+  "signInToRestoreBody": "The app will start empty, and the data on this phone stays set aside, not deleted. Then sign in to your account. Your books come back from your account when sync arrives in an update.",
+  "@signInToRestoreBody": {
+    "description": "\"Sign in to restore\" confirmation: until sync (Phase 3) nothing comes back yet, and the text says so."
+  },
+  "signInToRestoreConfirm": "Set aside and sign in",
+  "@signInToRestoreConfirm": {
+    "description": "\"Sign in to restore\" confirmation button."
+  },
+  "restoreFromAccountTitle": "Restore from your account",
+  "@restoreFromAccountTitle": {
+    "description": "The screen the app opens on after \"Sign in to restore\"."
+  },
+  "restoreFromAccountBody": "The data that couldn't be opened is set aside on this phone. Sign in to your account: your books come back when sync arrives in an update.",
+  "@restoreFromAccountBody": {
+    "description": "Restore from your account, signed out."
+  },
+  "restoreFromAccountSignedIn": "Your account is signed in. Books come back when sync arrives in an update.",
+  "@restoreFromAccountSignedIn": {
+    "description": "Restore from your account, signed in (the wording from the 2C plan, for the owner to confirm)."
+  },
+  "setAsideTitle": "Set-aside data",
+  "@setAsideTitle": {
+    "description": "The set-aside data screen's title, and its row in Settings."
+  },
+  "setAsideBody": "The app sets data aside instead of deleting it. Restore it to use it again, or delete it for good.",
+  "@setAsideBody": {
+    "description": "Set-aside data: what it is."
+  },
+  "setAsideEmpty": "Nothing is set aside on this phone.",
+  "@setAsideEmpty": {
+    "description": "Set-aside data: the list is empty."
+  },
+  "setAsideAt": "Set aside {when}",
+  "@setAsideAt": {
+    "description": "A set-aside file's title: its date and time.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "setAsideAtUnknown": "Set aside (date unknown)",
+  "@setAsideAtUnknown": {
+    "description": "A set-aside file whose date isn't known."
+  },
+  "setAsideReasonStartFresh": "When you started fresh",
+  "@setAsideReasonStartFresh": {
+    "description": "Why a file was set aside: start fresh (or Sign in to restore)."
+  },
+  "setAsideReasonKeyAbsent": "Its key was missing",
+  "@setAsideReasonKeyAbsent": {
+    "description": "Why a file was set aside: its key entry was gone."
+  },
+  "setAsideReasonLegacy": "By an earlier version of the app",
+  "@setAsideReasonLegacy": {
+    "description": "Why a file was set aside: by a version before the key record."
+  },
+  "setAsideReasonReplaced": "When you restored other data",
+  "@setAsideReasonReplaced": {
+    "description": "Why a file was set aside: another file was restored in its place."
+  },
+  "setAsideReasonRecordRebuilt": "Found when the app repaired its list of data",
+  "@setAsideReasonRecordRebuilt": {
+    "description": "Why a file is listed: found when a damaged key record was rebuilt."
+  },
+  "setAsideSize": "Size: {size}",
+  "@setAsideSize": {
+    "description": "A set-aside file's size, for example \"2.4 MB\".",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "sizeKilobytes": "{size} KB",
+  "@sizeKilobytes": {
+    "description": "A size in kilobytes.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "sizeMegabytes": "{size} MB",
+  "@sizeMegabytes": {
+    "description": "A size in megabytes, with one decimal.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "setAsideNoKey": "No key on this phone opens it, so it can't be restored.",
+  "@setAsideNoKey": {
+    "description": "A set-aside file without a key entry: delete only."
+  },
+  "setAsideRestoreTitle": "Restore this data?",
+  "@setAsideRestoreTitle": {
+    "description": "Confirmation before a restore."
+  },
+  "setAsideRestoreBody": "The data you're using now will be set aside, not deleted, and this data becomes your current data. The app restarts.",
+  "@setAsideRestoreBody": {
+    "description": "Restore confirmation."
+  },
+  "setAsideDeleteTitle": "Delete this data for good?",
+  "@setAsideDeleteTitle": {
+    "description": "Confirmation before deleting a set-aside file."
+  },
+  "setAsideDeleteBody": "It's deleted from this phone, with the key that opens it. It can't be restored afterwards.",
+  "@setAsideDeleteBody": {
+    "description": "Delete confirmation."
+  },
+  "setAsideRestoreRefused": "This data can't be restored on this phone.",
+  "@setAsideRestoreRefused": {
+    "description": "A restore refused before anything changed: no key opens it, or it's damaged or gone."
+  },
+  "setAsideKeyUnreadable": "This phone's secure storage didn't unlock the data's key. Try again later.",
+  "@setAsideKeyUnreadable": {
+    "description": "A restore refused because the key entry couldn't be read; it may work later."
+  },
+  "setAsideDeleted": "Deleted.",
+  "@setAsideDeleted": {
+    "description": "After a set-aside file was deleted."
+  },
+  "setAsideFailed": "That didn't work. Try again.",
+  "@setAsideFailed": {
+    "description": "Set-aside data: listing or deleting failed."
   }
 }

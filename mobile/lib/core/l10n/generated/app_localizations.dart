@@ -1315,6 +1315,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This Google account can\'t be added: it\'s already used to sign in to another account, or this account already has Google sign-in.'**
   String get errorGoogleLinkConflict;
+
+  /// Set-aside data: restore one as the current data (2C push 6).
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get actionRestore;
+
+  /// Set-aside data: delete one for good.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get actionDelete;
+
+  /// Restore from your account: go to Home without signing in.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get actionNotNow;
+
+  /// Database error screen: set the data aside, then sign in (2C plan §2.3). Not offered for a full disk.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to restore'**
+  String get databaseErrorSignInToRestore;
+
+  /// Database error screen: opens the set-aside data, when there is any.
+  ///
+  /// In en, this message translates to:
+  /// **'Set-aside data'**
+  String get databaseErrorSetAside;
+
+  /// Confirmation before "Sign in to restore".
+  ///
+  /// In en, this message translates to:
+  /// **'Set your data aside and sign in?'**
+  String get signInToRestoreTitle;
+
+  /// "Sign in to restore" confirmation: until sync (Phase 3) nothing comes back yet, and the text says so.
+  ///
+  /// In en, this message translates to:
+  /// **'The app will start empty, and the data on this phone stays set aside, not deleted. Then sign in to your account. Your books come back from your account when sync arrives in an update.'**
+  String get signInToRestoreBody;
+
+  /// "Sign in to restore" confirmation button.
+  ///
+  /// In en, this message translates to:
+  /// **'Set aside and sign in'**
+  String get signInToRestoreConfirm;
+
+  /// The screen the app opens on after "Sign in to restore".
+  ///
+  /// In en, this message translates to:
+  /// **'Restore from your account'**
+  String get restoreFromAccountTitle;
+
+  /// Restore from your account, signed out.
+  ///
+  /// In en, this message translates to:
+  /// **'The data that couldn\'t be opened is set aside on this phone. Sign in to your account: your books come back when sync arrives in an update.'**
+  String get restoreFromAccountBody;
+
+  /// Restore from your account, signed in (the wording from the 2C plan, for the owner to confirm).
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is signed in. Books come back when sync arrives in an update.'**
+  String get restoreFromAccountSignedIn;
+
+  /// The set-aside data screen's title, and its row in Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Set-aside data'**
+  String get setAsideTitle;
+
+  /// Set-aside data: what it is.
+  ///
+  /// In en, this message translates to:
+  /// **'The app sets data aside instead of deleting it. Restore it to use it again, or delete it for good.'**
+  String get setAsideBody;
+
+  /// Set-aside data: the list is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is set aside on this phone.'**
+  String get setAsideEmpty;
+
+  /// A set-aside file's title: its date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Set aside {when}'**
+  String setAsideAt(String when);
+
+  /// A set-aside file whose date isn't known.
+  ///
+  /// In en, this message translates to:
+  /// **'Set aside (date unknown)'**
+  String get setAsideAtUnknown;
+
+  /// Why a file was set aside: start fresh (or Sign in to restore).
+  ///
+  /// In en, this message translates to:
+  /// **'When you started fresh'**
+  String get setAsideReasonStartFresh;
+
+  /// Why a file was set aside: its key entry was gone.
+  ///
+  /// In en, this message translates to:
+  /// **'Its key was missing'**
+  String get setAsideReasonKeyAbsent;
+
+  /// Why a file was set aside: by a version before the key record.
+  ///
+  /// In en, this message translates to:
+  /// **'By an earlier version of the app'**
+  String get setAsideReasonLegacy;
+
+  /// Why a file was set aside: another file was restored in its place.
+  ///
+  /// In en, this message translates to:
+  /// **'When you restored other data'**
+  String get setAsideReasonReplaced;
+
+  /// Why a file is listed: found when a damaged key record was rebuilt.
+  ///
+  /// In en, this message translates to:
+  /// **'Found when the app repaired its list of data'**
+  String get setAsideReasonRecordRebuilt;
+
+  /// A set-aside file's size, for example "2.4 MB".
+  ///
+  /// In en, this message translates to:
+  /// **'Size: {size}'**
+  String setAsideSize(String size);
+
+  /// A size in kilobytes.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} KB'**
+  String sizeKilobytes(String size);
+
+  /// A size in megabytes, with one decimal.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} MB'**
+  String sizeMegabytes(String size);
+
+  /// A set-aside file without a key entry: delete only.
+  ///
+  /// In en, this message translates to:
+  /// **'No key on this phone opens it, so it can\'t be restored.'**
+  String get setAsideNoKey;
+
+  /// Confirmation before a restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore this data?'**
+  String get setAsideRestoreTitle;
+
+  /// Restore confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'The data you\'re using now will be set aside, not deleted, and this data becomes your current data. The app restarts.'**
+  String get setAsideRestoreBody;
+
+  /// Confirmation before deleting a set-aside file.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this data for good?'**
+  String get setAsideDeleteTitle;
+
+  /// Delete confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s deleted from this phone, with the key that opens it. It can\'t be restored afterwards.'**
+  String get setAsideDeleteBody;
+
+  /// A restore refused before anything changed: no key opens it, or it's damaged or gone.
+  ///
+  /// In en, this message translates to:
+  /// **'This data can\'t be restored on this phone.'**
+  String get setAsideRestoreRefused;
+
+  /// A restore refused because the key entry couldn't be read; it may work later.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone\'s secure storage didn\'t unlock the data\'s key. Try again later.'**
+  String get setAsideKeyUnreadable;
+
+  /// After a set-aside file was deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted.'**
+  String get setAsideDeleted;
+
+  /// Set-aside data: listing or deleting failed.
+  ///
+  /// In en, this message translates to:
+  /// **'That didn\'t work. Try again.'**
+  String get setAsideFailed;
 }
 
 class _AppLocalizationsDelegate

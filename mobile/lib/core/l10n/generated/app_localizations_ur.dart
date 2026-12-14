@@ -724,4 +724,120 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get errorGoogleLinkConflict =>
       'یہ Google اکاؤنٹ شامل نہیں ہو سکتا: یہ پہلے ہی کسی دوسرے اکاؤنٹ میں سائن اِن کے لیے استعمال ہو رہا ہے، یا اس اکاؤنٹ میں Google سائن اِن پہلے سے شامل ہے۔';
+
+  @override
+  String get actionRestore => 'بحال کریں';
+
+  @override
+  String get actionDelete => 'حذف کریں';
+
+  @override
+  String get actionNotNow => 'ابھی نہیں';
+
+  @override
+  String get databaseErrorSignInToRestore => 'بحال کرنے کے لیے سائن اِن کریں';
+
+  @override
+  String get databaseErrorSetAside => 'الگ رکھا گیا ڈیٹا';
+
+  @override
+  String get signInToRestoreTitle => 'اپنا ڈیٹا الگ رکھ کر سائن اِن کریں؟';
+
+  @override
+  String get signInToRestoreBody =>
+      'ایپ خالی شروع ہو گی، اور اس فون کا ڈیٹا الگ رکھا رہے گا، حذف نہیں ہو گا۔ پھر اپنے اکاؤنٹ میں سائن اِن کریں۔ جب کسی اپ ڈیٹ میں سنک آئے گا تو آپ کی کتابیں آپ کے اکاؤنٹ سے واپس آ جائیں گی۔';
+
+  @override
+  String get signInToRestoreConfirm => 'الگ رکھیں اور سائن اِن کریں';
+
+  @override
+  String get restoreFromAccountTitle => 'اپنے اکاؤنٹ سے بحال کریں';
+
+  @override
+  String get restoreFromAccountBody =>
+      'جو ڈیٹا نہیں کھل سکا وہ اس فون پر الگ رکھا ہے۔ اپنے اکاؤنٹ میں سائن اِن کریں: جب کسی اپ ڈیٹ میں سنک آئے گا تو آپ کی کتابیں واپس آ جائیں گی۔';
+
+  @override
+  String get restoreFromAccountSignedIn =>
+      'آپ کا اکاؤنٹ سائن اِن ہے۔ جب کسی اپ ڈیٹ میں سنک آئے گا تو کتابیں واپس آ جائیں گی۔';
+
+  @override
+  String get setAsideTitle => 'الگ رکھا گیا ڈیٹا';
+
+  @override
+  String get setAsideBody =>
+      'ایپ ڈیٹا حذف کرنے کے بجائے الگ رکھ دیتی ہے۔ اسے دوبارہ استعمال کرنے کے لیے بحال کریں، یا ہمیشہ کے لیے حذف کر دیں۔';
+
+  @override
+  String get setAsideEmpty => 'اس فون پر کچھ بھی الگ نہیں رکھا گیا۔';
+
+  @override
+  String setAsideAt(String when) {
+    return '$when کو الگ رکھا گیا';
+  }
+
+  @override
+  String get setAsideAtUnknown => 'الگ رکھا گیا (تاریخ معلوم نہیں)';
+
+  @override
+  String get setAsideReasonStartFresh => 'جب آپ نے نئے سرے سے شروع کیا';
+
+  @override
+  String get setAsideReasonKeyAbsent => 'اس کی کلید موجود نہیں تھی';
+
+  @override
+  String get setAsideReasonLegacy => 'ایپ کے پرانے ورژن نے';
+
+  @override
+  String get setAsideReasonReplaced => 'جب آپ نے کوئی اور ڈیٹا بحال کیا';
+
+  @override
+  String get setAsideReasonRecordRebuilt =>
+      'ایپ نے جب اپنی ڈیٹا کی فہرست ٹھیک کی تو ملا';
+
+  @override
+  String setAsideSize(String size) {
+    return 'سائز: $size';
+  }
+
+  @override
+  String sizeKilobytes(String size) {
+    return '$size KB';
+  }
+
+  @override
+  String sizeMegabytes(String size) {
+    return '$size MB';
+  }
+
+  @override
+  String get setAsideNoKey =>
+      'اس فون پر کوئی کلید اسے نہیں کھولتی، اس لیے یہ بحال نہیں ہو سکتا۔';
+
+  @override
+  String get setAsideRestoreTitle => 'یہ ڈیٹا بحال کریں؟';
+
+  @override
+  String get setAsideRestoreBody =>
+      'جو ڈیٹا آپ ابھی استعمال کر رہے ہیں وہ الگ رکھ دیا جائے گا، حذف نہیں ہو گا، اور یہ ڈیٹا آپ کا موجودہ ڈیٹا بن جائے گا۔ ایپ دوبارہ شروع ہو گی۔';
+
+  @override
+  String get setAsideDeleteTitle => 'یہ ڈیٹا ہمیشہ کے لیے حذف کریں؟';
+
+  @override
+  String get setAsideDeleteBody =>
+      'یہ اس فون سے، اسے کھولنے والی کلید سمیت، حذف ہو جائے گا۔ اس کے بعد یہ بحال نہیں ہو سکے گا۔';
+
+  @override
+  String get setAsideRestoreRefused => 'یہ ڈیٹا اس فون پر بحال نہیں ہو سکتا۔';
+
+  @override
+  String get setAsideKeyUnreadable =>
+      'اس فون کے محفوظ اسٹوریج نے ڈیٹا کی کلید نہیں کھولی۔ بعد میں دوبارہ کوشش کریں۔';
+
+  @override
+  String get setAsideDeleted => 'حذف ہو گیا۔';
+
+  @override
+  String get setAsideFailed => 'یہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔';
 }

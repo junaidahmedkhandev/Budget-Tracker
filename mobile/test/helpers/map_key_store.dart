@@ -11,7 +11,13 @@ class MapKeyStore implements KeyStore {
 
   /// When set, every write fails with this plugin code.
   String? writeFailureCode;
+
+  /// When set, listing the entries fails with this plugin code.
+  String? listFailureCode;
   int writes = 0;
+
+  /// Every entry removed, in order.
+  final deleted = <String>[];
 
   @override
   Future<StoredSecret> read(String name) async {
@@ -32,5 +38,23 @@ class MapKeyStore implements KeyStore {
     }
     writes++;
     values[name] = value;
+  }
+
+  @override
+  Future<List<String>> databaseKeyNames() async {
+    if (listFailureCode case final code?) {
+      throw KeyStoreFailed('list', code);
+    }
+    return {
+      ...values.keys,
+      ...unreadable.keys,
+    }.where(isDatabaseKeyName).toList()..sort();
+  }
+
+  @override
+  Future<void> delete(String name) async {
+    deleted.add(name);
+    values.remove(name);
+    unreadable.remove(name);
   }
 }

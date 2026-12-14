@@ -245,6 +245,17 @@ class _PrefixedKeyStore implements KeyStore {
     return _inner.write('spike.$name', value);
   }
 
+  /// Only this run's entries, under their unprefixed names.
+  @override
+  Future<List<String>> databaseKeyNames() async =>
+      [for (final name in _written) name.substring('spike.'.length)]..sort();
+
+  @override
+  Future<void> delete(String name) {
+    _written.remove('spike.$name');
+    return _inner.delete('spike.$name');
+  }
+
   Future<void> deleteAll() async {
     const storage = FlutterSecureStorage();
     for (final name in _written) {

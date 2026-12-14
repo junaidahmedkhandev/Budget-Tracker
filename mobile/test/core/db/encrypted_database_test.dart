@@ -558,10 +558,14 @@ void main() {
         },
       );
 
-      test('a damaged key record is kept aside, and the database is set aside '
-          'with no key', () async {
+      // Since 2C a damaged record is rebuilt when a stored entry opens the
+      // file (set_aside_data_test.dart), so here none does: the only key
+      // entry is another database's.
+      test('a damaged key record no stored key can replace is kept aside, '
+          'and the database is set aside with no key', () async {
         await createLegacyInstall();
         final original = databaseFile().readAsBytesSync();
+        keys.values[legacyDatabaseKeyName] = DatabaseKey.generate().hex;
         inFolder(databaseKeyRecordFileName).writeAsStringSync('{not json');
 
         await expectLater(

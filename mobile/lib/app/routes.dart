@@ -14,6 +14,8 @@ import 'package:kitaab/features/account/presentation/google_account_screen.dart'
 import 'package:kitaab/features/account/presentation/paste_link_screen.dart';
 import 'package:kitaab/features/account/presentation/sessions_screen.dart';
 import 'package:kitaab/features/account/presentation/sign_in_screen.dart';
+import 'package:kitaab/features/app_start/presentation/restore_from_account_screen.dart';
+import 'package:kitaab/features/app_start/presentation/set_aside_data_screen.dart';
 import 'package:kitaab/features/entry/presentation/add_transaction_screen.dart';
 import 'package:kitaab/features/home/presentation/home_screen.dart';
 import 'package:kitaab/features/reports/presentation/reports_screen.dart';
@@ -41,6 +43,13 @@ abstract final class Routes {
   static const googleAccount = '/more/settings/account/google';
   static const deleteAccount = '/more/settings/account/delete';
 
+  /// The data set aside on this phone (2C plan §2.3).
+  static const setAsideData = '/more/settings/set-aside';
+
+  /// Where the app opens after "Sign in to restore" on the database error
+  /// screen.
+  static const restoreFromAccount = '/restore-from-account';
+
   /// After the account was deleted, here or elsewhere.
   static const accountDeleted = '/account-deleted';
 
@@ -64,6 +73,7 @@ typedef RouteGuard = String? Function(GoRouterState state);
 /// §2.1). Then [guards] run in order; the first non-null result wins.
 GoRouter buildRouter({
   required GlobalKey<NavigatorState> rootNavigatorKey,
+  String initialLocation = Routes.home,
   String? Function(Uri location)? captureLink,
   List<RouteGuard> guards = const [],
   Listenable? refreshListenable,
@@ -71,7 +81,7 @@ GoRouter buildRouter({
 }) {
   return GoRouter(
     navigatorKey: rootNavigatorKey,
-    initialLocation: Routes.home,
+    initialLocation: initialLocation,
     refreshListenable: refreshListenable,
     redirect: (context, state) {
       if (captureLink?.call(state.uri) case final bare?) {
@@ -100,6 +110,10 @@ GoRouter buildRouter({
                 path: 'settings',
                 builder: (context, state) => const SettingsScreen(),
                 routes: [
+                  GoRoute(
+                    path: 'set-aside',
+                    builder: (context, state) => const SetAsideDataRoute(),
+                  ),
                   GoRoute(
                     path: 'account',
                     builder: (context, state) => const AccountScreen(),
@@ -160,6 +174,11 @@ GoRouter buildRouter({
         rootNavigatorKey,
         Routes.accountDeleted,
         const AccountDeletedScreen(),
+      ),
+      _page(
+        rootNavigatorKey,
+        Routes.restoreFromAccount,
+        const RestoreFromAccountScreen(),
       ),
       for (final page in EmailLinkPage.values)
         _page(rootNavigatorKey, page.route, EmailLinkScreen(page: page)),

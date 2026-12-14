@@ -1,8 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kitaab/core/db/database_key_record.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
+import 'package:kitaab/features/app_start/application/set_aside_data.dart';
 import 'package:kitaab/features/app_start/application/startup_failure.dart';
 import 'package:kitaab/features/app_start/presentation/database_error_screen.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../helpers/fake_set_aside_data.dart';
 
 /// The startup error screen (ADR-0002, owner, Phase 1): Try again, and start
 /// fresh only after as many failed retries as the reason calls for, with a
@@ -18,11 +22,15 @@ final appStartFailure = StartupFailure.of(
 void main() {
   late int retries;
   late int startFresh;
+  late int signInToRestore;
   late StartupFailure? retryResult;
+  late FakeSetAsideData setAside;
 
   setUp(() {
     retries = 0;
     startFresh = 0;
+    signInToRestore = 0;
+    setAside = FakeSetAsideData();
     retryResult = databaseFailure(DatabaseUnavailableReason.keyUnreadable);
   });
 
@@ -39,6 +47,11 @@ void main() {
           startFresh++;
           return null;
         },
+        onSignInToRestore: () async {
+          signInToRestore++;
+          return null;
+        },
+        setAside: setAside,
       ),
     );
     await tester.pumpAndSettle();
@@ -236,5 +249,197 @@ void main() {
 
     expect(find.text('آپ کا ڈیٹا ابھی نہیں کھل سکا'), findsOneWidget);
     expect(Directionality.of(tester.element(retryButton)), TextDirection.rtl);
+  });
+
+  group('Sign in to restore (2C)', () {
+    final button = find.byKey(const Key('databaseError.signInToRestore'));
+
+    for (final reason in DatabaseUnavailableReason.values) {
+      final offered = reason != DatabaseUnavailableReason.diskFull;
+      testWidgets('${offered ? 'is' : 'is not'} offered for ${reason.name}, '
+          'from the start', (tester) async {
+        await pump(tester, failure: databaseFailure(reason));
+
+        expect(button, offered ? findsOneWidget : findsNothing);
+      });
+    }
+
+    testWidgets('is not offered for a failure outside the data', (
+      tester,
+    ) async {
+      await pump(tester, failure: appStartFailure);
+
+      expect(button, findsNothing);
+    });
+
+    testWidgets('asks first, and cancelling changes nothing', (tester) async {
+      await pump(tester);
+      await tapAndSettle(tester, button);
+
+      expect(find.text('Set your data aside and sign in?'), findsOneWidget);
+      await tapAndSettle(
+        tester,
+        find.byKey(const Key('databaseError.cancelStartFresh')),
+      );
+      expect(signInToRestore, 0);
+
+      await tapAndSettle(tester, button);
+      await tapAndSettle(
+        tester,
+        find.byKey(const Key('databaseError.confirmSignInToRestore')),
+      );
+      expect(signInToRestore, 1);
+      expect(startFresh, 0);
+    });
+  });
+
+  group('set-aside data (2C)', () {
+    final button = find.byKey(const Key('databaseError.setAside'));
+    final keyed = SetAsideFile(
+      file: 'kitaab.db.set-aside-a',
+      reason: SetAsideReason.startFresh,
+      at: DateTime.utc(2026, 12, 1, 9, 30),
+      bytes: 2 * 1024 * 1024 + 400 * 1024,
+      hasKey: true,
+    );
+    const keyless = SetAsideFile(
+      file: 'kitaab.db.unreadable-1',
+      reason: SetAsideReason.legacy,
+      at: null,
+      bytes: 1500,
+      hasKey: false,
+    );
+
+    testWidgets('is offered only when something is set aside', (tester) async {
+      await pump(tester);
+      expect(button, findsNothing);
+
+      // A new screen: the one above keeps its state when pumped again.
+      await tester.pumpWidget(const SizedBox());
+      setAside = FakeSetAsideData([keyed]);
+      await pump(tester);
+      expect(button, findsOneWidget);
+    });
+
+    testWidgets('a listing that fails hides it', (tester) async {
+      setAside = FakeSetAsideData([keyed])..failure = Exception('damaged');
+      await pump(tester);
+
+      expect(button, findsNothing);
+    });
+
+    testWidgets('lists each file with when, why and its size; a file without '
+        'a key can only be deleted', (tester) async {
+      setAside = FakeSetAsideData([keyed, keyless]);
+      await pump(tester);
+      await tapAndSettle(tester, button);
+
+      expect(find.text('When you started fresh'), findsOneWidget);
+      expect(find.text('By an earlier version of the app'), findsOneWidget);
+      expect(find.text('Set aside (date unknown)'), findsOneWidget);
+      expect(find.text('Size: \u20662.4 MB\u2069'), findsOneWidget);
+      expect(find.text('Size: \u20662 KB\u2069'), findsOneWidget);
+      expect(find.byKey(const Key('setAside.0.restore')), findsOneWidget);
+      expect(find.byKey(const Key('setAside.1.restore')), findsNothing);
+      expect(find.byKey(const Key('setAside.1.noKey')), findsOneWidget);
+    });
+
+    testWidgets('delete asks first, then the file is gone and so is the '
+        'button', (tester) async {
+      setAside = FakeSetAsideData([keyed]);
+      await pump(tester);
+      await tapAndSettle(tester, button);
+
+      await tapAndSettle(tester, find.byKey(const Key('setAside.0.delete')));
+      expect(find.text('Delete this data for good?'), findsOneWidget);
+      await tapAndSettle(tester, find.byKey(const Key('setAside.cancel')));
+      expect(setAside.deletedFiles, isEmpty);
+
+      await tapAndSettle(tester, find.byKey(const Key('setAside.0.delete')));
+      await tapAndSettle(
+        tester,
+        find.byKey(const Key('setAside.confirmDelete')),
+      );
+      expect(setAside.deletedFiles, [keyed.file]);
+      expect(find.byKey(const Key('setAside.empty')), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(button, findsNothing);
+    });
+
+    testWidgets('a refused restore says why and changes nothing', (
+      tester,
+    ) async {
+      setAside = FakeSetAsideData([keyed])
+        ..restoreOutcome = const RestoreRefused(
+          SetAsideRestoreProblem.keyDoesNotOpen,
+        );
+      await pump(tester);
+      await tapAndSettle(tester, button);
+
+      await tapAndSettle(tester, find.byKey(const Key('setAside.0.restore')));
+      expect(find.text('Restore this data?'), findsOneWidget);
+      await tapAndSettle(
+        tester,
+        find.byKey(const Key('setAside.confirmRestore')),
+      );
+
+      expect(setAside.restored, [keyed.file]);
+      expect(
+        find.text("This data can't be restored on this phone."),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an unreadable key says to try again later', (tester) async {
+      setAside = FakeSetAsideData([keyed])
+        ..restoreOutcome = const RestoreRefused(
+          SetAsideRestoreProblem.keyUnreadable,
+        );
+      await pump(tester);
+      await tapAndSettle(tester, button);
+      await tapAndSettle(tester, find.byKey(const Key('setAside.0.restore')));
+      await tapAndSettle(
+        tester,
+        find.byKey(const Key('setAside.confirmRestore')),
+      );
+
+      expect(find.textContaining('Try again later'), findsOneWidget);
+    });
+
+    testWidgets('a restore the app cannot start on goes back to the error '
+        'screen, which shows the new reason', (tester) async {
+      setAside = FakeSetAsideData([keyed])
+        ..restoreOutcome = RestoreFailed(
+          databaseFailure(DatabaseUnavailableReason.diskFull),
+        );
+      await pump(tester);
+      await tapAndSettle(tester, button);
+      await tapAndSettle(tester, find.byKey(const Key('setAside.0.restore')));
+      await tapAndSettle(
+        tester,
+        find.byKey(const Key('setAside.confirmRestore')),
+      );
+
+      expect(retryButton, findsOneWidget);
+      expect(find.textContaining('Free up some space'), findsOneWidget);
+    });
+
+    testWidgets('the manager is in Urdu, right to left', (tester) async {
+      tester.platformDispatcher.localesTestValue = const [Locale('ur', 'PK')];
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      setAside = FakeSetAsideData([keyed]);
+      await pump(tester);
+      await tapAndSettle(tester, button);
+
+      expect(find.text('الگ رکھا گیا ڈیٹا'), findsOneWidget);
+      expect(
+        Directionality.of(
+          tester.element(find.byKey(const Key('setAside.0.restore'))),
+        ),
+        TextDirection.rtl,
+      );
+    });
   });
 }

@@ -16,6 +16,12 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'app.g.dart';
 
+/// Where the app opens: Home, or "Restore from your account" after the
+/// database error screen's "Sign in to restore" (2C plan §2.3). The
+/// startup sets it.
+@Riverpod(keepAlive: true)
+String launchLocation(Ref ref) => Routes.home;
+
 /// The app's router: an email link's token is taken out first, then the
 /// redirect guards run in order (PLAN §3.4): forced update first.
 /// Onboarding and app lock join in Phase 2. A deleted account opens its
@@ -37,6 +43,7 @@ GoRouter appRouter(Ref ref) {
   final pendingLink = ref.read(pendingEmailLinkProvider);
   final router = buildRouter(
     rootNavigatorKey: GlobalKey<NavigatorState>(debugLabel: 'root'),
+    initialLocation: ref.read(launchLocationProvider),
     // An email link's token leaves the location before any page is built
     // (2C plan §2.1). The router keeps no history or restoration data
     // (MaterialApp.router has no restorationScopeId) and logs nothing

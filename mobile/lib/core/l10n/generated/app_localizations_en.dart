@@ -730,4 +730,121 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get errorGoogleLinkConflict =>
       'This Google account can\'t be added: it\'s already used to sign in to another account, or this account already has Google sign-in.';
+
+  @override
+  String get actionRestore => 'Restore';
+
+  @override
+  String get actionDelete => 'Delete';
+
+  @override
+  String get actionNotNow => 'Not now';
+
+  @override
+  String get databaseErrorSignInToRestore => 'Sign in to restore';
+
+  @override
+  String get databaseErrorSetAside => 'Set-aside data';
+
+  @override
+  String get signInToRestoreTitle => 'Set your data aside and sign in?';
+
+  @override
+  String get signInToRestoreBody =>
+      'The app will start empty, and the data on this phone stays set aside, not deleted. Then sign in to your account. Your books come back from your account when sync arrives in an update.';
+
+  @override
+  String get signInToRestoreConfirm => 'Set aside and sign in';
+
+  @override
+  String get restoreFromAccountTitle => 'Restore from your account';
+
+  @override
+  String get restoreFromAccountBody =>
+      'The data that couldn\'t be opened is set aside on this phone. Sign in to your account: your books come back when sync arrives in an update.';
+
+  @override
+  String get restoreFromAccountSignedIn =>
+      'Your account is signed in. Books come back when sync arrives in an update.';
+
+  @override
+  String get setAsideTitle => 'Set-aside data';
+
+  @override
+  String get setAsideBody =>
+      'The app sets data aside instead of deleting it. Restore it to use it again, or delete it for good.';
+
+  @override
+  String get setAsideEmpty => 'Nothing is set aside on this phone.';
+
+  @override
+  String setAsideAt(String when) {
+    return 'Set aside $when';
+  }
+
+  @override
+  String get setAsideAtUnknown => 'Set aside (date unknown)';
+
+  @override
+  String get setAsideReasonStartFresh => 'When you started fresh';
+
+  @override
+  String get setAsideReasonKeyAbsent => 'Its key was missing';
+
+  @override
+  String get setAsideReasonLegacy => 'By an earlier version of the app';
+
+  @override
+  String get setAsideReasonReplaced => 'When you restored other data';
+
+  @override
+  String get setAsideReasonRecordRebuilt =>
+      'Found when the app repaired its list of data';
+
+  @override
+  String setAsideSize(String size) {
+    return 'Size: $size';
+  }
+
+  @override
+  String sizeKilobytes(String size) {
+    return '$size KB';
+  }
+
+  @override
+  String sizeMegabytes(String size) {
+    return '$size MB';
+  }
+
+  @override
+  String get setAsideNoKey =>
+      'No key on this phone opens it, so it can\'t be restored.';
+
+  @override
+  String get setAsideRestoreTitle => 'Restore this data?';
+
+  @override
+  String get setAsideRestoreBody =>
+      'The data you\'re using now will be set aside, not deleted, and this data becomes your current data. The app restarts.';
+
+  @override
+  String get setAsideDeleteTitle => 'Delete this data for good?';
+
+  @override
+  String get setAsideDeleteBody =>
+      'It\'s deleted from this phone, with the key that opens it. It can\'t be restored afterwards.';
+
+  @override
+  String get setAsideRestoreRefused =>
+      'This data can\'t be restored on this phone.';
+
+  @override
+  String get setAsideKeyUnreadable =>
+      'This phone\'s secure storage didn\'t unlock the data\'s key. Try again later.';
+
+  @override
+  String get setAsideDeleted => 'Deleted.';
+
+  @override
+  String get setAsideFailed => 'That didn\'t work. Try again.';
 }

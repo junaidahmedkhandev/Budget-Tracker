@@ -14,6 +14,7 @@ import 'package:kitaab/core/auth/auth_session.dart';
 import 'package:kitaab/core/auth/stored_session.dart';
 import 'package:kitaab/core/platform/clipboard_cleaner.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
+import 'package:kitaab/features/app_start/application/set_aside_data.dart';
 
 import 'auth_fixtures.dart';
 import 'map_auth_secret_store.dart';
@@ -108,6 +109,7 @@ Future<AccountApp> pumpAccountApp(
   Map<String, Object?>? me,
   ResponseBody? Function(RequestOptions request)? respond,
   Map<String, String> settings = const {},
+  SetAsideData? setAside,
   List<Override> overrides = const [],
   Size size = const Size(400, 900),
 }) async {
@@ -144,6 +146,7 @@ Future<AccountApp> pumpAccountApp(
   final container = createTestContainer(
     settings: settings,
     authStore: store,
+    setAside: setAside,
     overrides: [
       clipboardCleanerProvider.overrideWithValue(clipboard),
       ...overrides,
