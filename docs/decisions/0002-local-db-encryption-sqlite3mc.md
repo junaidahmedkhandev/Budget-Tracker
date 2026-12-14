@@ -215,3 +215,86 @@ cleared.
   there also deletes its key entry, so keys don't pile up (PROGRESS). Key entries left unused by an
   interrupted run are rare and are kept.
 - Each new key costs one extra Keystore read (the read-back), about 1 ms (the spike's measurements).
+
+## Recovery on the device (2C push 6, 2026-12-14)
+
+2C adds what the Consequences above left to Phase 2: the damaged record rebuilt, the set-aside data
+restored or deleted, and "Sign in to restore" on the error screen (2C plan §2.3).
+
+### `KeyStore` can list and delete
+- `databaseKeyNames()` lists the stored `db.key.*` entry names. Android's secure storage has no way to
+  list names only, so it reads every entry (`readAll`) and keeps the names; the values are dropped at
+  once. A failure fails the whole list (`KeyStoreFailed('list', <plugin code>)`, reported as
+  `keyUnreadable:list:<code>`).
+- `delete(name)` exists for one case only: deleting a set-aside file the user chose to delete removes
+  its key entry, if nothing else uses it. **No other path deletes or overwrites a key entry.** The rule
+  "a key is never destroyed while data it opens is kept" stands.
+
+### A damaged record is rebuilt
+When the record is damaged and `kitaab.db` exists, opening tries every stored entry on `kitaab.db`
+before reporting `fileDamaged:keyRecord`:
+- It opens the file **read-write**, as the normal check does. A read-only open refuses a file with a
+  hot journal (`SQLITE_READONLY_ROLLBACK`), which is exactly the file a crash leaves. Nothing is written
+  by the check itself; a hot journal is rolled back, as any open would.
+- `SQLITE_NOTADB` means "not this key". `SQLITE_CORRUPT` counts as a match: the key decrypted the
+  header, and the normal open then reports `fileDamaged` with the right key recorded.
+- If an entry opens it: (1) the damaged record is **copied** to `database-keys.json.damaged-<stamp>`
+  (a copy, never overwriting one that exists), then (2) a new record is written atomically:
+  `currentKey` is that entry, and `setAside` lists the set-aside files in the folder, each with the
+  entry that opens it (or `null`), reason `recordRebuilt` (`legacy` for `kitaab.db.unreadable-*`), the
+  time read from the file name. Killed after (1), the next open rebuilds again; the extra copy is
+  harmless.
+- If none opens it and an entry couldn't be read, the error is `keyUnreadable` (one of them may open it
+  once the storage recovers). Otherwise `fileDamaged:keyRecord` as before, and nothing changed.
+- **Start fresh with a damaged record now copies it too, instead of moving it.** The old order (move the
+  record, then write `pending`) had a gap: killed between the two, the next start found no record,
+  adopted `db.key.v1` as current and could set `kitaab.db` aside automatically as `keyAbsent` under the
+  wrong key. With a copy, the damaged record stays in place until the new record replaces it
+  atomically. The new record names the entry that opens `kitaab.db` (if any) as the old key, so the
+  set-aside file can be restored.
+
+### Restore, in order
+Restore makes a set-aside file `F` current again, after a confirmation. First, with nothing written:
+`F` must be in the record and on disk, its entry must hold a key, and that key must open `F` (`yes`;
+`CORRUPT` refuses it as damaged). Otherwise it's refused with `gone`, `noKey`, `keyUnreadable`,
+`keyDoesNotOpen` or `damaged`, and nothing changes. Then:
+1. The record gets `pending: {target, oldKey: current, newKey: F's entry, reason: replaced, at,
+   restoreFrom: F}`.
+2. The current database's journals, then `kitaab.db`, are renamed to `target` (start fresh's step 4).
+3. The record gets `currentKey: F's entry`, the old database in `setAside` (`replaced`), `F` removed
+   from `setAside`, and `restoring: F`.
+4. `F`'s journals, then `F`, are renamed to `kitaab.db` (`-journal`, `-wal`, `-shm`).
+5. The record drops `restoring`.
+
+Every open finishes a `pending`, then a `restoring`, before anything opens `kitaab.db`, so a kill after
+any step ends with `F` current and the old database set aside with its key (the user had confirmed).
+A start fresh that finds an unfinished restore finishes it first, then sets the restored database aside.
+The running app restarts on the result: it closes its database, then runs the startup again.
+
+### Delete, in order
+After a confirmation: `F`'s journals, then `F`; then its key entry, **only if no other line uses it**
+(not `currentKey`, not another set-aside file); then the record without `F`'s line. Lines whose file
+is already gone (an earlier delete was interrupted) are swept in the same run. A kill after any step
+leaves a line whose file is gone (hidden from the list, swept by the next delete) or an unused key
+entry (harmless). Delete refuses to run while a set-aside or restore is unfinished.
+
+### Kill tests
+The hook now also fires after `recordCopied`, `fileRestored`, `fileDeleted` and `keyDeleted`. Tests
+kill the rebuild, restore and delete after every step and check that the next start opens and that no
+data lost its key.
+
+### The error screen
+| Reason | "Sign in to restore" | Set-aside data |
+|---|---|---|
+| every database reason except `diskFull` | at once, after a confirmation: start fresh's steps, then the app opens on a screen that offers Sign in (or, already signed in, says so). The books come back only once sync arrives (Phase 3), and the text promises nothing sooner | when any set-aside file exists |
+| `diskFull` | never: setting the data aside frees nothing, and a new database needs space (as start fresh) | as above |
+| a failure outside the database | never | never |
+
+The set-aside data list, restore and delete need nothing from the database, so the error screen and
+Settings share one screen. Settings shows its row only while something is set aside. A restore that
+fails at its restart ends on the error screen with the new reason.
+
+### Consequences
+- The rebuild and the set-aside list cost one Keystore read per stored entry, and one open per entry
+  and file (only on a damaged record).
+- Deleting a set-aside file is the only irreversible action in the folder. It asks first and says so.
