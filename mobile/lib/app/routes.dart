@@ -46,7 +46,7 @@ abstract final class Routes {
   /// The data set aside on this phone (2C plan §2.3).
   static const setAsideData = '/more/settings/set-aside';
 
-  /// Where the app opens after "Sign in to restore" on the database error
+  /// Where the app opens after "Set aside and sign in" on the database error
   /// screen.
   static const restoreFromAccount = '/restore-from-account';
 

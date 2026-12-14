@@ -917,11 +917,11 @@
   },
   "actionNotNow": "Not now",
   "@actionNotNow": {
-    "description": "Restore from your account: go to Home without signing in."
+    "description": "The screen after \"Set aside and sign in\": go to Home without signing in."
   },
-  "databaseErrorSignInToRestore": "Sign in to restore",
+  "databaseErrorSignInToRestore": "Set aside and sign in",
   "@databaseErrorSignInToRestore": {
-    "description": "Database error screen: set the data aside, then sign in (2C plan §2.3). Not offered for a full disk."
+    "description": "Database error screen: set the data aside, then sign in (2C plan §2.3). The same words as its confirmation button. Not offered for a full disk."
   },
   "databaseErrorSetAside": "Set-aside data",
   "@databaseErrorSetAside": {
@@ -929,27 +929,27 @@
   },
   "signInToRestoreTitle": "Set your data aside and sign in?",
   "@signInToRestoreTitle": {
-    "description": "Confirmation before \"Sign in to restore\"."
+    "description": "Confirmation before \"Set aside and sign in\" on the database error screen."
   },
   "signInToRestoreBody": "The app will start empty, and the data on this phone stays set aside, not deleted. You can sign in to your account, but books can't come back from it yet: that needs sync, which comes in a later update.",
   "@signInToRestoreBody": {
-    "description": "\"Sign in to restore\" confirmation: until sync (Phase 3) nothing comes back yet, and the text says so."
+    "description": "\"Set aside and sign in\" confirmation: until sync (Phase 3) nothing comes back yet, and the text says so."
   },
   "signInToRestoreConfirm": "Set aside and sign in",
   "@signInToRestoreConfirm": {
-    "description": "\"Sign in to restore\" confirmation button."
+    "description": "\"Set aside and sign in\" confirmation button; the error screen's button has the same words."
   },
   "restoreFromAccountTitle": "Your data is set aside",
   "@restoreFromAccountTitle": {
-    "description": "The screen the app opens on after \"Sign in to restore\"."
+    "description": "The screen the app opens on after \"Set aside and sign in\"."
   },
   "restoreFromAccountBody": "The data that couldn't be opened is set aside on this phone, under Settings › Set-aside data. You can sign in to your account, but books can't come back from it yet: that needs sync, which comes in a later update.",
   "@restoreFromAccountBody": {
-    "description": "Restore from your account, signed out."
+    "description": "The screen after \"Set aside and sign in\", signed out."
   },
   "restoreFromAccountSignedIn": "Your account is signed in. Books can't come back from your account yet: that needs sync, which comes in a later update. What you set aside stays on this phone, under Settings › Set-aside data.",
   "@restoreFromAccountSignedIn": {
-    "description": "Restore from your account, signed in (the wording from the 2C plan, for the owner to confirm)."
+    "description": "The screen after \"Set aside and sign in\", signed in: books can't come back from the account before sync (the owner's wording, push 6b)."
   },
   "setAsideTitle": "Set-aside data",
   "@setAsideTitle": {
@@ -978,7 +978,7 @@
   },
   "setAsideReasonStartFresh": "When you started fresh",
   "@setAsideReasonStartFresh": {
-    "description": "Why a file was set aside: start fresh (or Sign in to restore)."
+    "description": "Why a file was set aside: start fresh (or Set aside and sign in)."
   },
   "setAsideReasonKeyAbsent": "Its key was missing",
   "@setAsideReasonKeyAbsent": {

@@ -28,7 +28,7 @@ import 'golden_matrix.dart';
 /// delete account, and the deleted-account screen. Push 5: Sign in with
 /// Continue with Google, Settings › Account › Google (to add; linked; the
 /// only way to sign in), and the re-auth sheet with Confirm with Google. Push
-/// 6: Settings with the set-aside data row, and where "Sign in to restore"
+/// 6: Settings with the set-aside data row, and where "Set aside and sign in"
 /// opens, signed out and signed in.
 void main() {
   const phone = Size(360, 760);

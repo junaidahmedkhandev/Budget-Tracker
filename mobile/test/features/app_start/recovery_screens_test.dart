@@ -13,7 +13,7 @@ import '../../helpers/account_app.dart';
 import '../../helpers/fake_set_aside_data.dart';
 
 /// The database recovery inside the running app (2C plan §2.3): the
-/// set-aside data from Settings, and where "Sign in to restore" opens.
+/// set-aside data from Settings, and where "Set aside and sign in" opens.
 void main() {
   final setAsideRow = find.byKey(const Key('settings.setAside'));
   final file = SetAsideFile(
@@ -107,7 +107,7 @@ void main() {
     });
   });
 
-  group('after "Sign in to restore"', () {
+  group('after "Set aside and sign in"', () {
     Future<AccountApp> pumpAt(WidgetTester tester, {bool signedIn = false}) =>
         pumpAccountApp(
           tester,

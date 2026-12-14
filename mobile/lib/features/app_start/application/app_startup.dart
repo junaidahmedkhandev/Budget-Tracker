@@ -87,7 +87,7 @@ Future<AppInfo> _packageAppInfo() async {
 /// Starts the app (PLAN §3.4). Before the first frame it only opens the
 /// encrypted database, reads the local settings and the app's own version.
 /// Any failure on the way ends on the error screen (Try again, start fresh
-/// as ADR-0002 says, the set-aside data and "Sign in to restore", 2C) and in
+/// as ADR-0002 says, the set-aside data and "Set aside and sign in", 2C) and in
 /// a crash report with a code only: never an endless splash screen.
 Future<void> startApp(StartupServices services) async {
   await _Startup(services).run(services.openDatabase);

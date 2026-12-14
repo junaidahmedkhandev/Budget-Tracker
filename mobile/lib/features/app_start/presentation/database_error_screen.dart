@@ -70,7 +70,7 @@ class DatabaseErrorApp extends StatelessWidget {
 /// unexpected error and a failure outside the database ("The app couldn't
 /// start") offer Try again only, with what to do first.
 ///
-/// For every database failure but a full disk, "Sign in to restore" sets the
+/// For every database failure but a full disk, "Set aside and sign in" sets the
 /// data aside as start fresh does (after a confirmation), and the app opens on
 /// a screen that says so and offers Sign in. Books come back from the account
 /// only once sync exists (Phase 3); the texts say so. When data

@@ -11,7 +11,7 @@ import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Where the app opens after "Sign in to restore" on the database error
+/// Where the app opens after "Set aside and sign in" on the database error
 /// screen (2C plan §2.3): the data was set aside and the app started empty.
 /// Signed out, it offers Sign in; signed in (the session lives in secure
 /// storage, not in the database), it says so. Either way it says that books
@@ -33,7 +33,7 @@ class RestoreFromAccountScreen extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(LucideIcons.cloud_download, size: 48),
+              const Icon(LucideIcons.archive, size: 48),
               const SizedBox(height: AppSpacing.lg),
               Text(
                 l10n.restoreFromAccountTitle,

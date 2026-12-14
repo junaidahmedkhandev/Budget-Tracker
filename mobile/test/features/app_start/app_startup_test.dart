@@ -430,7 +430,7 @@ void main() {
           ),
     );
 
-    testWidgets('Sign in to restore sets the data aside, and the app opens '
+    testWidgets('Set aside and sign in sets the data aside, and the app opens '
         'where it offers Sign in', (tester) async {
       await makeDatabase(tester, 'en');
       await start(tester, failingOpen());

@@ -1328,16 +1328,16 @@ abstract class AppLocalizations {
   /// **'Delete'**
   String get actionDelete;
 
-  /// Restore from your account: go to Home without signing in.
+  /// The screen after "Set aside and sign in": go to Home without signing in.
   ///
   /// In en, this message translates to:
   /// **'Not now'**
   String get actionNotNow;
 
-  /// Database error screen: set the data aside, then sign in (2C plan §2.3). Not offered for a full disk.
+  /// Database error screen: set the data aside, then sign in (2C plan §2.3). The same words as its confirmation button. Not offered for a full disk.
   ///
   /// In en, this message translates to:
-  /// **'Sign in to restore'**
+  /// **'Set aside and sign in'**
   String get databaseErrorSignInToRestore;
 
   /// Database error screen: opens the set-aside data, when there is any.
@@ -1346,37 +1346,37 @@ abstract class AppLocalizations {
   /// **'Set-aside data'**
   String get databaseErrorSetAside;
 
-  /// Confirmation before "Sign in to restore".
+  /// Confirmation before "Set aside and sign in" on the database error screen.
   ///
   /// In en, this message translates to:
   /// **'Set your data aside and sign in?'**
   String get signInToRestoreTitle;
 
-  /// "Sign in to restore" confirmation: until sync (Phase 3) nothing comes back yet, and the text says so.
+  /// "Set aside and sign in" confirmation: until sync (Phase 3) nothing comes back yet, and the text says so.
   ///
   /// In en, this message translates to:
   /// **'The app will start empty, and the data on this phone stays set aside, not deleted. You can sign in to your account, but books can\'t come back from it yet: that needs sync, which comes in a later update.'**
   String get signInToRestoreBody;
 
-  /// "Sign in to restore" confirmation button.
+  /// "Set aside and sign in" confirmation button; the error screen's button has the same words.
   ///
   /// In en, this message translates to:
   /// **'Set aside and sign in'**
   String get signInToRestoreConfirm;
 
-  /// The screen the app opens on after "Sign in to restore".
+  /// The screen the app opens on after "Set aside and sign in".
   ///
   /// In en, this message translates to:
   /// **'Your data is set aside'**
   String get restoreFromAccountTitle;
 
-  /// Restore from your account, signed out.
+  /// The screen after "Set aside and sign in", signed out.
   ///
   /// In en, this message translates to:
   /// **'The data that couldn\'t be opened is set aside on this phone, under Settings › Set-aside data. You can sign in to your account, but books can\'t come back from it yet: that needs sync, which comes in a later update.'**
   String get restoreFromAccountBody;
 
-  /// Restore from your account, signed in (the wording from the 2C plan, for the owner to confirm).
+  /// The screen after "Set aside and sign in", signed in: books can't come back from the account before sync (the owner's wording, push 6b).
   ///
   /// In en, this message translates to:
   /// **'Your account is signed in. Books can\'t come back from your account yet: that needs sync, which comes in a later update. What you set aside stays on this phone, under Settings › Set-aside data.'**
@@ -1412,7 +1412,7 @@ abstract class AppLocalizations {
   /// **'Set aside (date unknown)'**
   String get setAsideAtUnknown;
 
-  /// Why a file was set aside: start fresh (or Sign in to restore).
+  /// Why a file was set aside: start fresh (or Set aside and sign in).
   ///
   /// In en, this message translates to:
   /// **'When you started fresh'**

@@ -741,7 +741,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actionNotNow => 'Not now';
 
   @override
-  String get databaseErrorSignInToRestore => 'Sign in to restore';
+  String get databaseErrorSignInToRestore => 'Set aside and sign in';
 
   @override
   String get databaseErrorSetAside => 'Set-aside data';

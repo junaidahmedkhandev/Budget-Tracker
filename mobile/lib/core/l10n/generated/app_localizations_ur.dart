@@ -735,7 +735,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get actionNotNow => 'ابھی نہیں';
 
   @override
-  String get databaseErrorSignInToRestore => 'بحال کرنے کے لیے سائن اِن کریں';
+  String get databaseErrorSignInToRestore => 'الگ رکھیں اور سائن اِن کریں';
 
   @override
   String get databaseErrorSetAside => 'الگ رکھا گیا ڈیٹا';

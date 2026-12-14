@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/core/db/database_key_record.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
+import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:kitaab/features/app_start/application/set_aside_data.dart';
 import 'package:kitaab/features/app_start/application/startup_failure.dart';
 import 'package:kitaab/features/app_start/presentation/database_error_screen.dart';
@@ -251,7 +252,7 @@ void main() {
     expect(Directionality.of(tester.element(retryButton)), TextDirection.rtl);
   });
 
-  group('Sign in to restore (2C)', () {
+  group('Set aside and sign in (2C)', () {
     final button = find.byKey(const Key('databaseError.signInToRestore'));
 
     for (final reason in DatabaseUnavailableReason.values) {
@@ -290,6 +291,40 @@ void main() {
       );
       expect(signInToRestore, 1);
       expect(startFresh, 0);
+    });
+
+    testWidgets('says what it does, with the words of its confirmation, in '
+        'English and Urdu (owner, push 6b review)', (tester) async {
+      await pump(tester);
+      expect(
+        find.descendant(
+          of: button,
+          matching: find.text('Set aside and sign in'),
+        ),
+        findsOneWidget,
+      );
+
+      await tapAndSettle(tester, button);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('databaseError.confirmSignInToRestore')),
+          matching: find.text('Set aside and sign in'),
+        ),
+        findsOneWidget,
+      );
+
+      for (final locale in const [Locale('en'), Locale('ur')]) {
+        final l10n = lookupAppLocalizations(locale);
+        expect(
+          l10n.databaseErrorSignInToRestore,
+          l10n.signInToRestoreConfirm,
+          reason: locale.languageCode,
+        );
+      }
+      expect(
+        lookupAppLocalizations(const Locale('ur')).databaseErrorSignInToRestore,
+        'الگ رکھیں اور سائن اِن کریں',
+      );
     });
   });
 
