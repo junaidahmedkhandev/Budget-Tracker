@@ -9,6 +9,7 @@ import 'package:kitaab/core/api/generated/api.dart';
 import 'package:kitaab/core/auth/auth_api.dart';
 import 'package:kitaab/core/auth/auth_service.dart';
 import 'package:kitaab/core/auth/auth_session.dart';
+import 'package:kitaab/core/auth/google_id_tokens.dart';
 import 'package:kitaab/core/platform/device_name_source.dart';
 
 import '../../helpers/auth_fixtures.dart';
@@ -286,6 +287,32 @@ void main() {
       expect(stack.session.state, isA<SignedOut>());
     });
 
+    test('a Google step that never answers does not hold it up, and runs '
+        'only once this device is signed out', () async {
+      final stack = Stack((_) => FakeHttpAdapter.empty(204));
+      final google = _StuckGoogle(stack.session);
+      final service = AuthService(
+        api: stack.api,
+        session: stack.session,
+        appVersion: '1.4.0',
+        platform: 'android',
+        language: () => 'en',
+        readDeviceName: () async =>
+            (userName: null, manufacturer: '', model: 'x'),
+        googleSignOutTimeout: const Duration(milliseconds: 20),
+        google: google,
+      );
+      await timed(() async {
+        await stack.session.start(tokenPair());
+        await service.signOut();
+      });
+
+      expect(google.signOuts, 1);
+      expect(google.stateWhenAsked, isA<SignedOut>());
+      expect(stack.session.state, isA<SignedOut>());
+      expect(stack.to('/v1/auth/logout'), hasLength(1));
+    });
+
     test('signed out already, nothing is sent', () async {
       final stack = Stack((_) => FakeHttpAdapter.empty(204));
       await timed(() => serviceOf(stack).signOut());
@@ -387,4 +414,27 @@ void main() {
       );
     });
   });
+}
+
+/// A Google plugin whose sign-out never finishes; it notes the session's
+/// state when it's asked.
+final class _StuckGoogle implements GoogleIdTokens {
+  new(this._session);
+
+  final AuthSession _session;
+  int signOuts = 0;
+  AuthState? stateWhenAsked;
+
+  @override
+  bool get available => true;
+
+  @override
+  Future<String?> pick() async => null;
+
+  @override
+  Future<void> signOut() {
+    signOuts++;
+    stateWhenAsked = _session.state;
+    return Completer<void>().future;
+  }
 }

@@ -33,6 +33,7 @@ class AuthService {
     required this.language,
     this.readDeviceName = readDeviceNameParts,
     this.logoutTimeout = const Duration(seconds: 5),
+    this.googleSignOutTimeout = const Duration(seconds: 5),
     this.google = const NoGoogleIdTokens(),
   });
 
@@ -50,6 +51,11 @@ class AuthService {
 
   /// How long sign-out waits for the server before signing out locally.
   final Duration logoutTimeout;
+
+  /// How long sign-out waits for Google to forget the chosen account. It runs
+  /// on every sign-out (a Google sign-in from before the app started counts),
+  /// and this device is already signed out by then.
+  final Duration googleSignOutTimeout;
 
   static const _deviceNameInvalid = 'device_name_invalid';
 
@@ -109,8 +115,9 @@ class AuthService {
 
   /// Tells the server, if it answers within [logoutTimeout], then signs out
   /// here whatever happened: offline, the refresh token is deleted and the
-  /// server's session expires on its own. Google forgets the account chosen
-  /// here too, so the next Google sign-in asks which one.
+  /// server's session expires on its own. Then Google is told to forget the
+  /// account chosen here, waiting at most [googleSignOutTimeout]: a plugin that
+  /// is slow or never answers can't hold up signing out.
   Future<void> signOut() async {
     await session.load();
     if (session.state is SignedIn) {
@@ -123,7 +130,11 @@ class AuthService {
       }
     }
     await session.signOut();
-    await google.signOut();
+    try {
+      await google.signOut().timeout(googleSignOutTimeout);
+    } on TimeoutException {
+      // Signed out here already; Google forgets it later, or never.
+    }
   }
 
   /// Sends the sign-in with this device's details and starts the session.

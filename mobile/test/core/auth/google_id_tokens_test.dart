@@ -163,16 +163,36 @@ void main() {
     expect(plugin.initializedWith, [webClientId, webClientId]);
   });
 
-  test('sign-out tells the plugin only once it was set up, and never '
-      'throws', () async {
+  // Changed on purpose (owner, push 5 review): sign-out used to skip a
+  // plugin this run hadn't set up, so a Google sign-in from before the app
+  // started was never forgotten.
+  test('sign-out sets the plugin up once if this run has not, then tells '
+      'it, and never throws', () async {
     await tokens.signOut();
-    expect(plugin.signOuts, 0);
-    expect(plugin.initializedWith, isEmpty);
+    expect(plugin.initializedWith, [webClientId]);
+    expect(plugin.signOuts, 1);
 
-    await tokens.pick();
     plugin.signOutError = PlatformException(code: 'sign_out');
     await tokens.signOut();
-    expect(plugin.signOuts, 1);
+    expect(plugin.signOuts, 2);
+    expect(plugin.initializedWith, [webClientId]);
+  });
+
+  test('a pick after sign-out does not set the plugin up again', () async {
+    await tokens.signOut();
+    expect(await tokens.pick(), 'id-token-1');
+
+    expect(plugin.initializedWith, [webClientId]);
+  });
+
+  test('a set-up that fails during sign-out does not throw, and the next '
+      'pick tries it again', () async {
+    plugin.initializeError = Exception('initialize');
+    await tokens.signOut();
+    expect(plugin.signOuts, 0);
+
+    expect(await tokens.pick(), 'id-token-1');
+    expect(plugin.initializedWith, [webClientId, webClientId]);
   });
 
   test('a build without a client ID has no Google sign-in', () async {

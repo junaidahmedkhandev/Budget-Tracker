@@ -80,13 +80,13 @@ final class PluginGoogleIdTokens implements GoogleIdTokens {
     }
   }
 
+  /// Sets the plugin up first if this run hasn't yet: a Google sign-in made
+  /// before the app last started must be forgotten too (owner, push 5
+  /// review). `AuthService.signOut` limits how long it waits for this.
   @override
   Future<void> signOut() async {
-    if (_initialized == null) {
-      return;
-    }
     try {
-      await _initialized;
+      await _initialize();
       await _plugin.signOut();
     } on Object {
       // Nothing to forget, or the plugin can't: the next pick still asks.
@@ -94,7 +94,7 @@ final class PluginGoogleIdTokens implements GoogleIdTokens {
   }
 
   /// `initialize` must run exactly once and finish before any other call
-  /// (the plugin's rule). A failed one is tried again on the next pick.
+  /// (the plugin's rule). A failed one is tried again on the next call.
   Future<void> _initialize() => _initialized ??= () async {
     try {
       await _plugin.initialize(serverClientId: serverClientId);
