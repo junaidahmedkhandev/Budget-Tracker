@@ -65,8 +65,14 @@ library's POM says Apache-2.0 (AndroidX, Kotlin, kotlinx, Guava's `listenablefut
   dependency-tree and POM steps above.
 - The app keeps working without Play services, without Google sign-in. That matters for phones sold
   without Google services; the app's reach rules (ADR-0026) are unchanged.
-- The Play services libraries add to the APK's size (Java code only: they bring no `.so`, so the ABI and
-  16 KB checks are unaffected). The memory budget is re-measured on the phone at stop C, as every phase.
+- The Play services libraries add to the APK's size, as Java code only. **Checked on 2026-12-14** (push 5
+  review): each of the ten AARs in the table, listed from the Gradle cache with `jar tf` (Android Studio's
+  JBR), holds a `classes.jar` and no `.so` and no `jni/` folder; the dev debug APK built at stop B has no
+  native library from them either (`jar tf` again: only `libflutter`, `libdartjni`, `libsentry`,
+  `libsentry-android`, `libsqlite3mc` and, in a debug build only, Flutter's Vulkan validation layer). So the
+  ABI and 16 KB checks are unaffected. The first check used `unzip -l`, which Git Bash on this PC doesn't
+  have, with its errors hidden, so it read nothing (the owner caught it).
+- The memory budget is re-measured on the phone at stop C, as every phase.
 - Google's terms apply to these libraries as distributed in the app. Play's Data safety form (Phase 7)
   accounts for what Google sign-in shares: the account's name, address and picture, which Google's own
   consent prompt names.

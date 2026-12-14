@@ -2006,6 +2006,9 @@ Kit License; record it in this table. Any other Android library outside PLAN §4
 first. **CI doesn't check Android libraries' licences** (open item under the resume point): check by hand with
 the two steps above after any plugin update. The four `io.flutter` artifacts (the pinned engine) have no
 licence in their POMs; they're Flutter's engine (BSD-3-Clause) and were in the build before this push.
+None of the ten ships native code: each AAR, listed from the Gradle cache with `jar tf` (Android Studio's JBR),
+holds a `classes.jar` and no `.so` or `jni/` folder (checked on 2026-12-14 after the owner's push 5 review; the
+first check used `unzip -l`, which Git Bash on this PC lacks, and read nothing).
 
 **2C push 4 adds no package.** The re-auth sheet, the account actions and the deleted-account screen use
 what's already here (Riverpod, go_router, Dio through the existing `ApiClient`, `flutter_lucide`'s `trash`,
@@ -2236,10 +2239,13 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   Continue with Google on the phone `88594fbf` (dev app, Create account) made the account and signed in, and
   Credential Manager's token passed the server's `azp` check: the API log shows two Google sign-ins (10:20:47
   and 10:23:33 UTC, both 200) and one sign-out (10:21:38, 204), with no "Google ID token rejected" line; the
-  other `/v1/auth/google` line in the log is the signing-key fetch inside the first request. Still to check, in
-  English and Urdu: **whether sign-out clears Google's chosen account** (the app calls the plugin's
-  `signOut()`; it wasn't clear whether Google's account list appeared on the second sign-in); Add Google and
-  Remove Google from Settings › Account; Confirm with Google in the re-auth sheet (and another Google account
+  other `/v1/auth/google` line in the log is the signing-key fetch inside the first request. Sign-out reaching
+  Google isn't a phone check (owner, push 5 review): `google_sign_in_android` 7.2.20's `authenticate()` always
+  uses the button flow (`useButtonFlow: true`, `lib/google_sign_in_android.dart` lines 84–94;
+  `GetSignInWithGoogleOption` in `GoogleSignInPlugin.kt` line 175), so Google's sheet appears on every
+  sign-in anyway; a unit test checks instead that sign-out sets the plugin up when this run hasn't (a Google
+  sign-in from before the app started) and calls its `signOut()` (`clearCredentialState`). Still to check, in
+  English and Urdu: Add Google and Remove Google from Settings › Account; Confirm with Google in the re-auth sheet (and another Google account
   refused); Google with an address that already has a password account (`auth_link_requires_sign_in`); the
   password change with the Google warning and the removal text (push 4's item above). **Without Google Play
   services, or with an unusable version** (not testable on this phone): read from `google_sign_in_android`
@@ -2338,6 +2344,26 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-14** (the owner's push 5 review: "fine", with three fixes, in their own commits before push 6)
+  - **Sign-out after a restart didn't reach Google**: `PluginGoogleIdTokens.signOut()` returned early when this
+    run hadn't set the plugin up, so a Google sign-in from before the app started was never forgotten. It now
+    runs the same once-only `initialize` first, then the plugin's `signOut()`; best effort, never throws. The
+    test "sign-out tells the plugin only once it was set up" was changed on purpose (the owner's request), and
+    new tests check that a later pick doesn't set the plugin up again and that a failing set-up during sign-out
+    doesn't throw. Because this now runs on every sign-out, `AuthService.signOut()` waits at most 5 s for the
+    Google step (`googleSignOutTimeout`, like `logoutTimeout`), after this device is already signed out; a test
+    with a plugin that never answers checks both.
+  - **The stop C item "whether sign-out clears Google's chosen account" is replaced** by that unit test: read
+    in the pub cache, `google_sign_in_android` 7.2.20's `authenticate()` always passes `useButtonFlow: true`
+    (`lib/google_sign_in_android.dart` lines 84–94), and the Kotlin side then builds
+    `GetSignInWithGoogleOption` (`GoogleSignInPlugin.kt` lines 174–175), so Google's sheet appears on every
+    sign-in and the phone can't show the difference. The plugin's `signOut()` is `clearCredentialState()`.
+  - **ADR-0030's "no `.so`" was unchecked**: the first check used `unzip -l`, which Git Bash here lacks, with
+    its errors hidden, so every count was 0 without reading anything. Re-checked with `jar tf` from Android
+    Studio's JBR: each of the ten AARs holds `classes.jar` (5–130 entries in all) and no `.so` or `jni/`; the
+    stop B debug APK's native libraries are `libflutter`, `libdartjni`, `libsentry`, `libsentry-android`,
+    `libsqlite3mc` and Flutter's debug-only Vulkan validation layer. ADR-0030 and the dependencies note say so.
 
 - **2026-12-14** (2C stop B and push 5)
   - The owner reviewed push 4 ("fine") with one wording fix (`changeEmailSent`, done in push 5) and sent the
