@@ -132,6 +132,14 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           title: l10n.accountChangeEmail,
           onTap: () => unawaited(context.push(Routes.changeEmail)),
         ),
+        // For every link we email, also when nothing needs confirming.
+        SettingsTile(
+          key: const Key('account.pasteLink'),
+          icon: LucideIcons.clipboard_paste,
+          title: l10n.actionPasteLink,
+          subtitle: l10n.accountPasteLinkDetail,
+          onTap: () => unawaited(context.push(Routes.pasteLink)),
+        ),
         SectionHeader(l10n.accountSignInMethods),
         SettingsTile(
           key: const Key('account.password'),

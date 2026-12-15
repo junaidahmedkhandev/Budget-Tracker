@@ -974,6 +974,12 @@ abstract class AppLocalizations {
   /// **'Not confirmed yet'**
   String get accountEmailNotConfirmed;
 
+  /// Under the row actionPasteLink in Settings, then Account.
+  ///
+  /// In en, this message translates to:
+  /// **'For a link in our emails that didn\'t open in the app'**
+  String get accountPasteLinkDetail;
+
   /// Settings › Account section heading.
   ///
   /// In en, this message translates to:

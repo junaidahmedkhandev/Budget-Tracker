@@ -141,6 +141,38 @@ void main() {
       );
     });
 
+    for (final (state, me) in [
+      ('a confirmed password account', meJson()),
+      ('an unconfirmed account', meJson(emailVerified: false)),
+      (
+        'a Google-only account',
+        meJson(
+          hasPassword: false,
+          providers: [
+            {
+              'provider': 'google',
+              'displayName': 'someone@gmail.com',
+              'inboxProven': true,
+            },
+          ],
+        ),
+      ),
+    ]) {
+      testWidgets('$state has a row to paste a link (stop C, F6)', (
+        tester,
+      ) async {
+        final app = await pumpAccountApp(tester, signedIn: true, me: me);
+        await app.go(tester, Routes.account);
+
+        await tapKey(tester, 'account.pasteLink');
+
+        expect(find.byKey(const Key('pasteLink.field')), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('account.pasteLink')), findsOneWidget);
+      });
+    }
+
     testWidgets('Home shows the verify banner too, and paste opens', (
       tester,
     ) async {

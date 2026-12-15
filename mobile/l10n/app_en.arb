@@ -630,6 +630,10 @@
   "@accountEmailNotConfirmed": {
     "description": "Settings › Account: the address is not confirmed."
   },
+  "accountPasteLinkDetail": "For a link in our emails that didn't open in the app",
+  "@accountPasteLinkDetail": {
+    "description": "Under the row actionPasteLink in Settings, then Account."
+  },
   "accountSignInMethods": "Sign-in methods",
   "@accountSignInMethods": {
     "description": "Settings › Account section heading."

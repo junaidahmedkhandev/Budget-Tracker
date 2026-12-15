@@ -530,6 +530,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountEmailNotConfirmed => 'Not confirmed yet';
 
   @override
+  String get accountPasteLinkDetail =>
+      'For a link in our emails that didn\'t open in the app';
+
+  @override
   String get accountSignInMethods => 'Sign-in methods';
 
   @override

@@ -523,6 +523,10 @@ class AppLocalizationsUr extends AppLocalizations {
   String get accountEmailNotConfirmed => 'ابھی کنفرم نہیں';
 
   @override
+  String get accountPasteLinkDetail =>
+      'ہماری ای میل کے اس لنک کے لیے جو ایپ میں نہیں کھلا';
+
+  @override
   String get accountSignInMethods => 'سائن اِن کے طریقے';
 
   @override

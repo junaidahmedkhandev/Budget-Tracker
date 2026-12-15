@@ -146,6 +146,7 @@
   "accountSignedOutBody": "آپ اس فون پر سائن اِن نہیں ہیں۔",
   "accountEmailConfirmed": "کنفرم شدہ",
   "accountEmailNotConfirmed": "ابھی کنفرم نہیں",
+  "accountPasteLinkDetail": "ہماری ای میل کے اس لنک کے لیے جو ایپ میں نہیں کھلا",
   "accountSignInMethods": "سائن اِن کے طریقے",
   "accountPasswordSet": "بنا ہوا ہے",
   "accountPasswordNotSet": "نہیں بنا",
