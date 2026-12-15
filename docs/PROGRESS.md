@@ -102,7 +102,7 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | Change email, the request (English) | **Verified** (2026-12-15): re-auth 200, then 202; the confirm email went to the new address and a notice to the old one; the account keeps the old address until it's confirmed |
 | Confirm the new email by a pasted link (English) | **Verified** (2026-12-15): `POST /v1/me/email/confirm` 204; the app says so and Account shows the new address; signing out and in with it works. The paste screen was opened over adb (F6) |
 | The clipboard after a pasted link worked | **Verified** (2026-12-15): the app's own Paste then says "There's nothing to paste", so Android's clipboard is empty. The owner was still offered a Paste; the likely source is Gboard, which keeps its own clipboard history (its log shows a clipboard suggestion at that time) and which an app can't clear. The link is single-use, so what's left there is useless |
-| Keep your old email (revert), a pasted link (English) | **Verified on the server** (2026-12-15): the screen explains what it removes; `POST /v1/me/email/revert` 204, the reset email went to the old address, and the old password was refused afterwards (401). The owner didn't see the "Your old address is back…" message or the signed-out Account screen: to check again in the Urdu pass |
+| Keep your old email (revert), a pasted link (English) | **Verified on the server** (2026-12-15): the screen explains what it removes; `POST /v1/me/email/revert` 204, the reset email went to the old address, and the old password was refused afterwards (401). The "Your old address is back…" message and the signed-out Account screen were seen later, in Urdu |
 | New password after the revert, the reset link (English) | **Verified** (2026-12-15): the link from the revert's email: reset 204, "password changed", sign-in 200, Account shows the old address again |
 | A used link pasted again (English) | **Verified** (2026-12-15): the used revert link got 400 and "This link has expired or was already used. Ask for a new one."; the link stays on the clipboard (Paste brings it back). The screen still offers Keep my old email, which can't work (F3) |
 | Add Google, when it's another account's sign-in (English) | **Verified** (2026-12-15): the chooser, then the password (re-auth 200), then `POST /v1/me/google` 409 and "This Google account can't be added: it's already used to sign in to another account…" |
@@ -121,6 +121,11 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | Delete account, offline (English) | **Verified** (2026-12-15): the button isn't disabled; after the password it says "You're offline, or the server can't be reached…", nothing reached the server, and the account stayed |
 | Delete account, with a second session (English) | **Verified** (2026-12-15): re-auth 200, `DELETE /v1/me` 202 (2 sessions ended); the phone shows Account deleted; the PC's session got `401 auth_account_deactivated`; signing in again shows Account deleted; Forgot password sent the "will be deleted" email again |
 | Keep your account (English) | **Verified** (2026-12-15): the link from the email, opened over adb: a new password, 204, "Your account is kept" |
+| Urdu, right to left: More, Settings, Account, Change email, Change password, Google, Sessions, Sign out, Delete account, the re-auth sheet | **Verified** (2026-12-15, on screenshots): mirrored, nothing clipped or overlapping, email addresses read left to right inside the Urdu text. Two small points in F8. The wording itself is the owner's to check |
+| Urdu: change email, confirm, revert, new password | **Verified** (2026-12-15): a wrong password (401) and the right one; "link sent"; confirm 204; revert 204 with **"آپ کا پرانا ایڈریس واپس آ گیا…" and then the signed-out Account screen, the two not seen in English**; the reset link refused a common password (400, the reason under the field) and took a good one (204) |
+| Urdu: sign in, Forgot password, Check your email, Paste the link, Create account, the confirm banner | **Verified** (2026-12-15): wrong password 401 with its message; forgot 202; a text that isn't a link is refused on the phone; a new account (register 202, sign-in 200) with the banner on Home and Account; the confirm link 204, and used again 400 (the F3 dead end, in Urdu too). The account's emails came in Urdu |
+| Urdu: the account deleted on another device, Keep your account | **Verified** (2026-12-15): deleted from the PC's session; the phone, coming back to the app, got `401 auth_account_deactivated` on its refresh and showed Account deleted, then the notice on Home; the keep link with a new password 204; the next sign-in cleared the notice |
+| The app's language, and the server's copy | **Verified** (2026-12-15): each change while signed in sent `PATCH /v1/me` 200; the app is back in English |
 
 **Failures and findings**
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
@@ -151,6 +156,12 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
   and an incomplete link's screen have it, so the links that arrive while signed in (confirm the new address, undo
   the change) can't be used on a phone where "Add links" isn't offered. The 2C plan §2.1 puts it in Settings ›
   Account too. Found when testing the email change; for the test an incomplete link was opened over adb to reach it.
+- **F7. Language and Send crash reports are still on More.** The 2C plan (item 6 below) moves them to Settings;
+  Settings has only Account.
+- **F8. Urdu, for the owner's wording review.** (a) Two words for "delete": the account-deletion screens say
+  "ڈیلیٹ" and the keep-account screen, the set-aside data and every email say "حذف", so one flow uses both.
+  (b) Two words for "confirm": the app says "کنفرم" for an email address, the emails say "تصدیق". (c) Sessions
+  shows a Latin comma after the month ("15 دسمبر,"). (d) The Sign out icon isn't mirrored.
 - **Note N1. The account-email limit is shared per network**: register, resend, forgot and change email count
   together, 5 an hour per IP (PLAN §10.4, as designed). Testing hit it (`429`); the local API was restarted to
   clear its in-memory counters, no setting changed. People behind one mobile-network address (CGNAT, common in
