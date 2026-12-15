@@ -814,7 +814,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setAsideAtUnknown => 'Set aside (date unknown)';
 
   @override
-  String get setAsideReasonStartFresh => 'When you started fresh';
+  String get setAsideReasonStartFresh => 'When it couldn\'t be opened';
 
   @override
   String get setAsideReasonKeyAbsent => 'Its key was missing';

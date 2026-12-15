@@ -1004,9 +1004,9 @@
   "@setAsideAtUnknown": {
     "description": "A set-aside file whose date isn't known."
   },
-  "setAsideReasonStartFresh": "When you started fresh",
+  "setAsideReasonStartFresh": "When it couldn't be opened",
   "@setAsideReasonStartFresh": {
-    "description": "Why a file was set aside: start fresh (or Set aside and sign in)."
+    "description": "Why a file was set aside: Start fresh or Set aside and sign in, both on the screen that says the data can't be opened."
   },
   "setAsideReasonKeyAbsent": "Its key was missing",
   "@setAsideReasonKeyAbsent": {

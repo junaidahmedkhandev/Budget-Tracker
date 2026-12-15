@@ -369,7 +369,7 @@ void main() {
       await pump(tester);
       await tapAndSettle(tester, button);
 
-      expect(find.text('When you started fresh'), findsOneWidget);
+      expect(find.text("When it couldn't be opened"), findsOneWidget);
       expect(find.text('By an earlier version of the app'), findsOneWidget);
       expect(find.text('Set aside (date unknown)'), findsOneWidget);
       expect(find.text('Size: \u20662.4 MB\u2069'), findsOneWidget);

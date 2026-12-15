@@ -226,7 +226,7 @@
   "setAsideEmpty": "اس فون پر کچھ بھی الگ نہیں رکھا گیا۔",
   "setAsideAt": "{when} کو الگ رکھا گیا",
   "setAsideAtUnknown": "الگ رکھا گیا (تاریخ معلوم نہیں)",
-  "setAsideReasonStartFresh": "جب آپ نے نئے سرے سے شروع کیا",
+  "setAsideReasonStartFresh": "جب یہ کھل نہیں سکا",
   "setAsideReasonKeyAbsent": "اس کی کلید موجود نہیں تھی",
   "setAsideReasonLegacy": "ایپ کے پرانے ورژن نے",
   "setAsideReasonReplaced": "جب آپ نے کوئی اور ڈیٹا بحال کیا",

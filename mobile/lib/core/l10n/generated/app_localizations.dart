@@ -1454,10 +1454,10 @@ abstract class AppLocalizations {
   /// **'Set aside (date unknown)'**
   String get setAsideAtUnknown;
 
-  /// Why a file was set aside: start fresh (or Set aside and sign in).
+  /// Why a file was set aside: Start fresh or Set aside and sign in, both on the screen that says the data can't be opened.
   ///
   /// In en, this message translates to:
-  /// **'When you started fresh'**
+  /// **'When it couldn\'t be opened'**
   String get setAsideReasonStartFresh;
 
   /// Why a file was set aside: its key entry was gone.

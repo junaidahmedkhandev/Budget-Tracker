@@ -808,7 +808,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get setAsideAtUnknown => 'الگ رکھا گیا (تاریخ معلوم نہیں)';
 
   @override
-  String get setAsideReasonStartFresh => 'جب آپ نے نئے سرے سے شروع کیا';
+  String get setAsideReasonStartFresh => 'جب یہ کھل نہیں سکا';
 
   @override
   String get setAsideReasonKeyAbsent => 'اس کی کلید موجود نہیں تھی';
