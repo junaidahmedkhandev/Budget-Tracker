@@ -89,7 +89,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get databaseErrorBodyUnexpected =>
-      'Your data is still on this phone, but something went wrong while opening it. Update the app from the Play Store, then try again.';
+      'Your data is still on this phone, but something went wrong while opening it. Update the app from Google Play, then try again.';
 
   @override
   String get databaseErrorBodyDamaged =>

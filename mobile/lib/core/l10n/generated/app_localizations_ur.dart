@@ -89,7 +89,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get databaseErrorBodyUnexpected =>
-      'آپ کا ڈیٹا اب بھی اسی فون پر ہے، لیکن اسے کھولتے وقت کچھ غلط ہو گیا۔ پلے اسٹور سے ایپ اپ ڈیٹ کریں، پھر دوبارہ کوشش کریں۔';
+      'آپ کا ڈیٹا اب بھی اسی فون پر ہے، لیکن اسے کھولتے وقت کچھ غلط ہو گیا۔ Google Play سے ایپ اپ ڈیٹ کریں، پھر دوبارہ کوشش کریں۔';
 
   @override
   String get databaseErrorBodyDamaged =>

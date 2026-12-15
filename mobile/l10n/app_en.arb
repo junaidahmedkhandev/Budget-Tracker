@@ -96,7 +96,7 @@
   "@databaseErrorBodyDiskFull": {
     "description": "Body of the data error screen when the phone has no space left (ADR-0002). Only Try again is offered: setting the data aside wouldn't free any space."
   },
-  "databaseErrorBodyUnexpected": "Your data is still on this phone, but something went wrong while opening it. Update the app from the Play Store, then try again.",
+  "databaseErrorBodyUnexpected": "Your data is still on this phone, but something went wrong while opening it. Update the app from Google Play, then try again.",
   "@databaseErrorBodyUnexpected": {
     "description": "Body of the data error screen for an unexpected error, most likely a bug that an update fixes (ADR-0002). Only Try again is offered."
   },

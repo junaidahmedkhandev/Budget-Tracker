@@ -245,7 +245,7 @@ abstract class AppLocalizations {
   /// Body of the data error screen for an unexpected error, most likely a bug that an update fixes (ADR-0002). Only Try again is offered.
   ///
   /// In en, this message translates to:
-  /// **'Your data is still on this phone, but something went wrong while opening it. Update the app from the Play Store, then try again.'**
+  /// **'Your data is still on this phone, but something went wrong while opening it. Update the app from Google Play, then try again.'**
   String get databaseErrorBodyUnexpected;
 
   /// Body of the data error screen when the data file is damaged or not in the expected format (ADR-0002). Start fresh is offered at once.

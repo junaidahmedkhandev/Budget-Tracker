@@ -151,7 +151,7 @@ void main() {
       failure: databaseFailure(DatabaseUnavailableReason.unexpected),
     );
 
-    expect(find.textContaining('Play Store'), findsOneWidget);
+    expect(find.textContaining('from Google Play'), findsOneWidget);
     await failRetries(tester, 6);
     expect(startFreshButton, findsNothing);
   });

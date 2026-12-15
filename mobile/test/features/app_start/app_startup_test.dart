@@ -244,7 +244,7 @@ void main() {
       (crash.captured.last as ErrorWithCode).code,
       'database_unavailable:unexpected:StateError',
     );
-    expect(find.textContaining('Play Store'), findsOneWidget);
+    expect(find.textContaining('from Google Play'), findsOneWidget);
     for (var i = 0; i < 5; i++) {
       await tapAndSettle(tester, retry);
     }
