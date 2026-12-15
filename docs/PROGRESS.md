@@ -126,6 +126,7 @@ owner's review, in push 7. MCR digests unchanged (`ec3eec86…`, `8e275ae1…`).
 | F8 in Urdu: words, icons, dates | **Verified** (2026-12-15, on screenshots): "حذف" and "تصدیق" on every screen seen; the Sign out icon mirrored; dates without the Latin comma ("منگل، 15 دسمبر 11:43 p"; the owner has chosen "AM"/"PM" for push 7) |
 | Urdu: the refused restore | **Verified** (2026-12-15): the app's own test database was damaged (64 random bytes over its start, the app stopped); the error screen (in English: the saved language is in the damaged file); Set aside and sign in, then Continue; in Urdu the new entry has a key and offers بحال کریں; after its confirmation "یہ ڈیٹا اس فون پر بحال نہیں ہو سکتا۔" and no file changed. Only that entry was then deleted (its file, its line and its key); the two earlier entries are still there |
 | F2, the selected tab's icon | **Verified by the owner** (2026-12-15): clear in dark mode and in light mode |
+| TalkBack (English), the Sign in screen | **Verified by the owner** (2026-12-15): "all good" against the expected names: Back, Sign in, the Email and Password fields, Show password (Hide password after a double tap), Sign in, Forgot password, Continue with Google, Create account |
 
 ### 2C stop C results (the phone session, phone `88594fbf`, Android 13, HyperOS/MIUI)
 
