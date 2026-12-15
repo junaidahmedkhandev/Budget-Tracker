@@ -1780,7 +1780,10 @@ most users never meet this.
 
 **Sessions.**
 - One active session per (user, device); one signed-in account per device.
-- Signing in on a new device sends a "new sign-in" email (device name, platform, time) through the outbox.
+- Signing in on a new device sends a "new sign-in" email (device name, platform, time) through the outbox,
+  except for the account's first session ever, on any device: the app's automatic sign-in after Create account, a
+  Google sign-up, or whichever sign-in comes first. There's no earlier device to warn (owner, 2026-12-15, 2C stop
+  C, Q1). The rule reads the account's sessions, ended ones too: they're deleted only with the account.
 - Changing or resetting the password revokes the other sessions and sends a security email.
 
 **Unverified email.** The user can use the app and sync. A verified email is required for changing

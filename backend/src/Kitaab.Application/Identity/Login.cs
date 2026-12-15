@@ -152,12 +152,10 @@ public sealed class LoginHandler(
 }
 
 
-/// <summary>Starting a session after a successful sign-in (password or Google).</summary>
+/// <summary>Starting a session after a successful sign-in (password or Google). A device the account never signed in
+/// on gets the owner a "new sign-in" email, except for the account's first session ever.</summary>
 public static class SignIn
 {
-    /// <param name="notifyNewDevice">
-    /// False only for a brand-new account's first session (Google sign-up): there's no earlier device to warn.
-    /// </param>
     public static async Task<TokenPair> StartSessionAsync(
         Account account,
         DeviceInfo device,
@@ -167,8 +165,7 @@ public static class SignIn
         IOutbox outbox,
         IAuditLog audit,
         DateTimeOffset now,
-        CancellationToken cancellationToken,
-        bool notifyNewDevice = true)
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(device);
@@ -186,6 +183,10 @@ public static class SignIn
         }
 
         var newDevice = !await sessions.HasEverSignedInOnAsync(account.Id, device.DeviceId, cancellationToken).ConfigureAwait(false);
+
+        // An account's first session ever (right after signing up, with a password or Google) has no earlier
+        // device to warn (owner's decision, 2C stop C). Sessions are never deleted while the account exists.
+        var warnOwner = newDevice && await sessions.HasEverSignedInAsync(account.Id, cancellationToken).ConfigureAwait(false);
         var session = new Session(
             Guid.CreateVersion7(now), account.Id, device.DeviceId, device.DeviceName, device.Platform, device.AppVersion,
             now, now, EndedAt: null, EndReason: null);
@@ -196,7 +197,7 @@ public static class SignIn
         refreshTokens.Add(Guid.CreateVersion7(now), session.Id, RefreshTokens.Hash(refreshToken), now, refreshExpiresAt);
         var access = accessTokens.Issue(account.Id, session.Id, now);
 
-        if (newDevice && notifyNewDevice)
+        if (warnOwner)
         {
             outbox.Add(new EmailMessage(EmailMessageType.NewSignIn, account.Id, session.Id));
         }

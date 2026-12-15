@@ -390,6 +390,9 @@ public sealed class FakeSessions(IdentityFakes db) : ISessionStore
     public Task<bool> HasEverSignedInOnAsync(Guid userId, Guid deviceId, CancellationToken cancellationToken) =>
         Task.FromResult(Rows.Values.Any(s => s.UserId == userId && s.DeviceId == deviceId));
 
+    public Task<bool> HasEverSignedInAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Rows.Values.Any(s => s.UserId == userId));
+
     public Task<IReadOnlyList<Session>> ListActiveAsync(Guid userId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Session>>(Rows.Values.Where(s => s.UserId == userId && s.IsActive).ToList());
 

@@ -54,20 +54,60 @@ public sealed class LoginHandlerTests
     }
 
     [Fact]
-    public async Task A_first_sign_in_on_a_device_sends_the_new_sign_in_email_and_a_second_does_not()
+    public async Task An_accounts_first_sign_in_ever_sends_no_new_sign_in_email()
     {
         var account = _db.AddAccount();
-        var device = IdentityFakes.Device();
 
-        var first = await LoginAsync("ali@example.com", Password, device);
-        await LoginAsync("ali@example.com", Password, device);
+        await LoginAsync("ali@example.com", Password, IdentityFakes.Device());
+
+        _db.Sessions.Rows.Values.ShouldHaveSingleItem().UserId.ShouldBe(account.Id);
+        _db.Outbox.Messages.ShouldBeEmpty("there's no earlier device to warn");
+        _db.Audit.Events.Single(e => e.EventType == AuditEvents.SignInSucceeded).Details["new_device"].ShouldBe("true");
+    }
+
+    [Fact]
+    public async Task A_second_device_sends_the_new_sign_in_email_and_signing_in_there_again_does_not()
+    {
+        var account = _db.AddAccount();
+        var phone = IdentityFakes.Device();
+        var tablet = IdentityFakes.Device(Guid.CreateVersion7());
+        await LoginAsync("ali@example.com", Password, phone);
+
+        var second = await LoginAsync("ali@example.com", Password, tablet);
+        await LoginAsync("ali@example.com", Password, tablet);
+        await LoginAsync("ali@example.com", Password, phone);
 
         var newSignIn = _db.Outbox.Messages.ShouldHaveSingleItem();
         newSignIn.Type.ShouldBe(EmailMessageType.NewSignIn);
         newSignIn.UserId.ShouldBe(account.Id);
-        newSignIn.SessionId.ShouldBe(_db.RefreshTokens.RowFor(first.RefreshToken).SessionId);
+        newSignIn.SessionId.ShouldBe(_db.RefreshTokens.RowFor(second.RefreshToken).SessionId);
         _db.Audit.Events.Where(e => e.EventType == AuditEvents.SignInSucceeded)
-            .Select(e => e.Details["new_device"]).ShouldBe(["true", "false"]);
+            .Select(e => e.Details["new_device"]).ShouldBe(["true", "true", "false", "false"]);
+    }
+
+    [Fact]
+    public async Task A_new_device_is_told_even_after_every_earlier_session_ended()
+    {
+        _db.AddAccount();
+        await LoginAsync("ali@example.com", Password, IdentityFakes.Device());
+        await _db.Sessions.EndAsync(_db.Sessions.Rows.Keys.Single(), SessionEndReason.SignedOut, IdentityFakes.Start, CancellationToken.None);
+
+        await LoginAsync("ali@example.com", Password, IdentityFakes.Device(Guid.CreateVersion7()));
+
+        _db.Outbox.Messages.Select(m => m.Type).ShouldBe([EmailMessageType.NewSignIn]);
+    }
+
+    [Fact]
+    public async Task Another_accounts_sessions_do_not_count()
+    {
+        _db.AddAccount();
+        _db.AddAccount("bilal@example.com");
+        var device = IdentityFakes.Device();
+
+        await LoginAsync("ali@example.com", Password, device);
+        await LoginAsync("bilal@example.com", Password, device);
+
+        _db.Outbox.Messages.ShouldBeEmpty();
     }
 
     [Fact]

@@ -170,7 +170,7 @@ public sealed class GoogleSignInHandler(
             now);
 
         var pair = await SignIn.StartSessionAsync(
-            account, device, sessions, refreshTokens, accessTokens, outbox, audit, now, cancellationToken, notifyNewDevice: false).ConfigureAwait(false);
+            account, device, sessions, refreshTokens, accessTokens, outbox, audit, now, cancellationToken).ConfigureAwait(false);
         await accounts.RecordSignInAsync(account.Id, now, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return pair with { IsNewAccount = true };

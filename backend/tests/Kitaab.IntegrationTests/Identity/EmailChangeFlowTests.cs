@@ -105,7 +105,7 @@ public sealed class EmailChangeFlowTests(PostgresServer postgres, MailServer mai
         await using var host = await IdentityHost.StartAsync(postgres, mail);
         var oldEmail = NewEmail("old");
         await ChangeAwayAsync(host, mail, oldEmail);
-        var oldMails = (await mail.WaitForAsync(oldEmail, 4, Cancel)).Count;
+        var oldMails = (await mail.WaitForAsync(oldEmail, 3, Cancel)).Count;
         var phone = Guid.CreateVersion7();
         var otherEmail = NewEmail("other");
         var other = host.Authorized(phone, AccessOf(await host.CreateSignedInConfirmedAccountAsync(mail, otherEmail, phone)));
@@ -113,7 +113,7 @@ public sealed class EmailChangeFlowTests(PostgresServer postgres, MailServer mai
         await RequestChangeAsync(other, await IdentityHost.ReauthAsync(other, "change_email"), oldEmail);
         await host.DispatchOutboxAsync();
 
-        (await mail.WaitForAsync(otherEmail, 3, Cancel)).Select(m => m.Subject).ShouldContain("A change of your Budget Tracker email was requested");
+        (await mail.WaitForAsync(otherEmail, 2, Cancel)).Select(m => m.Subject).ShouldContain("A change of your Budget Tracker email was requested");
         (await mail.ToAsync(oldEmail, Cancel)).Count.ShouldBe(oldMails, "no confirm link and no notice to the reserving account");
     }
 
@@ -145,7 +145,7 @@ public sealed class EmailChangeFlowTests(PostgresServer postgres, MailServer mai
 
             await IdentityFlowTests.ShouldBeValidationAsync(
                 await host.Browser().PostAsJsonAsync("/v1/me/email/confirm", new { userId, token = firstToken }, Cancel), "token", "token_invalid");
-            var summaries = await mail.WaitForAsync(myEmail, 4, Cancel);
+            var summaries = await mail.WaitForAsync(myEmail, 3, Cancel);
             var notice = summaries.Where(m => m.Subject == "A change of your Budget Tracker email was requested").ToList();
             notice.Count.ShouldBe(2);
             var latest = (await Task.WhenAll(notice.Select(n => mail.GetAsync(n.ID, Cancel)))).Single(m => m.Text.Contains(second, StringComparison.Ordinal));
@@ -174,7 +174,7 @@ public sealed class EmailChangeFlowTests(PostgresServer postgres, MailServer mai
 
         await RequestChangeAsync(client, await IdentityHost.ReauthAsync(client, "change_email"), newEmail);
         await host.DispatchOutboxAsync();
-        var notice = (await mail.WaitForAsync(oldEmail, 3, Cancel)).Select(m => m.Subject).ToList();
+        var notice = (await mail.WaitForAsync(oldEmail, 2, Cancel)).Select(m => m.Subject).ToList();
         notice.ShouldContain("A change of your Budget Tracker email was requested");
         var (linkUser, confirmToken, confirmMessage) = await IdentityHost.LinkAsync(mail, newEmail, "confirm-email");
         linkUser.ShouldBe(userId);
@@ -218,7 +218,7 @@ public sealed class EmailChangeFlowTests(PostgresServer postgres, MailServer mai
         await host.DispatchOutboxAsync();
 
         (await mail.WaitForAsync(takenEmail, 2, Cancel)).Select(m => m.Subject).ShouldContain("Someone tried to use your email for another Budget Tracker account");
-        var notice = (await mail.WaitForAsync(myEmail, 3, Cancel)).Single(m => m.Subject == "A change of your Budget Tracker email was requested");
+        var notice = (await mail.WaitForAsync(myEmail, 2, Cancel)).Single(m => m.Subject == "A change of your Budget Tracker email was requested");
         (await mail.GetAsync(notice.ID, Cancel)).Text.ShouldContain(takenEmail, Case.Insensitive);
 
         // The request is written as for a free address (owner's review of push 4, fix 2), but the taken address

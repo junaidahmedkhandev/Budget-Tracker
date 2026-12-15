@@ -88,10 +88,22 @@ public sealed class GoogleSignInTests
         pair.IsNewAccount.ShouldBeFalse();
         pair.User.Id.ShouldBe(account.Id);
         _db.Logins.Rows.ShouldBe([new FakeLogin(account.Id, GoogleLinking.Provider, Sub, InboxProven: true, Gmail)]);
-        _db.Outbox.Messages.Select(m => m.Type).ShouldBe([EmailMessageType.GoogleLinked, EmailMessageType.NewSignIn], ignoreOrder: true);
+        _db.Outbox.Messages.Select(m => m.Type).ShouldBe([EmailMessageType.GoogleLinked], "its first sign-in ever: the link is the news");
         _db.Audit.Types.ShouldContain(AuditEvents.GoogleLinked);
         _db.Accounts.Rows[account.Id].PasswordHash.ShouldBe(account.PasswordHash, "linking leaves the password alone");
         _db.Entitlements.Assigned.ShouldBeEmpty("an existing account already has its plan");
+    }
+
+    [Fact]
+    public async Task Linking_on_a_new_device_tells_an_account_that_signed_in_before_about_both()
+    {
+        _db.AddAccount(Gmail);
+        await _db.Login().HandleAsync(new LoginCommand(Gmail, "correct horse 42", IdentityFakes.Device()), CancellationToken.None);
+        _db.Outbox.Messages.ShouldBeEmpty();
+
+        await SignInAsync(Gmail, device: IdentityFakes.Device(Guid.CreateVersion7()));
+
+        _db.Outbox.Messages.Select(m => m.Type).ShouldBe([EmailMessageType.GoogleLinked, EmailMessageType.NewSignIn], ignoreOrder: true);
     }
 
     [Theory]
