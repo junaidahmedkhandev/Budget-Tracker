@@ -902,6 +902,42 @@ abstract class AppLocalizations {
   /// **'Your account is kept. Sign in with your new password.'**
   String get linkRestoreDone;
 
+  /// The verify link is expired, used or wrong, and this screen can't send it again (signed out, or already confirmed). It must not say whether an account exists, or how long links last.
+  ///
+  /// In en, this message translates to:
+  /// **'This link has expired or was already used. If your email address isn\'t confirmed yet, sign in and ask for a new link in Settings, then Account.'**
+  String get linkVerifyRefused;
+
+  /// The same, signed in and not confirmed: above the button actionSendLinkAgain, which it names.
+  ///
+  /// In en, this message translates to:
+  /// **'This link has expired or was already used. Send the link again to ask for a new one.'**
+  String get linkVerifyRefusedResend;
+
+  /// The reset-password link is expired, used or wrong. Names the button actionForgotPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'This link has expired or was already used. Use Forgot password to ask for a new one.'**
+  String get linkResetRefused;
+
+  /// The confirm-new-email link is expired, used or wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'This link has expired or was already used. If your email address hasn\'t changed, start again from Settings, then Account.'**
+  String get linkConfirmEmailRefused;
+
+  /// The revert-email link ("Keep my old email") is expired, used or wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'This link has expired or was already used, so it can\'t bring your old address back. If you already used it, check your old inbox for a link to choose a new password.'**
+  String get linkRevertRefused;
+
+  /// The restore-account link ("Keep my account") is expired, used or wrong. Names the button actionForgotPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'This link has expired or was already used. If you already kept your account, sign in. If not, use Forgot password to ask for the link again.'**
+  String get linkRestoreRefused;
+
   /// Settings screen title and its row in More. Must match "Settings, then Account" in the emails.
   ///
   /// In en, this message translates to:

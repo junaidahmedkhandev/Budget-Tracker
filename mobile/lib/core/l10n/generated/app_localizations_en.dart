@@ -488,6 +488,30 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your account is kept. Sign in with your new password.';
 
   @override
+  String get linkVerifyRefused =>
+      'This link has expired or was already used. If your email address isn\'t confirmed yet, sign in and ask for a new link in Settings, then Account.';
+
+  @override
+  String get linkVerifyRefusedResend =>
+      'This link has expired or was already used. Send the link again to ask for a new one.';
+
+  @override
+  String get linkResetRefused =>
+      'This link has expired or was already used. Use Forgot password to ask for a new one.';
+
+  @override
+  String get linkConfirmEmailRefused =>
+      'This link has expired or was already used. If your email address hasn\'t changed, start again from Settings, then Account.';
+
+  @override
+  String get linkRevertRefused =>
+      'This link has expired or was already used, so it can\'t bring your old address back. If you already used it, check your old inbox for a link to choose a new password.';
+
+  @override
+  String get linkRestoreRefused =>
+      'This link has expired or was already used. If you already kept your account, sign in. If not, use Forgot password to ask for the link again.';
+
+  @override
   String get settingsTitle => 'Settings';
 
   @override

@@ -5,6 +5,8 @@ import 'package:kitaab/app/app.dart';
 import 'package:kitaab/app/routes.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/auth/auth_session.dart';
+import 'package:kitaab/core/l10n/app_locale.dart';
+import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:kitaab/features/account/application/email_link.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -202,9 +204,7 @@ void main() {
       await openDeepLink(tester, url('verify-email'));
 
       expect(
-        find.text(
-          'This link has expired or was already used. Ask for a new one.',
-        ),
+        find.text(lookupAppLocalizations(AppLocales.english).linkVerifyRefused),
         findsOneWidget,
       );
       expect(find.byKey(const Key('emailLink.submit')), findsNothing);
@@ -352,6 +352,188 @@ void main() {
       newPassword,
     );
     expect(find.byKey(const Key('emailLink.signIn')), findsOneWidget);
+  });
+
+  group('a link that failed always has a way on (stop C, F3)', () {
+    final en = lookupAppLocalizations(AppLocales.english);
+    final ur = lookupAppLocalizations(AppLocales.urdu);
+
+    const paths = {
+      EmailLinkPage.verifyEmail: '/v1/auth/email/verify',
+      EmailLinkPage.resetPassword: '/v1/auth/password/reset',
+      EmailLinkPage.confirmEmail: '/v1/me/email/confirm',
+      EmailLinkPage.revertEmail: '/v1/me/email/revert',
+      EmailLinkPage.restoreAccount: '/v1/auth/account/restore',
+    };
+
+    /// Opens [page]'s link, and sends it when that takes a tap. [code] is
+    /// the answer: the token's own code, or null for no connection.
+    Future<AccountApp> openFailed(
+      WidgetTester tester,
+      EmailLinkPage page, {
+      String? code = 'token_invalid',
+      bool signedIn = false,
+      bool emailVerified = true,
+      Map<String, String> settings = const {},
+    }) async {
+      final app = await pumpAccountApp(
+        tester,
+        signedIn: signedIn,
+        me: meJson(emailVerified: emailVerified),
+        settings: settings,
+        respond: (request) => request.path != paths[page]
+            ? null
+            : code != null
+            ? fieldProblem('token', code)
+            : throw DioException.connectionError(
+                requestOptions: request,
+                reason: 'offline',
+              ),
+      );
+      await openDeepLink(tester, url(page.path));
+      if (find.byKey(const Key('emailLink.password')).evaluate().isNotEmpty) {
+        await tester.enterText(
+          find.byKey(const Key('emailLink.password')),
+          newPassword,
+        );
+      }
+      if (find.byKey(const Key('emailLink.submit')).evaluate().isNotEmpty &&
+          find.byKey(const Key('emailLink.failure')).evaluate().isEmpty) {
+        await tapKey(tester, 'emailLink.submit');
+      }
+      return app;
+    }
+
+    Finder key(String name) => find.byKey(Key('emailLink.$name'));
+
+    for (final page in EmailLinkPage.values) {
+      testWidgets('${page.path}: refused, it says what to do, and Continue '
+          'goes Home', (tester) async {
+        final app = await openFailed(tester, page);
+
+        final texts = {
+          EmailLinkPage.verifyEmail: en.linkVerifyRefused,
+          EmailLinkPage.resetPassword: en.linkResetRefused,
+          EmailLinkPage.confirmEmail: en.linkConfirmEmailRefused,
+          EmailLinkPage.revertEmail: en.linkRevertRefused,
+          EmailLinkPage.restoreAccount: en.linkRestoreRefused,
+        };
+        expect(find.text(texts[page]!), findsOneWidget);
+        // Nothing sends the dead link again.
+        expect(key('submit'), findsNothing);
+        expect(key('password'), findsNothing);
+        expect(
+          key('forgot'),
+          page == EmailLinkPage.resetPassword ||
+                  page == EmailLinkPage.restoreAccount
+              ? findsOneWidget
+              : findsNothing,
+        );
+        expect(key('resend'), findsNothing);
+
+        await tapKey(tester, 'emailLink.continue');
+        expect(location(app), Routes.home);
+      });
+
+      testWidgets('${page.path}: offline, it can be tried again or left', (
+        tester,
+      ) async {
+        final app = await openFailed(tester, page, code: null);
+
+        expect(find.text(en.errorNetworkUnavailable), findsOneWidget);
+        expect(key('submit'), findsOneWidget);
+        await tapKey(tester, 'emailLink.continue');
+        expect(location(app), Routes.home);
+      });
+    }
+
+    testWidgets('verify, signed in and not confirmed: sends the link again', (
+      tester,
+    ) async {
+      final app = await openFailed(
+        tester,
+        EmailLinkPage.verifyEmail,
+        signedIn: true,
+        emailVerified: false,
+      );
+
+      expect(find.text(en.linkVerifyRefusedResend), findsOneWidget);
+      await tapKey(tester, 'emailLink.resend');
+
+      expect(app.to('/v1/auth/email/resend').single.data, {
+        'email': 'someone@example.com',
+      });
+      expect(find.text(en.verifyLinkSent), findsOneWidget);
+      expect(key('continue'), findsOneWidget);
+    });
+
+    testWidgets('verify, signed in and confirmed: nothing to send', (
+      tester,
+    ) async {
+      await openFailed(tester, EmailLinkPage.verifyEmail, signedIn: true);
+
+      expect(find.text(en.linkVerifyRefused), findsOneWidget);
+      expect(key('resend'), findsNothing);
+    });
+
+    testWidgets('verify_requires_sign_in can be left too', (tester) async {
+      final app = await openFailed(
+        tester,
+        EmailLinkPage.verifyEmail,
+        code: 'verify_requires_sign_in',
+      );
+
+      expect(key('signInFirst'), findsOneWidget);
+      await tapKey(tester, 'emailLink.continue');
+      expect(location(app), Routes.home);
+    });
+
+    testWidgets('a link that arrived incomplete can be left', (tester) async {
+      final app = await pumpAccountApp(tester);
+      await openDeepLink(tester, '$base/verify-email');
+
+      expect(key('paste'), findsOneWidget);
+      await tapKey(tester, 'emailLink.continue');
+      expect(location(app), Routes.home);
+    });
+
+    testWidgets('at a cold start, Continue goes Home', (tester) async {
+      tester.binding.platformDispatcher.defaultRouteNameTestValue = url(
+        'revert-email',
+      );
+      addTearDown(
+        tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+      );
+      final app = await pumpAccountApp(
+        tester,
+        respond: answer(
+          '/v1/me/email/revert',
+          () => fieldProblem('token', 'token_invalid'),
+        ),
+      );
+      await tapKey(tester, 'emailLink.submit');
+      expect(find.text(en.linkRevertRefused), findsOneWidget);
+      expect(find.byType(BackButton), findsNothing);
+
+      await tapKey(tester, 'emailLink.continue');
+      expect(location(app), Routes.home);
+    });
+
+    test('the texts promise no lifetime, in either language', () {
+      for (final l10n in [en, ur]) {
+        for (final text in [
+          l10n.linkVerifyRefused,
+          l10n.linkVerifyRefusedResend,
+          l10n.linkResetRefused,
+          l10n.linkConfirmEmailRefused,
+          l10n.linkRevertRefused,
+          l10n.linkRestoreRefused,
+        ]) {
+          expect(text, isNot(matches(RegExp('[0-9۰-۹]'))));
+          expect(text.toLowerCase(), isNot(contains('hour')));
+        }
+      }
+    });
   });
 
   group('Paste the link', () {

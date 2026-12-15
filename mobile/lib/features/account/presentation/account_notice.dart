@@ -82,7 +82,8 @@ class VerifyEmailBanner extends ConsumerWidget {
       actions: [
         TextButton(
           key: const Key('accountNotice.resend'),
-          onPressed: () => unawaited(_resend(context, ref)),
+          onPressed: () =>
+              unawaited(resendVerification(context, ref, profile.email)),
           child: Text(l10n.actionSendLinkAgain),
         ),
         TextButton(
@@ -93,19 +94,25 @@ class VerifyEmailBanner extends ConsumerWidget {
       ],
     );
   }
+}
 
-  Future<void> _resend(BuildContext context, WidgetRef ref) async {
-    final l10n = context.l10n;
-    final messenger = ScaffoldMessenger.of(context);
-    String message;
-    try {
-      await ref
-          .read(authApiProvider)
-          .resendVerification(EmailRequest(email: profile.email));
-      message = l10n.verifyLinkSent;
-    } on ApiProblem catch (problem) {
-      message = problemText(l10n, problem);
-    }
-    messenger.showSnackBar(SnackBar(content: Text(message)));
+/// Asks for the verify link again. The answer is the same whether or not the
+/// address still needs it (PLAN §10.2), so the message is too.
+Future<void> resendVerification(
+  BuildContext context,
+  WidgetRef ref,
+  String email,
+) async {
+  final l10n = context.l10n;
+  final messenger = ScaffoldMessenger.of(context);
+  String message;
+  try {
+    await ref
+        .read(authApiProvider)
+        .resendVerification(EmailRequest(email: email));
+    message = l10n.verifyLinkSent;
+  } on ApiProblem catch (problem) {
+    message = problemText(l10n, problem);
   }
+  messenger.showSnackBar(SnackBar(content: Text(message)));
 }

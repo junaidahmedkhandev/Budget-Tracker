@@ -8,8 +8,10 @@ import 'package:kitaab/core/auth/auth_session.dart';
 import 'package:kitaab/core/design_system/components/form_parts.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
+import 'package:kitaab/features/account/application/account_profile.dart';
 import 'package:kitaab/features/account/application/email_link.dart';
 import 'package:kitaab/features/account/application/email_link_actions.dart';
+import 'package:kitaab/features/account/presentation/account_notice.dart';
 import 'package:kitaab/features/account/presentation/form_page.dart';
 import 'package:kitaab/features/account/presentation/submit_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -94,6 +96,7 @@ class _EmailLinkScreenState extends ConsumerState<EmailLinkScreen>
       onPressed: () => context.pushReplacement(Routes.pasteLink),
       child: Text(l10n.actionPasteLink),
     ),
+    _continue(l10n, primary: false),
   ];
 
   List<Widget> _finished(AppLocalizations l10n) {
@@ -118,16 +121,70 @@ class _EmailLinkScreenState extends ConsumerState<EmailLinkScreen>
           child: Text(l10n.actionSignIn),
         )
       else
-        FilledButton(
-          key: const Key('emailLink.continue'),
-          onPressed: () => context.go(Routes.home),
-          child: Text(l10n.actionContinue),
-        ),
+        _continue(l10n, primary: true),
     ];
   }
 
+  /// The way on from a link that is done or failed: a cold start has nothing
+  /// to go back to.
+  Widget _continue(AppLocalizations l10n, {required bool primary}) {
+    const key = Key('emailLink.continue');
+    void onPressed() => context.go(Routes.home);
+    final label = Text(l10n.actionContinue);
+    return primary
+        ? FilledButton(key: key, onPressed: onPressed, child: label)
+        : OutlinedButton(key: key, onPressed: onPressed, child: label);
+  }
+
+  /// The server refused the link itself: expired, used or wrong, and it
+  /// never says which. Sending it again can't work, so the form goes, and
+  /// each link says how to get where it was going. Nothing here says whether
+  /// an account exists, or how long links last.
+  List<Widget> _refused(AppLocalizations l10n) {
+    final profile = ref.watch(accountProfileProvider);
+    final unconfirmed =
+        _page == EmailLinkPage.verifyEmail &&
+            ref.watch(authStatusProvider) is SignedIn &&
+            !(profile?.emailVerified ?? true)
+        ? profile
+        : null;
+    return [
+      NoticeBanner(
+        key: const Key('emailLink.failure'),
+        tone: NoticeTone.error,
+        message: switch (_page) {
+          EmailLinkPage.verifyEmail when unconfirmed != null =>
+            l10n.linkVerifyRefusedResend,
+          EmailLinkPage.verifyEmail => l10n.linkVerifyRefused,
+          EmailLinkPage.resetPassword => l10n.linkResetRefused,
+          EmailLinkPage.confirmEmail => l10n.linkConfirmEmailRefused,
+          EmailLinkPage.revertEmail => l10n.linkRevertRefused,
+          EmailLinkPage.restoreAccount => l10n.linkRestoreRefused,
+        },
+      ),
+      if (unconfirmed != null)
+        FilledButton(
+          key: const Key('emailLink.resend'),
+          onPressed: () =>
+              unawaited(resendVerification(context, ref, unconfirmed.email)),
+          child: Text(l10n.actionSendLinkAgain),
+        ),
+      if (_needsPassword) _forgot(l10n),
+      _continue(l10n, primary: false),
+    ];
+  }
+
+  Widget _forgot(AppLocalizations l10n) => TextButton(
+    key: const Key('emailLink.forgot'),
+    onPressed: () => context.pushReplacement(Routes.forgotPassword),
+    child: Text(l10n.actionForgotPassword),
+  );
+
   List<Widget> _form(AppLocalizations l10n) {
     final tokenCode = problem?.fieldCode('token');
+    if (tokenCode == _tokenInvalid) {
+      return _refused(l10n);
+    }
     return [
       if (_intro(l10n) case final intro?) FormText(intro),
       if (_needsPassword)
@@ -151,7 +208,7 @@ class _EmailLinkScreenState extends ConsumerState<EmailLinkScreen>
           tone: NoticeTone.error,
           message: failure!,
         ),
-      if (!_runsAtOnce || (failure != null && tokenCode != _tokenInvalid))
+      if (!_runsAtOnce || failure != null)
         ProgressButton(
           key: const Key('emailLink.submit'),
           label: switch (_page) {
@@ -170,13 +227,8 @@ class _EmailLinkScreenState extends ConsumerState<EmailLinkScreen>
           onPressed: () => unawaited(context.push(Routes.signIn)),
           child: Text(l10n.actionSignIn),
         ),
-      if (tokenCode == _verifyRequiresSignIn ||
-          (tokenCode == _tokenInvalid && _page == EmailLinkPage.resetPassword))
-        TextButton(
-          key: const Key('emailLink.forgot'),
-          onPressed: () => context.pushReplacement(Routes.forgotPassword),
-          child: Text(l10n.actionForgotPassword),
-        ),
+      if (tokenCode == _verifyRequiresSignIn) _forgot(l10n),
+      if (failure != null) _continue(l10n, primary: false),
     ];
   }
 
