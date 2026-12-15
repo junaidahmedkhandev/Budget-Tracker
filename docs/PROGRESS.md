@@ -38,8 +38,12 @@
   results". No app code was changed. The owner reviewed it with ten fixes, done in push 6d.
 - **Push 6d (the owner's stop C review) is pushed** (2026-12-15): F1–F9 and Q1, each in its own commit; F10
   accepted, N1 already planned (PLAN §10.4). See row 6d of "2C progress".
-- **Stop C2 (the short phone check) has started** (2026-12-15), after the owner's review of push 6d ("fine"): results
-  under "2C stop C2 results". No app code changes during the session.
+- **Stop C2 (the short phone check) is done** (2026-12-16): results, F11 and the other changes for push 7 under
+  "2C stop C2 results". No app code was changed. It waits for the owner's review.
+- **Microsoft rebuilt the aspnet image** (seen 2026-12-16): `aspnet:10.0.16-noble-chiseled-extra` is now `d423e62c…`
+  (was `ec3eec86…`; built 2026-12-15), with `libc6` 2.39-0ubuntu8.13, the version that fixes CVE-2026-136270 (read in the
+  image's own package list; Trivy hasn't scanned it yet). The SDK image is still `8e275ae1…`. Nothing is pinned: by the
+  owner's rule both digests go into a `build(deps)` change on `build/aspnet-rebuild` from `main`, for its own PR.
 - **For push 7** (owner, 2026-12-15): (1) the Urdu time shows "AM"/"PM", not intl's "a"/"p"; (2) the rate-limit test
   (`A_rate_limit_answers_429…`) must not depend on port 5432 or take nearly 60 s, and Claude finds out why the first
   request waits about 58 s for the database, and whether a real API that starts while its database is down makes
@@ -47,18 +51,8 @@
   wording notes and the fixes from stop C2, after the owner's review.
 - **Open item: the "Transactions" tab label wraps** as "Transaction / s" at 360 dp (English; seen in the goldens,
   older than push 6d; owner, 2026-12-15).
-- **Next step**: stop C2, then the owner's review of its results, then push 7 (the fixes above and the close-out docs).
-  Stop C2 uses the API in compose (`--profile api`, `tool/dev_phone.ps1`) and needs the dev app rebuilt from this
-  branch. It covers:
-  1. F1: "Update required" while offline after it was seen online (also from the first frame of a start), and the
-     block lifting when the server supports the version again
-  2. F4 and F5, with a second account; and the verify link's retry after a sign-in (`verify_requires_sign_in`)
-  3. F3 (a used link of each kind, at a cold start too), F6, F2 in dark mode, F7 and F8
-  4. the Urdu Google flows not seen at stop C: add, remove, Confirm with Google, the password-change warning
-  5. the refused restore in Urdu (the dev app still has its two set-aside entries)
-  6. a short TalkBack pass over Sign in and the re-auth sheet
-  7. the owner's reading of the Urdu screens (with F8's open point: the time's "p"/"a")
-  8. last, `tool/memory_check.ps1` again (the scenario's Language steps changed), then the dev app reinstalled
+- **Next step**: the owner's review of stop C2, then push 7: the list above ("For push 7"), the findings under "2C stop
+  C2 results", and the close-out docs. The aspnet rebuild is separate: its own branch and PR, when the owner says so.
 
   After each push Claude reads CI with `gh`, reports and stops for the owner's review. Never merge, never
   force-push, new commits only (no amend).
@@ -133,6 +127,26 @@ owner's review, in push 7. MCR digests unchanged (`ec3eec86…`, `8e275ae1…`).
 | TalkBack (English), the re-auth sheet | **Passed by the owner's decision** (2026-12-16: "its ok test pass and move on"). The owner reported hearing "Cancel"; what TalkBack said for the title, the text, Password, Show password and Confirm, and whether swiping stays inside the sheet, wasn't noted |
 | The re-auth sheet's built-in labels (for the owner's review, with F11) | Seen 2026-12-16 in the phone's list of labels, in Urdu, not heard with TalkBack: the dark area behind the sheet is named "اسکریم" (Flutter's own "Scrim") and the sheet's handle "برخاست کریں" ("Dismiss"). "Scrim" means nothing to a user. Suggested for push 7: give the area behind the sheet our own label ("Close" / "بند کریں") |
 | The owner's reading of the Urdu screens, sets 1 to 9 | **Read by the owner** (2026-12-16, "its good", "good"; no changes): Sign in, Create account, Forgot password, Check your email; Paste the link, Account with the confirm banner, the sign-out question, Settings; Account, Sessions, Change password; the "confirm it's you" sheet, Change email and its answer, Add Google (asked about "آپ کا ای میل" beside "اپنی ای میل": left as it is); Google sign-in added, the password-change warning and removal text, the link that needs a sign-in (from the goldens); the reset, keep my account and keep my old email links, a used confirm link; the other used links (asked about quotation marks around the button name "پاس ورڈ بھول گئے": left as it is); Set-aside data, its questions and the refused restore, the error screen for a damaged file. the other data error screens and "Your data is set aside" (from the goldens). **Two changes for push 7** (owner: "yes" to both): (1) the delete question leaves out "اسے کھولنے والی کلید سمیت" (and its English) when the entry has no key; (2) "پلے اسٹور" on the "something went wrong" data error becomes "Google Play", as on "Update required" |
+| The owner's reading of the Urdu screens, set 10 (Delete account, Account deleted, Home's notice) | Shown to the owner (2026-12-16); no wording notes given |
+| `tool/memory_check.ps1` (the scenario's new Language steps) | **Verified** (2026-12-16, 01:00): within the budget and the alarms. Home 104 MiB at 720x1600 (budget 110; 99 at stop C) and 121.4 at the phone's size, scenario peak PSS 196.5 (alarm 210), peak RSS 251 (alarm 265), Dart heap 25.2 (budget 40); the scenario test passed. A first run stopped before touching the phone (Claude gave `adb`'s path in the wrong form) |
+| Put back at the end | The dev debug app of `b960e0c` installed again (its data is new: the memory check removed the app, with the two set-aside entries) and starts on Home; the screen size and density reset, Airplane mode off, the minimum version 0.1.0. The screenshots are deleted and the USB helper is stopped |
+
+**Findings and changes for push 7** (F11, the sheet's label and the script note wait for the owner's review; no code changed at stop C2)
+- **F11. A long wait counts down in seconds.** After the account-email limit, the button says "3588 سیکنڈ بعد
+  دوبارہ کوشش کریں". Suggested: minutes for a long wait, seconds for a short one, in English and Urdu.
+- **The re-auth sheet's built-in label.** The area behind the sheet is named "Scrim" ("اسکریم") for screen
+  readers. Suggested: our own label, "Close" ("بند کریں"), and a check of every other sheet and dialog.
+- **The delete question in Set-aside data** (the owner said yes): no mention of the key when the entry has none, in
+  both languages.
+- **"Play Store" on the "something went wrong" data error** (the owner said yes): "Google Play", as on "Update
+  required". The English text says "the Play Store" too, so both change.
+- **The scripts' documented command.** This PC refuses plain `powershell -File tool/dev_phone.ps1` (and
+  `memory_check.ps1`) because of its execution policy. Suggested: document `-ExecutionPolicy Bypass` in the command,
+  which applies to that run only.
+- **Watch**: Home's memory is 6 MiB under its budget on this phone (92.8 in Phase 1, 99 at stop C, 104 now). One
+  run varies by a few MiB, so it isn't a failure, but the trend is up.
+- Left as it is (the owner answered "good" when asked): "آپ کا ای میل" beside "اپنی ای میل", and no quotation marks
+  around "پاس ورڈ بھول گئے" inside sentences.
 
 ### 2C stop C results (the phone session, phone `88594fbf`, Android 13, HyperOS/MIUI)
 
@@ -2464,11 +2478,9 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
 
 ## Unverified items
 
-- **Stop C2, a short phone check** (2C push 6d's fixes; not run yet): its list is the resume point's next step.
-  Nothing of push 6d has run on a phone.
-- **The integration tests changed in push 6d** (`integration_test/memory_scenario_test.dart`: Language is now under
-  Settings) need the phone. `flutter analyze` passes, and the same taps passed in a throwaway widget test on the
-  PC; the real run is `tool/memory_check.ps1` at stop C2.
+- **Stop C2, a short phone check** (2C push 6d's fixes, and the integration tests changed there): **done** on 2026-12-16,
+  see "2C stop C2 results". Not noted there: what TalkBack says for each part of the re-auth sheet (the owner passed
+  the check and reported only "Cancel").
 - **Email links on the phone** (2C push 3; **done at stop C**, 2026-12-15; "Add links" isn't offered, R5; findings F3, F4, F6): with compose and
   `tool/dev_phone.ps1`, a link from Mailpit opens its screen (through "Add links" in App info → Open by default
   for the dev filters, which may not be offered on HyperOS: risk R5; or `adb shell am start -W -a
@@ -2573,7 +2585,7 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   `admin.remote_config` is raised above 0.1.0, then lift when it's lowered.
 
 - **The memory budget on a device** (Phase 1 step 11.5, ADR-0026, ADR-0027): **verified on the
-  development phone** (2026-12-05, and again at 2C stop C: 99, 200.2, 246 and 24.5 MiB) with the accepted method: Home 92.8 MiB (budget 110), scenario
+  development phone** (2026-12-05, at 2C stop C: 99, 200.2, 246 and 24.5 MiB, and at stop C2: 104, 196.5, 251 and 25.2 MiB) with the accepted method: Home 92.8 MiB (budget 110), scenario
   194.8 MiB PSS and 242 MiB RSS (alarms 210 and 265), Dart heap 22.9 MiB (budget 40, measured through
   the VM service, no DevTools needed). These numbers are optimistic (6 GB phone); the real check is the
   before-release item below.
@@ -2606,6 +2618,11 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-16** (2C stop C2 done)
+  - Every check ran; one failure (F11) and a short list for push 7, under "2C stop C2 results". Docs commits only.
+  - Before the push: the aspnet digest changed, `ec3eec86…` → `d423e62c…`, with the fixed `libc6`; the SDK's
+    `8e275ae1…` didn't. Nothing pinned.
 
 - **2026-12-15** (2C stop C2 started)
   - MCR digests at the start: aspnet `ec3eec86…` and SDK `8e275ae1…`, both unchanged. Nothing pinned.
