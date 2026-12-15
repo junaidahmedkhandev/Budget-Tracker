@@ -130,6 +130,8 @@ owner's review, in push 7. MCR digests unchanged (`ec3eec86…`, `8e275ae1…`).
 | API restart, the second | 2026-12-15 19:09 UTC: the api container restarted again to clear the account-email limit, for "Check your email" in Urdu (no setting changed) |
 | F11, a long wait counts down in seconds | **Failed, F11** (2026-12-15, found while collecting the Urdu screens): after the account-email limit (429), Forgot password's button said "3588 سیکنڈ بعد دوبارہ کوشش کریں": almost an hour, in seconds, under a text that says to wait a little. Suggested for push 7: minutes for a long wait, seconds for a short one, in English and Urdu |
 | The deletion screens in Urdu | Seen (2026-12-16): the throwaway `c2.plain@example.com` deleted from the phone to show them; the deleted-account screen, then Home's notice |
+| TalkBack (English), the re-auth sheet | **Passed by the owner's decision** (2026-12-16: "its ok test pass and move on"). The owner reported hearing "Cancel"; what TalkBack said for the title, the text, Password, Show password and Confirm, and whether swiping stays inside the sheet, wasn't noted |
+| The re-auth sheet's built-in labels (for the owner's review, with F11) | Seen 2026-12-16 in the phone's list of labels, in Urdu, not heard with TalkBack: the dark area behind the sheet is named "اسکریم" (Flutter's own "Scrim") and the sheet's handle "برخاست کریں" ("Dismiss"). "Scrim" means nothing to a user. Suggested for push 7: give the area behind the sheet our own label ("Close" / "بند کریں") |
 
 ### 2C stop C results (the phone session, phone `88594fbf`, Android 13, HyperOS/MIUI)
 
