@@ -15,9 +15,9 @@
   Start the API first: docker compose -f infra/docker-compose.yml --profile api up -d --build
 
 .EXAMPLE
-  powershell -File tool/dev_phone.ps1
+  powershell -NoProfile -ExecutionPolicy Bypass -File tool/dev_phone.ps1
 .EXAMPLE
-  powershell -File tool/dev_phone.ps1 -Device 88594fbf
+  powershell -NoProfile -ExecutionPolicy Bypass -File tool/dev_phone.ps1 -Device 88594fbf
 #>
 [CmdletBinding()]
 param(

@@ -86,13 +86,13 @@ current.
     --driver=test_driver/integration_test.dart --target=integration_test/<test>.dart -d <serial>`
     for `database_spike_test` (ADR-0002) and `urdu_font_benchmark_test` (ADR-0015, add `--no-dds`);
     results in `build/integration_response_data.json`
-  - memory budget on a device (PLAN §3.4, ADR-0027; MiB): `powershell -File tool/memory_check.ps1 -Device
-    <serial>` (Home on the compiled release build and the profile scenario with
+  - memory budget on a device (PLAN §3.4, ADR-0027; MiB): `powershell -NoProfile
+    -ExecutionPolicy Bypass -File tool/memory_check.ps1 -Device <serial>` (Home on the compiled release build and the profile scenario with
     `test_driver/memory_driver.dart`, at 720x1600, screen always reset); its parser test:
-    `powershell -File tool/test/memory_check_parser_test.ps1`
+    `powershell -NoProfile -ExecutionPolicy Bypass -File tool/test/memory_check_parser_test.ps1`
   - goldens (Linux only, PLAN §17.1; skipped elsewhere): `flutter test --tags golden` · update:
-    the Update goldens workflow, or `powershell -File tool/update_goldens.ps1` (Docker) · any system,
-    no images: `GOLDENS_DRY_RUN=1 flutter test test/goldens`
+    the Update goldens workflow, or `powershell -NoProfile -ExecutionPolicy Bypass -File
+    tool/update_goldens.ps1` (Docker) · any system, no images: `GOLDENS_DRY_RUN=1 flutter test test/goldens`
   - APK and AAB checks (ADR-0026): `tool/check_apk_abis.sh --require libflutter.so --require
   libapp.so <apk|aab>`, `tool/check_manifest_reach.sh [--label NAME] <apk>` (needs aapt2, or `AAPT2=<path>`; minSdk,
     INTERNET, required features, launcher name), `perl tool/check_16kb_alignment.pl <apk|aab>` (64-bit libraries); their tests:

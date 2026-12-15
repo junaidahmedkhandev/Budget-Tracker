@@ -6,7 +6,7 @@ the matching `--flavor <flavor>`. The app checks at startup that the two agree.
 | Key | Meaning |
 |---|---|
 | `FLAVOR` | `dev`, `staging` or `prod` |
-| `API_BASE_URL` | The API. `dev` uses `http://localhost:8080`: the development phone reaches the PC's API over USB with `adb reverse` (run `powershell -File tool/dev_phone.ps1`, which also checks the API answers). Cleartext is allowed only to `localhost`, `127.0.0.1` and `10.0.2.2`, and only in `dev` |
+| `API_BASE_URL` | The API. `dev` uses `http://localhost:8080`: the development phone reaches the PC's API over USB with `adb reverse` (run `powershell -NoProfile -ExecutionPolicy Bypass -File tool/dev_phone.ps1`, which also checks the API answers). Cleartext is allowed only to `localhost`, `127.0.0.1` and `10.0.2.2`, and only in `dev` |
 | `GOOGLE_SERVER_CLIENT_ID` | Google's **web** client ID (`…apps.googleusercontent.com`), used by Google sign-in on Android. Not a secret: every sign-in request carries it. Empty turns Google sign-in off and hides its button. `dev` has the dev web client's ID (set at 2C stop B, 2026-12-14; its Android client is for `com.example.kitaab.dev` and the debug key's SHA-1 in `docs/PROGRESS.md`); `staging` and `prod` stay empty until Phase 4 |
 
 `staging` and `prod` have no API URL until the domain is chosen (before Phase 3's first Play upload,

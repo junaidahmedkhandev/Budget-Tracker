@@ -1,7 +1,7 @@
 # Tests the meminfo parsers in tool/memory_check.ps1. The Android 7 and Android 14 fixtures follow the
 # documented formats; meminfo_api33.txt is real output from the development phone (Android 13, the
 # release build on Home at 720x1600, stop point 2).
-# Usage: powershell -ExecutionPolicy Bypass -File tool/test/memory_check_parser_test.ps1 (or pwsh)
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tool/test/memory_check_parser_test.ps1 (or pwsh)
 $ErrorActionPreference = 'Stop'
 # The PowerShell running this test: Windows PowerShell here, pwsh on the Linux CI runner.
 $shell = (Get-Process -Id $PID).Path
