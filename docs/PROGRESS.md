@@ -108,6 +108,7 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | Add Google, when it's another account's sign-in (English) | **Verified** (2026-12-15): the chooser, then the password (re-auth 200), then `POST /v1/me/google` 409 and "This Google account can't be added: it's already used to sign in to another account…" |
 | Continue with Google, an existing account (English) | **Verified** (2026-12-15): `POST /v1/auth/google` 200, signed in |
 | Remove Google when it's the only way in (English) | **Verified** (2026-12-15): no Remove button; "Google is the only way to sign in to this account. To remove it, add a password first." with Add a password |
+| Add a password to the Google-only account (English) | **Verified** (2026-12-15): Confirm with Google (re-auth 200), then 200 and "Your password was added"; Google stays, because it's confirmed through the account's email |
 
 **Failures and findings**
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
