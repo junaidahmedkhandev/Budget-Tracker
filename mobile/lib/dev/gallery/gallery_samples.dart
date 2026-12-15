@@ -218,8 +218,13 @@ abstract final class GallerySamples {
             onChanged: (_) {},
           ),
           SettingsTile(
+            icon: LucideIcons.log_out,
+            title: urdu ? 'سائن آؤٹ کریں' : 'Sign out',
+            onTap: () {},
+          ),
+          SettingsTile(
             icon: LucideIcons.trash,
-            title: urdu ? 'اکاؤنٹ ڈیلیٹ کریں' : 'Delete account',
+            title: urdu ? 'اکاؤنٹ حذف کریں' : 'Delete account',
             destructive: true,
             onTap: () {},
           ),
@@ -286,7 +291,7 @@ abstract final class GallerySamples {
         children: [
           NoticeBanner(
             title: urdu
-                ? 'اپنا ای میل ایڈریس کنفرم کریں'
+                ? 'اپنے ای میل ایڈریس کی تصدیق کریں'
                 : 'Confirm your email',
             message: urdu ? 'ہم نے ایک لنک بھیجا ہے۔' : 'We sent you a link.',
             actions: [
@@ -329,7 +334,7 @@ abstract final class GallerySamples {
           ),
           const SizedBox(height: AppSpacing.sm),
           ProgressButton(
-            label: urdu ? 'میرا اکاؤنٹ ڈیلیٹ کریں' : 'Delete my account',
+            label: urdu ? 'میرا اکاؤنٹ حذف کریں' : 'Delete my account',
             destructive: true,
             onPressed: () {},
           ),

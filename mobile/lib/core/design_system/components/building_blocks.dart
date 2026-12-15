@@ -1,4 +1,5 @@
 import 'package:flutter_lucide/flutter_lucide.dart';
+import 'package:kitaab/core/design_system/components/app_icon.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/design_system/typography.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
@@ -113,8 +114,8 @@ class SettingsTile extends StatelessWidget {
       minTileHeight: AppSpacing.rowHeight,
       leading: icon == null
           ? null
-          : Icon(
-              icon,
+          : AppIcon(
+              icon!,
               color: destructive ? colors.error : colors.onSurfaceVariant,
             ),
       title: Text(
@@ -156,7 +157,7 @@ class SettingsSwitchTile extends StatelessWidget {
   Widget build(BuildContext context) => SwitchListTile(
     secondary: icon == null
         ? null
-        : Icon(icon, color: AppColors.of(context).onSurfaceVariant),
+        : AppIcon(icon!, color: AppColors.of(context).onSurfaceVariant),
     title: Text(title),
     subtitle: subtitle == null ? null : Text(subtitle!),
     value: value,

@@ -6,9 +6,11 @@ import 'package:kitaab/core/api/api_problem.dart';
 import 'package:kitaab/core/api/generated/api.dart';
 import 'package:kitaab/core/api/problem_text.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
+import 'package:kitaab/core/design_system/components/app_icon.dart';
 import 'package:kitaab/core/design_system/components/empty_state.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
+import 'package:kitaab/core/l10n/day_and_time.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:kitaab/core/text/bidi_isolate.dart';
 import 'package:material_ui/material_ui.dart';
@@ -106,7 +108,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
           l10n.sessionDetails(
             _platformName(session.platform),
             session.appVersion,
-            _when(session.lastSeenAt),
+            dayAndTime(context, session.lastSeenAt),
           ),
         ].join('\n'),
       ),
@@ -116,17 +118,10 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
           : IconButton(
               key: Key('sessions.${session.id}.signOut'),
               tooltip: l10n.sessionSignOutDevice(name),
-              icon: const Icon(LucideIcons.log_out),
+              icon: const AppIcon(LucideIcons.log_out),
               onPressed: _busy ? null : () => unawaited(_revoke(session)),
             ),
     );
-  }
-
-  String _when(DateTime at) {
-    final local = at.toLocal();
-    final material = MaterialLocalizations.of(context);
-    return '${material.formatMediumDate(local)}, '
-        '${material.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
   }
 
   static String _platformName(String platform) => switch (platform) {

@@ -7,6 +7,7 @@ import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/design_system/components/empty_state.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
+import 'package:kitaab/core/l10n/day_and_time.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:kitaab/core/text/bidi_isolate.dart';
 import 'package:kitaab/features/app_start/application/set_aside_data.dart';
@@ -225,7 +226,7 @@ class _SetAsideCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(switch (file.at) {
-              final at? => l10n.setAsideAt(_when(context, at)),
+              final at? => l10n.setAsideAt(dayAndTime(context, at)),
               null => l10n.setAsideAtUnknown,
             }, style: theme.textTheme.titleMedium),
             const SizedBox(height: AppSpacing.xs),
@@ -264,13 +265,6 @@ class _SetAsideCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  static String _when(BuildContext context, DateTime at) {
-    final local = at.toLocal();
-    final material = MaterialLocalizations.of(context);
-    return '${material.formatMediumDate(local)}, '
-        '${material.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
   }
 
   static String _reason(AppLocalizations l10n, SetAsideReason reason) =>

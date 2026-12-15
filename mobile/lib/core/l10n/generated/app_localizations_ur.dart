@@ -220,7 +220,7 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کا سیشن ختم ہو گیا۔ براہِ کرم دوبارہ سائن اِن کریں۔';
 
   @override
-  String get errorAuthAccountDeactivated => 'یہ اکاؤنٹ ڈیلیٹ کر دیا گیا ہے۔';
+  String get errorAuthAccountDeactivated => 'یہ اکاؤنٹ حذف کر دیا گیا ہے۔';
 
   @override
   String get errorAuthSocialTokenInvalid =>
@@ -232,7 +232,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get errorAuthEmailNotVerified =>
-      'پہلے اپنا ای میل ایڈریس اس لنک سے کنفرم کریں جو ہم نے آپ کو بھیجا ہے۔';
+      'پہلے اپنے ای میل ایڈریس کی تصدیق اس لنک سے کریں جو ہم نے آپ کو بھیجا ہے۔';
 
   @override
   String get errorAuthLinkRequiresVerification =>
@@ -296,7 +296,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get errorVerifyRequiresSignIn =>
-      'یہ لنک ایپ میں اسی اکاؤنٹ سے سائن اِن ہو کر کھولیں۔ یا پاس ورڈ بھول گئے استعمال کریں: اس سے ایڈریس کنفرم ہو جاتا ہے لیکن غیر تصدیق شدہ Google سائن اِن ہٹ جاتا ہے؛ آپ سیٹنگز، پھر اکاؤنٹ میں Google دوبارہ شامل کر سکتے ہیں۔';
+      'یہ لنک ایپ میں اسی اکاؤنٹ سے سائن اِن ہو کر کھولیں۔ یا پاس ورڈ بھول گئے استعمال کریں: اس سے ایڈریس کی تصدیق ہو جاتی ہے لیکن غیر تصدیق شدہ Google سائن اِن ہٹ جاتا ہے؛ آپ سیٹنگز، پھر اکاؤنٹ میں Google دوبارہ شامل کر سکتے ہیں۔';
 
   @override
   String get actionSignIn => 'سائن اِن کریں';
@@ -405,16 +405,16 @@ class AppLocalizationsUr extends AppLocalizations {
       'دوبارہ درخواست بھیج دی۔ اگر ای میل بھیجی گئی تو چند منٹ میں پہنچ جائے گی۔';
 
   @override
-  String get verifyBannerTitle => 'اپنا ای میل ایڈریس کنفرم کریں';
+  String get verifyBannerTitle => 'اپنے ای میل ایڈریس کی تصدیق کریں';
 
   @override
   String verifyBannerBody(String email) {
-    return 'ہم نے $email پر ایک لنک بھیجا ہے۔ جب تک آپ اسے کنفرم نہیں کرتے، جو بھی اس ان باکس کو کھول سکتا ہے وہ آپ کا پاس ورڈ ری سیٹ کر کے یہ اکاؤنٹ لے سکتا ہے۔';
+    return 'ہم نے $email پر ایک لنک بھیجا ہے۔ جب تک آپ اس ایڈریس کی تصدیق نہیں کرتے، جو بھی اس ان باکس کو کھول سکتا ہے وہ آپ کا پاس ورڈ ری سیٹ کر کے یہ اکاؤنٹ لے سکتا ہے۔';
   }
 
   @override
   String get verifyLinkSent =>
-      'اگر ایڈریس ابھی کنفرم ہونا باقی ہے تو نیا لنک بھیج دیا گیا ہے۔';
+      'اگر ایڈریس کی تصدیق ابھی باقی ہے تو نیا لنک بھیج دیا گیا ہے۔';
 
   @override
   String get pasteLinkBody =>
@@ -435,10 +435,10 @@ class AppLocalizationsUr extends AppLocalizations {
   String get linkWorking => 'ایک لمحہ…';
 
   @override
-  String get linkVerifyTitle => 'اپنی ای میل کنفرم کریں';
+  String get linkVerifyTitle => 'اپنی ای میل کی تصدیق کریں';
 
   @override
-  String get linkVerifyDone => 'آپ کا ای میل ایڈریس کنفرم ہو گیا۔';
+  String get linkVerifyDone => 'آپ کے ای میل ایڈریس کی تصدیق ہو گئی۔';
 
   @override
   String get linkResetTitle => 'نیا پاس ورڈ بنائیں';
@@ -452,11 +452,11 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کا پاس ورڈ بدل گیا، اور ہر آلہ سائن آؤٹ ہو گیا۔ نئے پاس ورڈ سے سائن اِن کریں۔';
 
   @override
-  String get linkConfirmEmailTitle => 'اپنی نئی ای میل کنفرم کریں';
+  String get linkConfirmEmailTitle => 'اپنی نئی ای میل کی تصدیق کریں';
 
   @override
   String get linkConfirmEmailDone =>
-      'آپ کا نیا ای میل ایڈریس کنفرم ہو گیا۔ اب سے سائن اِن کے لیے یہی استعمال کریں۔';
+      'آپ کے نئے ای میل ایڈریس کی تصدیق ہو گئی۔ اب سے سائن اِن کے لیے یہی استعمال کریں۔';
 
   @override
   String get linkRevertTitle => 'اپنی پرانی ای میل رکھیں';
@@ -517,10 +517,10 @@ class AppLocalizationsUr extends AppLocalizations {
   String get accountSignedOutBody => 'آپ اس فون پر سائن اِن نہیں ہیں۔';
 
   @override
-  String get accountEmailConfirmed => 'کنفرم شدہ';
+  String get accountEmailConfirmed => 'تصدیق شدہ';
 
   @override
-  String get accountEmailNotConfirmed => 'ابھی کنفرم نہیں';
+  String get accountEmailNotConfirmed => 'ابھی تصدیق نہیں ہوئی';
 
   @override
   String get accountPasteLinkDetail =>
@@ -595,7 +595,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get actionDone => 'ہو گیا';
 
   @override
-  String get actionDeleteAccount => 'میرا اکاؤنٹ ڈیلیٹ کریں';
+  String get actionDeleteAccount => 'میرا اکاؤنٹ حذف کریں';
 
   @override
   String get actionWhatNow => 'اب کیا کریں؟';
@@ -613,11 +613,11 @@ class AppLocalizationsUr extends AppLocalizations {
   String get accountAddPassword => 'پاس ورڈ شامل کریں';
 
   @override
-  String get accountDelete => 'اکاؤنٹ ڈیلیٹ کریں';
+  String get accountDelete => 'اکاؤنٹ حذف کریں';
 
   @override
   String accountGoogleUnproven(String google) {
-    return '$google کے لیے Google سائن اِن اس اکاؤنٹ کی ای میل سے کنفرم نہیں، اس لیے پاس ورڈ تبدیل یا ری سیٹ کرنے سے یہ ہٹ جائے گا۔ آپ اسے بعد میں دوبارہ شامل کر سکتے ہیں۔';
+    return '$google کے لیے Google سائن اِن کی تصدیق اس اکاؤنٹ کی ای میل سے نہیں ہوئی، اس لیے پاس ورڈ تبدیل یا ری سیٹ کرنے سے یہ ہٹ جائے گا۔ آپ اسے بعد میں دوبارہ شامل کر سکتے ہیں۔';
   }
 
   @override
@@ -640,7 +640,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String changePasswordGoogleWarning(String google) {
-    return 'اس سے $google کے لیے Google سائن اِن بھی ہٹ جائے گا، کیونکہ یہ اس اکاؤنٹ کی ای میل سے کنفرم نہیں۔ آپ اسے بعد میں سیٹنگز، پھر اکاؤنٹ میں دوبارہ شامل کر سکتے ہیں۔';
+    return 'اس سے $google کے لیے Google سائن اِن بھی ہٹ جائے گا، کیونکہ اس کی تصدیق اس اکاؤنٹ کی ای میل سے نہیں ہوئی۔ آپ اسے بعد میں سیٹنگز، پھر اکاؤنٹ میں دوبارہ شامل کر سکتے ہیں۔';
   }
 
   @override
@@ -658,11 +658,11 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get changeEmailBody =>
-      'نیا ایڈریس درج کریں۔ جب تک نئے ایڈریس سے تبدیلی کنفرم نہیں ہوتی، آپ کا ای میل وہی رہے گا۔';
+      'نیا ایڈریس درج کریں۔ جب تک نئے ایڈریس سے تبدیلی کی تصدیق نہیں ہوتی، آپ کا ای میل وہی رہے گا۔';
 
   @override
   String changeEmailSent(String newEmail, String email) {
-    return '$newEmail دیکھیں: اگر ہماری ای میل آئے تو تبدیلی کنفرم کرنے کے لیے اس کے مراحل پر عمل کریں۔ کنفرم ہونے تک آپ کا ای میل $email ہی رہے گا۔ ہم نے اس درخواست کی اطلاع $email پر بھی بھیجی ہے۔';
+    return '$newEmail دیکھیں: اگر ہماری ای میل آئے تو تبدیلی کی تصدیق کے لیے اس کے مراحل پر عمل کریں۔ تصدیق ہونے تک آپ کا ای میل $email ہی رہے گا۔ ہم نے اس درخواست کی اطلاع $email پر بھی بھیجی ہے۔';
   }
 
   @override
@@ -670,7 +670,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get deleteAccountNow =>
-      'آپ کا اکاؤنٹ فوراً ڈیلیٹ ہو جائے گا، اور اس میں سائن اِن ہر آلہ سائن آؤٹ ہو جائے گا، یہ فون بھی۔';
+      'آپ کا اکاؤنٹ فوراً حذف ہو جائے گا، اور اس میں سائن اِن ہر آلہ سائن آؤٹ ہو جائے گا، یہ فون بھی۔';
 
   @override
   String get deleteAccountLater =>
@@ -681,15 +681,15 @@ class AppLocalizationsUr extends AppLocalizations {
       'تب تک آپ اسے رکھ سکتے ہیں: اس کے لیے ہم آپ کو ای میل میں ایک لنک بھیجیں گے۔';
 
   @override
-  String get accountDeletedTitle => 'اکاؤنٹ ڈیلیٹ ہو گیا';
+  String get accountDeletedTitle => 'اکاؤنٹ حذف ہو گیا';
 
   @override
   String get accountDeletedBody =>
-      'یہ اکاؤنٹ ڈیلیٹ کر دیا گیا ہے۔ ڈیلیٹ ہونے کے 30 دن بعد یہ اپنے سارے ڈیٹا سمیت ہمیشہ کے لیے ہٹا دیا جائے گا۔ اسے رکھنے کے لیے وہ لنک کھولیں جو ڈیلیٹ ہوتے وقت ہم نے اس کے ایڈریس پر ای میل کیا تھا، اور نیا پاس ورڈ بنائیں۔';
+      'یہ اکاؤنٹ حذف کر دیا گیا ہے۔ حذف ہونے کے 30 دن بعد یہ اپنے سارے ڈیٹا سمیت ہمیشہ کے لیے ہٹا دیا جائے گا۔ اسے رکھنے کے لیے وہ لنک کھولیں جو حذف ہوتے وقت ہم نے اس کے ایڈریس پر ای میل کیا تھا، اور نیا پاس ورڈ بنائیں۔';
 
   @override
   String get accountDeletedNotYou =>
-      'اگر آپ نے اسے ڈیلیٹ نہیں کیا تو کسی اور کو آپ کا پاس ورڈ معلوم ہو سکتا ہے۔ اکاؤنٹ رکھنے سے نیا پاس ورڈ بن جاتا ہے۔';
+      'اگر آپ نے اسے حذف نہیں کیا تو کسی اور کو آپ کا پاس ورڈ معلوم ہو سکتا ہے۔ اکاؤنٹ رکھنے سے نیا پاس ورڈ بن جاتا ہے۔';
 
   @override
   String get accountDeletedNoEmail =>

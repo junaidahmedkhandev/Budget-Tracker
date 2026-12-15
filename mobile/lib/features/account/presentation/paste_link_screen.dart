@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:kitaab/core/design_system/components/app_icon.dart';
 import 'package:kitaab/core/design_system/components/building_blocks.dart';
 import 'package:kitaab/core/design_system/components/form_parts.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
@@ -61,7 +62,7 @@ class _PasteLinkScreenState extends ConsumerState<PasteLinkScreen> {
         OutlinedButton.icon(
           key: const Key('pasteLink.paste'),
           onPressed: () => unawaited(_paste()),
-          icon: const Icon(LucideIcons.clipboard_paste),
+          icon: const AppIcon(LucideIcons.clipboard_paste),
           label: Text(l10n.actionPaste),
         ),
         ProgressButton(
