@@ -38,7 +38,16 @@
   results". No app code was changed. The owner reviewed it with ten fixes, done in push 6d.
 - **Push 6d (the owner's stop C review) is pushed** (2026-12-15): F1–F9 and Q1, each in its own commit; F10
   accepted, N1 already planned (PLAN §10.4). See row 6d of "2C progress".
-- **Next step**: the owner reviews push 6d. Then a short phone check, **stop C2**, then push 7 (close-out docs).
+- **Stop C2 (the short phone check) has started** (2026-12-15), after the owner's review of push 6d ("fine"): results
+  under "2C stop C2 results". No app code changes during the session.
+- **For push 7** (owner, 2026-12-15): (1) the Urdu time shows "AM"/"PM", not intl's "a"/"p"; (2) the rate-limit test
+  (`A_rate_limit_answers_429…`) must not depend on port 5432 or take nearly 60 s, and Claude finds out why the first
+  request waits about 58 s for the database, and whether a real API that starts while its database is down makes
+  every request wait like that: explained to the owner before anything outside the tests changes; (3) the owner's
+  wording notes and the fixes from stop C2, after the owner's review.
+- **Open item: the "Transactions" tab label wraps** as "Transaction / s" at 360 dp (English; seen in the goldens,
+  older than push 6d; owner, 2026-12-15).
+- **Next step**: stop C2, then the owner's review of its results, then push 7 (the fixes above and the close-out docs).
   Stop C2 uses the API in compose (`--profile api`, `tool/dev_phone.ps1`) and needs the dev app rebuilt from this
   branch. It covers:
   1. F1: "Update required" while offline after it was seen online (also from the first frame of a start), and the
@@ -91,6 +100,18 @@
 | 6c | **The owner's push 6b review ("fine"): two changes** (`fb16900`, goldens `59a6e50`). **The button is renamed**: the database error screen's `databaseErrorSignInToRestore` reads **"Set aside and sign in"** / **"الگ رکھیں اور سائن اِن کریں"** (was "Sign in to restore" / "بحال کرنے کے لیے سائن اِن کریں"), the same words as its confirmation button `signInToRestoreConfirm`, since nothing comes back from the account before sync. The key name, the widget key (`databaseError.signInToRestore`), the route (`/restore-from-account`) and the class names stay. Updated where they describe the app as it is now: the arb descriptions, code comments, test names, ADR-0002's current sections and the stop C steps under "Unverified items"; past rows and log entries keep the old name. A test checks the label and the dialog's button in English, and that both languages use the confirmation's words. **The restore screen's icon** is `LucideIcons.archive` (was `cloud_download`, which suggested a download). **The owner's answers recorded**: the SDK digest stays unpinned (resume point); ADR-0002's normal-open note is accepted. **Goldens**: 38 images changed, all checked: the error screen wherever the button shows (`data_error`, `data_error_temporary`, `data_error_damaged`, `data_error_damaged_set_aside` at 1x, and `data_error_unexpected` at 1x and RTL 2x) and the 16 restore-screen images (the icon). At 2x the button is below the fold in the committed images, so a temporary test (not committed) scrolled to it: in Urdu at 2x the label wraps onto two lines, nothing clipped; in English at 2x it fits on one line. MCR digests at the start: aspnet unchanged (`ec3eec86…`), SDK still `90e7fd8e…` | mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **887 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 432 made and compared in local Docker, dry run 432. No auth-layer or backend change, so no `--tags api` run and no backend Docker checks. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20 (no script changed, so the Ubuntu container suites weren't run again). The invisible-character check after `git add` | see the log |
 | 6d | **The owner's stop C review: ten fixes, each in its own commit** (app only, except Q1). **F1** (`921ad70`): `/v1/config` is anonymous (no `Authorization`, never waits for a refresh); a 426 from any call is saved in `kv_settings` with this app version, so "Update required" shows from the first frame, offline too; only `/v1/config` answering that the version is supported (200, or 304 with the cached config) lifts it; a newer version ignores it; a 426 on a refresh doesn't end the session. **F4 and F5** (`2026650`): a sign-in (password or Google, also Create account's own) closes the whole chain (`sign_in_chain.dart`) and returns to the screen that opened it; the verify link's `verify_requires_sign_in` still returns to that link and tries it again, now after Create account too; when the session ends, the screens under Account close with what was typed in them (`AccountGate`, also while hidden behind another tab or a link); the deleted-account screen now opens over Account, not in its place. **F3** (`f6ae131`): every failed link has Continue (Home), with a text and a next step for each kind; a link refused as used or expired loses its form or button (Keep my old email, and the password forms), while an offline or 429 failure keeps it. **F6** (`cf7bc40`): Paste the link in Settings › Account. **F2** (`98443e5`): the selected tab's icon is `onPrimaryContainer`: dark `#CDEBE4` on `#0F4F45` 7.46:1 (was 1.38:1), light `#00201B` on `#CDEBE4` 13.58:1 (was 1.27:1, the same fault); unselected 7.50:1 and 7.16:1, unchanged. **F7** (`4379c23`): Language and Send crash reports are in Settings (`settings.language`, `settings.crashReports`). **F8** (`73448f2`): "حذف" and "تصدیق" in 22 texts; Urdu dates and times from intl's own formats ("منگل، 15 دسمبر 2:05 p": no comma after the month, the time with a Latin "p"/"a"; for the owner to decide), English unchanged; Sign out and Paste icons mirrored (`AppIcon`). **F9** (`a9d8196`): the reason `startFresh` reads "When it couldn't be opened". **Q1** (`cafee9e`): no "New sign-in" email for an account's first session ever, on any device, password or Google; the rule reads the account's sessions, which are deleted only with the account, so no migration; every answer and the contracts unchanged; PLAN §10.2 updated (SPEC doesn't say when the email is sent). Generated code brought up to date (`5a4ca24`). **F10** accepted and **N1** planned (PLAN §10.4): no change. **Goldens** (`176e83b`): 194 images changed and 8 are new (`link_verify_refused`). Changed: every screen with the tab bar (F2), the Urdu words, dates and mirrored icons (F8), Account (F6), Settings and More (F7), `link_verify_requires_sign_in` (its Continue, F3), the set-aside list (F9); all looked at by set. MCR digests unchanged at the start (`ec3eec86…`, `8e275ae1…`) | backend: build (0 warnings), format, unit 671, architecture 10, the coverage gate (passed); the API image, then **integration 343 (none failed or skipped)** with `CI=true` and the image; compose up with the migrations and the API (all healthy, `minSupportedVersion` 0.1.0), the bundle again (no migration, 155 currencies), down, then up again for stop C2. Mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **950 passed, 12 skipped**, the coverage gate 99.7%; goldens: 440 made in local Docker, dry run 440; **`flutter test --tags api` against compose: 8 passed**. The invisible-character check after every `git add`. The phone wasn't used; `integration_test/` changes are analyzed only | see the log |
 
+
+### 2C stop C2 results (the short phone check, phone `88594fbf`)
+
+Started 2026-12-15 on the dev debug build of `b960e0c`, installed over the old one with its data kept, with the API from
+compose through `tool/dev_phone.ps1`. No app code changes during the session; failures (F11, F12, …) are fixed after the
+owner's review, in push 7. MCR digests unchanged (`ec3eec86…`, `8e275ae1…`).
+
+| Item | Result |
+|---|---|
+| F1, "Update required" online | **Verified** (2026-12-15): the minimum raised to 0.2.0 in `admin.remote_config`; `/v1/config` 426 (and the refresh 426); "Update required", no tab bar; the session wasn't lost (below) |
+| F1, offline from the first frame | **Verified** (2026-12-15): Airplane mode on and the USB route for 8080 removed (no call in the API log); two cold starts showed "Update required", already there while the app's window was still fading in, never Home; with the minimum lowered on the server but not yet seen, a third offline start stayed blocked |
+| F1, the block lifting | **Verified** (2026-12-15): back online with the minimum at 0.1.0, the start showed the saved block, `/v1/config` answered 304 and Home opened; the refresh was 200, so the 426s hadn't ended the session; the next start opened normally. The minimum, Airplane mode and the USB route are back as they were |
 
 ### 2C stop C results (the phone session, phone `88594fbf`, Android 13, HyperOS/MIUI)
 
@@ -2564,6 +2585,10 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-15** (2C stop C2 started)
+  - MCR digests at the start: aspnet `ec3eec86…` and SDK `8e275ae1…`, both unchanged. Nothing pinned.
+  - Owner's answers on push 6d recorded under the resume point ("For push 7" and the open item).
 
 - **2026-12-15** (2C push 6d: the owner's stop C review, ten fixes in new commits on top of `7b9004e`)
   - MCR digests at the start: aspnet `ec3eec86…` and SDK `8e275ae1…`, both unchanged since stop C. Nothing pinned.
