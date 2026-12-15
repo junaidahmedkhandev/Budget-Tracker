@@ -94,6 +94,7 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | Confirm-email link, cold start | **Verified** (2026-12-15): opened over adb with the app closed: refresh, then `POST /v1/auth/email/verify` 204; "Your email address is confirmed."; the banner is gone; rotating, Back and reopening from the icon don't bring it back (no second call in the API log) |
 | A link, reopened from Recents after the process died | **Verified** (2026-12-15): Android sent the old `VIEW` intent again (seen in `dumpsys`); the app opened Home and made no verify call |
 | A link while the app is open, and the icon after a link | **Verified** (2026-12-15): the same activity and engine answer in both orders |
+| Forgot password, Mailpit, a pasted reset link (English) | **Verified except the sign-in after it, F4** (2026-12-15): forgot 202, the email in Mailpit; in Chrome the link opens a `localhost:8080` page that isn't there (expected, no "Add links"); copied and pasted into the app, reset 204, then "every device was signed out". Signing in afterwards looked as if it failed: see F4 |
 
 **Failures and findings**
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
@@ -109,6 +110,12 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
   already used. Ask for a new one." with no button: no way to ask, and none to Home (the app bar has no arrow at a
   cold start; only Back leaves). In the code the same holds for the confirm-new-email, revert and keep-account
   links; only the reset link offers Forgot password.
+- **F4. After a password reset by a pasted link, Sign in seems not to work.** The first sign-in succeeds (200, and the
+  session is live), but the app then shows "Check your email" and the first Sign in screen again, because both are
+  still on the stack (Account → Sign in → Check your email → paste → new password → Sign in) and
+  `leaveSignedIn` (`sign_in_screen.dart`) goes back one screen only. The owner signed in three times (08:34:55,
+  08:35:17, 08:36:10 UTC; the server ended the first two as `replaced`) before Back showed the account signed in.
+  Continue with Google from such a screen would do the same.
 - **Question Q1. A new password account gets a "New sign-in" email** at once, for the automatic sign-in after
   Create account (2026-12-15, Mailpit). PLAN §10.2 skips that email for a new Google account's first session;
   for a password account it says nothing. To decide: skip it there too?
