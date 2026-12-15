@@ -103,6 +103,8 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | Confirm the new email by a pasted link (English) | **Verified** (2026-12-15): `POST /v1/me/email/confirm` 204; the app says so and Account shows the new address; signing out and in with it works. The paste screen was opened over adb (F6) |
 | The clipboard after a pasted link worked | **Verified** (2026-12-15): the app's own Paste then says "There's nothing to paste", so Android's clipboard is empty. The owner was still offered a Paste; the likely source is Gboard, which keeps its own clipboard history (its log shows a clipboard suggestion at that time) and which an app can't clear. The link is single-use, so what's left there is useless |
 | Keep your old email (revert), a pasted link (English) | **Verified on the server** (2026-12-15): the screen explains what it removes; `POST /v1/me/email/revert` 204, the reset email went to the old address, and the old password was refused afterwards (401). The owner didn't see the "Your old address is back…" message or the signed-out Account screen: to check again in the Urdu pass |
+| New password after the revert, the reset link (English) | **Verified** (2026-12-15): the link from the revert's email: reset 204, "password changed", sign-in 200, Account shows the old address again |
+| A used link pasted again (English) | **Verified** (2026-12-15): the used revert link got 400 and "This link has expired or was already used. Ask for a new one."; the link stays on the clipboard (Paste brings it back). The screen still offers Keep my old email, which can't work (F3) |
 
 **Failures and findings**
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
