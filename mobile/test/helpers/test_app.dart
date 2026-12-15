@@ -39,6 +39,7 @@ ProviderContainer createTestContainer({
   AppDatabase? database,
   Map<String, String> settings = const {},
   AppConfig? config,
+  AppInfo appInfo = testAppInfo,
   AuthSecretStore? authStore,
   SetAsideData? setAside,
   List<Override> overrides = const [],
@@ -48,7 +49,7 @@ ProviderContainer createTestContainer({
     overrides: [
       appDatabaseProvider.overrideWithValue(db),
       initialSettingsProvider.overrideWithValue(settings),
-      appInfoProvider.overrideWithValue(testAppInfo),
+      appInfoProvider.overrideWithValue(appInfo),
       appConfigProvider.overrideWithValue(config ?? testAppConfig),
       authSecretStoreProvider.overrideWithValue(
         authStore ?? MapAuthSecretStore(),

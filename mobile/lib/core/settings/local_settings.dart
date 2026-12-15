@@ -15,6 +15,12 @@ abstract final class SettingsKeys {
   /// The last `/v1/config` response and its ETag, as JSON.
   static const remoteConfig = 'config.remote_cache';
 
+  /// The app version the server refused with a 426 (PLAN §10.4), so "Update
+  /// required" also shows at the next start, online or offline. Another
+  /// version ignores it; a `/v1/config` answer that allows the version
+  /// removes it.
+  static const unsupportedVersion = 'config.unsupported_version';
+
   /// The signed-in account's last `GET /v1/me` answer, as JSON, so Settings
   /// › Account works offline (2C plan §3). Removed at sign-out.
   static const accountProfile = 'account.profile';
