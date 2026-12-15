@@ -81,7 +81,9 @@ void main() {
 
       await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('more.language')));
+      await tester.tap(find.byKey(const Key('more.settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings.language')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('language.ur')));
       await tester.pumpAndSettle();

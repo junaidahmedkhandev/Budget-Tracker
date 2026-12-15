@@ -48,6 +48,26 @@ void main() {
       expect(find.widgetWithText(AppBar, 'Account'), findsOneWidget);
     });
 
+    testWidgets('has the language and crash reports, not More (stop C, F7)', (
+      tester,
+    ) async {
+      await pumpAccountApp(tester);
+      const rows = ['settings.language', 'settings.crashReports'];
+
+      await tester.tap(find.text('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Language'), findsNothing);
+      expect(find.text('Send crash reports'), findsNothing);
+
+      await tapKey(tester, 'more.settings');
+      for (final row in rows) {
+        expect(find.byKey(Key(row)), findsOneWidget);
+      }
+      await tapKey(tester, 'settings.language');
+      await tapKey(tester, 'language.ur');
+      expect(find.widgetWithText(AppBar, 'سیٹنگز'), findsOneWidget);
+    });
+
     test('the screens use the labels the emails name', () {
       // The emails tell the user where to go ("Settings, then Account",
       // "Forgot password"), so those words must be the screens' own.
