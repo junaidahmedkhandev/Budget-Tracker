@@ -117,6 +117,10 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | Change email to an address that has an account (English) | **Verified** (2026-12-15, by accident): the same 202 and "link sent" as any address; the server sent no confirm link (`address_taken`) |
 | Continue with Google, a Google account new to the app (English) | **Verified** (2026-12-15): a new account, confirmed at once (Google is authoritative for Gmail) |
 | `auth_link_requires_sign_in` (English) | **Verified** (2026-12-15): the Gmail account's email was changed from the PC, so its old address is reserved for the revert; Continue with Google with it got 409 and "To use Google with this email, sign in another way first…"; nobody was signed in |
+| Airplane mode (English) | **Verified** (2026-12-15; the USB route to the API was cut as well, because Airplane mode doesn't stop it): a cold start stays signed in and shows the saved account; Sessions says it's offline, with Try again; back online, one refresh 200 and the list loads. The app killed while the server held its refresh: the next start refreshed and stayed signed in. The exact "answer lost after the server rotated" case wasn't reached on the phone (the `api` tests cover it) |
+| Delete account, offline (English) | **Verified** (2026-12-15): the button isn't disabled; after the password it says "You're offline, or the server can't be reached…", nothing reached the server, and the account stayed |
+| Delete account, with a second session (English) | **Verified** (2026-12-15): re-auth 200, `DELETE /v1/me` 202 (2 sessions ended); the phone shows Account deleted; the PC's session got `401 auth_account_deactivated`; signing in again shows Account deleted; Forgot password sent the "will be deleted" email again |
+| Keep your account (English) | **Verified** (2026-12-15): the link from the email, opened over adb: a new password, 204, "Your account is kept" |
 
 **Failures and findings**
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
