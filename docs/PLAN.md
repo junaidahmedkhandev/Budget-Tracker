@@ -1541,8 +1541,8 @@ most users never meet this.
     (including HS256 "signed" with the public key) and other algorithms are refused.
   - `iss` is `https://accounts.google.com` or `accounts.google.com` (Google documents both). `aud` is
     `Google:WebClientId`. `azp` must be one of `Google:AndroidClientIds`, and a missing `azp` is refused.
-    Google's pages don't say what `azp` holds in the Credential Manager flow, so this is checked on the
-    phone in 2C; if it differs, only this rule changes.
+    Google's pages don't say what `azp` holds in the Credential Manager flow, so this was checked
+    on the phone in 2C (2026-12-14): the real token passed, and the rule stayed as it is.
   - `exp`, `nbf` and `iat` are checked against the injected clock with 30 s of skew.
   - A `sub` and a valid `email` are required. `email_verified` must be JSON `true` or the string `"true"`:
     Google's documentation shows both.
@@ -2901,7 +2901,8 @@ New questions start in each phase's plan.
     "Verify the Google ID token" and OpenID Connect pages, and Android's Credential Manager pages):
     `iss` in both forms, `aud` = the web client passed to `setServerClientId`, RS256 keys from the
     discovery document's `jwks_uri`, and `email_verified` shown both as `true` and `"true"`. Not
-    documented: what `azp` holds in that flow. **The app side and `azp` are checked on the phone in 2C**
+    documented: what `azp` holds in that flow. **The app side and `azp` were checked on the phone in 2C**
+    (2026-12-14): a real token passed the rule
 - **Phase 4:**
   - AWSSDK.S3 checksum settings against Spaces
   - Spaces versioning and non-current version expiry

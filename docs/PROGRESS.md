@@ -2,6 +2,78 @@
 
 ## ▶ Resume point (read this first)
 
+- **Current state (2026-12-16): 2C (the app's sign-in) is done** on `phase-2-app-auth`, PR #12 (a draft), and waits
+  for the owner's review and merge. What it delivered, what moved and what stays open is under "2C close-out" below;
+  the history of its pushes is under "2C resume notes" after it.
+- **2A and 2B are merged**: 2B1 as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`). The rebuilt aspnet image is PR #21
+  (`7a697cf`).
+- **Next step**: the owner reviews push 7, gives PR #12 its title and description, marks it ready and merges it, then
+  deletes the branch. Claude never merges. After that:
+  1. **The open Dependabot PRs (#13–#20)** are untouched until 2C is merged (owner, 2026-12-16); then they're looked at.
+  2. **2D, onboarding** (`phase-2-app-onboarding`, from `main` after the merge): Claude reads this file, PLAN §19 Phase 2
+     items 5, 6, 8 and 9, PLAN §11.2 and §14 and the spec's sections, and writes **the 2D plan in plan mode**; the
+     owner approves it before any code. Its scope is row 2D of the Phase 2 plan's table, plus what 2C left to it
+     ("2C plan", "Left to"): step 4 opens 2C's sign-in screens, and `sign_up_completed` and `sign_in_completed` are
+     wired into 2C's success points. The owner's input for it: the PostHog EU project key.
+- **Watch: Home's memory**, measured again at the end of 2D with `tool/memory_check.ps1` (owner, 2026-12-16): 92.8 MiB in
+  Phase 1, 99 at stop C, 104 at stop C2, of a 110 MiB budget (`Code` +4.1 and `Private Other` +4.0 are most of it).
+- **Open item: the "Transactions" tab label wraps** as "Transaction / s" at 360 dp (English; seen in the goldens,
+  older than push 6d; owner, 2026-12-15).
+- **The rules for every push**: after it Claude reads CI with `gh`, reports and stops for the owner's review. Never
+  merge, never force-push, new commits only (no amend).
+- **Open item: CI's licence gate doesn't check Android (Gradle) libraries** (ADR-0030, owner 2026-12-14). It
+  checks NuGet and Dart packages only. A Gradle licence check is a follow-up, not built in 2C; until then, every
+  plugin update that changes the Android dependency tree is checked by hand (ADR-0014 amendment).
+- **At the start of every session and every push** (owner, 2026-12-09): read the MCR digest of
+  `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. `backend/Dockerfile` pins
+  `d423e62c…` since PR #21 (2026-12-16), which fixed the image scan (CVE-2026-136270 in `libc6`, red since "CI #30 on
+  push 2c"). Read the SDK image's digest (`mcr.microsoft.com/dotnet/sdk:10.0.405-noble`, pinned at `8e275ae1…`) too, and
+  say in the report whether either changed.
+  **Where the new digests go** (owner, 2026-12-14): never on a feature branch. When the aspnet digest changes,
+  both digests go into one `build(deps)` change on a branch `build/aspnet-rebuild` made from `main`, for its own
+  PR (the owner opens it). The SDK digest alone changing pins nothing.
+  - The SDK digest changed twice during 2C (`aff8e563…` → `90e7fd8e…` → `8e275ae1…`) and was pinned only with the
+    aspnet rebuild.
+- **GitHub CLI**: installed (2.106.1) and signed in with a **read-only token** (owner, 2026-12-12), but not
+  on the PATH of Claude's shells. Claude runs it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read
+  CI. If it can't read CI, tell the owner, who sends the log zip.
+- **Docker Desktop** (4.102.0, WSL 2, memory capped at 6 GB; installed 2026-12-12) is a **per-user install**
+  (`%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe`) that **doesn't start on its own**: if `docker`
+  can't connect to `dockerDesktopLinuxEngine`, start it and wait for the engine. Run the Docker checks one at a
+  time (the rule "Run the Docker checks locally before every push…" under "Phase 1 plan", "Decisions in the approved plan").
+- **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
+  recorded 2026-12-07 from PR #9's CI run summary ("Password hashing"), copied exactly by the owner:
+  `One PBKDF2-HMAC-SHA512 hash at 210,000 iterations: median 109 ms of 5 (4 processors, Unix)`.
+  This is CI's CPU, not staging's: staging measures again in Phase 4 (PLAN §19 Phase 4).
+
+### 2C close-out (2026-12-16)
+
+- **Delivered** (PLAN §19 Phase 2, the device side of items 1–3, 11, 13 and 14): email and password sign-in and
+  sign-up, the five email links (opened or pasted), tokens, refresh and sessions on the device, the re-auth sheet,
+  change and add password, change email, Google sign-in (continue, add, remove, confirm), sign-out, account deletion,
+  Settings › Account, the database error screen's recovery, and the scrubbing tests. Backend: B1 (`inboxProven`), no
+  "New sign-in" email for an account's first sign-in, and the device-name rule in the Domain. B2 (`azp`) wasn't
+  needed. CI: the "App against the API" job.
+- **Checked on the phone** at stop C and stop C2 (`88594fbf`, Android 13); F1–F9 and F11 fixed, F10 accepted.
+- **Left to later, as planned** ("2C plan", "Left to"): onboarding, consent and the sign-in events (2D); app lock (2E);
+  the website pages and obfuscation (2F); the resync, guest upgrade and the real app ID (Phase 3); App Links and the
+  staging Google client (Phase 4); "Download my data first" (Phase 6).
+- **Still open**: the items under "Unverified items"; the wrapped "Transactions" tab label; CI's licence gate and
+  Gradle libraries (ADR-0030); the watch on Home's memory (resume point).
+- **Exit code 139, explained** (the owner's question; nothing changed). When the database is down at start, Hangfire's
+  registration of the recurring jobs fails after its retries (about 68 s), and the exception ends `Program` before the
+  API listens. .NET prints the exception and aborts itself with SIGABRT, which is normally exit code 134. In the
+  container the API is process 1, and Linux doesn't apply a signal's default action to process 1 from inside its own
+  container, so SIGABRT does nothing; the C library then stops the process with an instruction programs may not run, which
+  the kernel does enforce as SIGSEGV: 128 + 11 = 139. Seen on this PC (2026-12-16): the same image and the same refused
+  database exit 134 with an init process as process 1 (`init: true`); a missing setting (the Data Protection
+  certificate) does the same, 139 without and 134 with. The C library step is from how glibc's `abort()` works, not
+  traced here. **It doesn't matter**: it's non-zero either way, so the host sees a failed start and restarts or keeps
+  the old version, and the log has the whole exception first. It isn't a memory fault, nor out of memory (137).
+  When reading a 139 from this API, look for "Unhandled exception" in the log.
+
+### 2C resume notes, before the close-out (kept for reference)
+
 - **Current state (2026-12-12): 2C (the app's sign-in) has started** on `phase-2-app-auth`, created from `main`
   at `2d5accb` (the merge commit of PR #11, 2B2; see "2B2 close-out" below). **Push 1 is the approved plan and
   the records** (docs only). The plan is under "2C plan" below; its progress table is "2C progress".
@@ -45,9 +117,9 @@
   image's own package list). The SDK image is still `8e275ae1…`. **Pinned on
   `build/aspnet-rebuild`** (from `main` at `2d5accb`; commit `f6364f5`, `backend/Dockerfile` only; pushed 2026-12-16).
   Trivy 0.77.0 with CI's flags: nothing on the new image, the CVE on the old base. Integration 342, 0 failed, 0 skipped;
-  compose and the migration bundle fine. Its CI runs when the owner opens the PR (branches without one don't run CI). Not
-  merged into this branch: that's push 7, after the owner has merged the PR.
-- **For push 7** (the owner's answers, 2026-12-15 and 2026-12-16; not started):
+  compose and the migration bundle fine. **Merged by the
+  owner as PR #21** (`7a697cf`, 2026-12-16; CI #58 and security #77 on `main` green) and into this branch in push 7.
+- **For push 7** (the owner's answers, 2026-12-15 and 2026-12-16; **done**, row 7 of "2C progress"):
   1. The Urdu time shows "AM"/"PM", not intl's "a"/"p".
   2. The rate-limit test (`A_rate_limit_answers_429…`) must not depend on port 5432 or take nearly 60 s. Why the first
      request waits about 58 s for the database, and whether a real API that starts while its database is down makes
@@ -61,37 +133,6 @@
   6. The delete question in Set-aside data doesn't mention a key when the entry has none (English and Urdu).
   7. "Google Play" in place of "پلے اسٹور" and "the Play Store" on the "something went wrong" data error.
   8. `main` is merged into this branch, once the owner has merged the image PR. Then the close-out docs.
-- **Open item: the "Transactions" tab label wraps** as "Transaction / s" at 360 dp (English; seen in the goldens,
-  older than push 6d; owner, 2026-12-15).
-- **Next step**: the owner's review of stop C2, then push 7: the list above ("For push 7"), the findings under "2C stop
-  C2 results", and the close-out docs. The owner starts push 7 with its own message. First the aspnet rebuild, on its own
-  branch and PR (the owner opens and merges it); push 7 then merges `main` into this branch.
-
-  After each push Claude reads CI with `gh`, reports and stops for the owner's review. Never merge, never
-  force-push, new commits only (no amend).
-- **Open item: CI's licence gate doesn't check Android (Gradle) libraries** (ADR-0030, owner 2026-12-14). It
-  checks NuGet and Dart packages only. A Gradle licence check is a follow-up, not built in 2C; until then, every
-  plugin update that changes the Android dependency tree is checked by hand (ADR-0014 amendment).
-- **At the start of every session and every push** (owner, 2026-12-09): read the MCR digest of
-  `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. While it's `ec3eec86…`, the image scan fails
-  on CVE-2026-136270 (`libc6`; see "CI #30 on push 2c"). Read the SDK image's digest
-  (`mcr.microsoft.com/dotnet/sdk:10.0.405-noble`) too, and say in the report whether either changed.
-  **Where the new digests go** (owner, 2026-12-14): never on a feature branch. When the aspnet digest changes,
-  both digests go into one `build(deps)` change on a branch `build/aspnet-rebuild` made from `main`, for its own
-  PR (the owner opens it). The SDK digest alone changing pins nothing.
-  - **The SDK digest was seen changed on 2026-12-14** (`aff8e563…` → `90e7fd8e…`, at the start of 2C push 6b;
-    `90e7fd8e…` → `8e275ae1…` at stop C, 2026-12-15). Left unpinned (owner); `ec3eec86…` (aspnet) unchanged.
-- **GitHub CLI**: installed (2.106.1) and signed in with a **read-only token** (owner, 2026-12-12), but not
-  on the PATH of Claude's shells. Claude runs it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read
-  CI. If it can't read CI, tell the owner, who sends the log zip.
-- **Docker Desktop** (4.102.0, WSL 2, memory capped at 6 GB; installed 2026-12-12) is a **per-user install**
-  (`%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe`) that **doesn't start on its own**: if `docker`
-  can't connect to `dockerDesktopLinuxEngine`, start it and wait for the engine. Run the Docker checks one at a
-  time (the rule "Run the Docker checks locally before every push…" under "Phase 1 plan", "Decisions in the approved plan").
-- **PBKDF2 timing (PLAN §10.2's requirement: the CI's time for one hash at 210,000 iterations)**,
-  recorded 2026-12-07 from PR #9's CI run summary ("Password hashing"), copied exactly by the owner:
-  `One PBKDF2-HMAC-SHA512 hash at 210,000 iterations: median 109 ms of 5 (4 processors, Unix)`.
-  This is CI's CPU, not staging's: staging measures again in Phase 4 (PLAN §19 Phase 4).
 
 ### 2C progress (branch `phase-2-app-auth`)
 
@@ -106,6 +147,7 @@
 | 6b | **The owner's push 6 review: two fixes.** **1. The key check never touches the real files** (`4f4b893`; ADR-0002 amendment, "A damaged record is rebuilt"). The SQLite and SQLite3 Multiple Ciphers sources (2.7.1, the release the app builds with) show that a wrong key on a file with a hot journal ends in `SQLITE_CORRUPT` whenever the journal's first record isn't page 1, after cutting the file back to the journal's recorded size; push 6 counted `SQLITE_CORRUPT` as a match, so it could record a wrong key. Now every key is tried on copies in a scratch folder `db/key-check-…/` (the file alone, read-only, first; then the file and its journal, read-write, where only a clean open counts). The folder is deleted after the check, and the next open sweeps one a kill left. A copy that fails is reported like any other open failure (`diskFull:fs:28`). Restore's check uses the same copies. The kill hook fires after each copy (`keyCheckCopied`). **Tests** (`set_aside_data_test.dart`, "a hot journal"): a real hot journal is built and shown to be hot first (the file 200 KB+ past its committed size, the journal present, and the right key rolling it back on a copy); the wrong key on the real library gives `SQLITE_CORRUPT`, cuts the file to its committed size and leaves the journal; the rebuild with a damaged record and the wrong key listed first records the right key, rolls back and keeps the last committed data; a kill after every step leaves the real files as they were; a full disk at the copy fails open and start fresh with `diskFull` and changes nothing; a set-aside file with a hot journal is checked without changing it, then restored. With push 6's check put back, the main test fails (`fileDamaged:sqlite:11`). **2. The texts no longer promise books from the account** (`c4314cf`, goldens `e6e9690`): `restoreFromAccountSignedIn`, `restoreFromAccountBody` and `signInToRestoreBody` take the owner's wording; `restoreFromAccountTitle` ("Restore from your account") becomes "Your data is set aside"; the Urdu names the two screens by their Urdu titles (سیٹنگز، پھر الگ رکھا گیا ڈیٹا). A test checks, in both languages, that the three texts say books can't come back yet, that the two screen texts give the path, and that the title doesn't name the account. "Sign in to restore" (`databaseErrorSignInToRestore`) isn't renamed (owner). **MCR digests at the start**: aspnet unchanged (`ec3eec86…`); **the SDK image changed** (`aff8e563…` → `90e7fd8e…`), not pinned (the rule triggers on the aspnet digest; raised in the report) | mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **886 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 432 made and compared in local Docker (only the 16 restore-screen images changed), dry run 432. No auth-layer or backend change, so no `--tags api` run and no backend Docker checks. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20, memory parser 5; `check_scripts_test.sh` 52 and `ci_tools_test.sh` 11 in an `ubuntu:24.04` container. The invisible-character check after `git add` | see the log |
 | 6c | **The owner's push 6b review ("fine"): two changes** (`fb16900`, goldens `59a6e50`). **The button is renamed**: the database error screen's `databaseErrorSignInToRestore` reads **"Set aside and sign in"** / **"الگ رکھیں اور سائن اِن کریں"** (was "Sign in to restore" / "بحال کرنے کے لیے سائن اِن کریں"), the same words as its confirmation button `signInToRestoreConfirm`, since nothing comes back from the account before sync. The key name, the widget key (`databaseError.signInToRestore`), the route (`/restore-from-account`) and the class names stay. Updated where they describe the app as it is now: the arb descriptions, code comments, test names, ADR-0002's current sections and the stop C steps under "Unverified items"; past rows and log entries keep the old name. A test checks the label and the dialog's button in English, and that both languages use the confirmation's words. **The restore screen's icon** is `LucideIcons.archive` (was `cloud_download`, which suggested a download). **The owner's answers recorded**: the SDK digest stays unpinned (resume point); ADR-0002's normal-open note is accepted. **Goldens**: 38 images changed, all checked: the error screen wherever the button shows (`data_error`, `data_error_temporary`, `data_error_damaged`, `data_error_damaged_set_aside` at 1x, and `data_error_unexpected` at 1x and RTL 2x) and the 16 restore-screen images (the icon). At 2x the button is below the fold in the committed images, so a temporary test (not committed) scrolled to it: in Urdu at 2x the label wraps onto two lines, nothing clipped; in English at 2x it fits on one line. MCR digests at the start: aspnet unchanged (`ec3eec86…`), SDK still `90e7fd8e…` | mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **887 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 432 made and compared in local Docker, dry run 432. No auth-layer or backend change, so no `--tags api` run and no backend Docker checks. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20 (no script changed, so the Ubuntu container suites weren't run again). The invisible-character check after `git add` | see the log |
 | 6d | **The owner's stop C review: ten fixes, each in its own commit** (app only, except Q1). **F1** (`921ad70`): `/v1/config` is anonymous (no `Authorization`, never waits for a refresh); a 426 from any call is saved in `kv_settings` with this app version, so "Update required" shows from the first frame, offline too; only `/v1/config` answering that the version is supported (200, or 304 with the cached config) lifts it; a newer version ignores it; a 426 on a refresh doesn't end the session. **F4 and F5** (`2026650`): a sign-in (password or Google, also Create account's own) closes the whole chain (`sign_in_chain.dart`) and returns to the screen that opened it; the verify link's `verify_requires_sign_in` still returns to that link and tries it again, now after Create account too; when the session ends, the screens under Account close with what was typed in them (`AccountGate`, also while hidden behind another tab or a link); the deleted-account screen now opens over Account, not in its place. **F3** (`f6ae131`): every failed link has Continue (Home), with a text and a next step for each kind; a link refused as used or expired loses its form or button (Keep my old email, and the password forms), while an offline or 429 failure keeps it. **F6** (`cf7bc40`): Paste the link in Settings › Account. **F2** (`98443e5`): the selected tab's icon is `onPrimaryContainer`: dark `#CDEBE4` on `#0F4F45` 7.46:1 (was 1.38:1), light `#00201B` on `#CDEBE4` 13.58:1 (was 1.27:1, the same fault); unselected 7.50:1 and 7.16:1, unchanged. **F7** (`4379c23`): Language and Send crash reports are in Settings (`settings.language`, `settings.crashReports`). **F8** (`73448f2`): "حذف" and "تصدیق" in 22 texts; Urdu dates and times from intl's own formats ("منگل، 15 دسمبر 2:05 p": no comma after the month, the time with a Latin "p"/"a"; for the owner to decide), English unchanged; Sign out and Paste icons mirrored (`AppIcon`). **F9** (`a9d8196`): the reason `startFresh` reads "When it couldn't be opened". **Q1** (`cafee9e`): no "New sign-in" email for an account's first session ever, on any device, password or Google; the rule reads the account's sessions, which are deleted only with the account, so no migration; every answer and the contracts unchanged; PLAN §10.2 updated (SPEC doesn't say when the email is sent). Generated code brought up to date (`5a4ca24`). **F10** accepted and **N1** planned (PLAN §10.4): no change. **Goldens** (`176e83b`): 194 images changed and 8 are new (`link_verify_refused`). Changed: every screen with the tab bar (F2), the Urdu words, dates and mirrored icons (F8), Account (F6), Settings and More (F7), `link_verify_requires_sign_in` (its Continue, F3), the set-aside list (F9); all looked at by set. MCR digests unchanged at the start (`ec3eec86…`, `8e275ae1…`) | backend: build (0 warnings), format, unit 671, architecture 10, the coverage gate (passed); the API image, then **integration 343 (none failed or skipped)** with `CI=true` and the image; compose up with the migrations and the API (all healthy, `minSupportedVersion` 0.1.0), the bundle again (no migration, 155 currencies), down, then up again for stop C2. Mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **950 passed, 12 skipped**, the coverage gate 99.7%; goldens: 440 made in local Docker, dry run 440; **`flutter test --tags api` against compose: 8 passed**. The invisible-character check after every `git add`. The phone wasn't used; `integration_test/` changes are analyzed only | see the log |
+| 7 | **The owner's stop C2 review, and the close-out.** `main` merged in first (`8d1952e`, the aspnet rebuild, PR #21). **1** (`17bb138`): the Urdu time says "AM"/"PM"; English unchanged. **2** (`7c3c72e`, tests only): test hosts without a database get a fake job client, so `A_rate_limit_answers_429…` takes under 1 s (was about 56) and passes with or without PostgreSQL on port 5432; its two neighbours with the same wait are fast too. **3, F11** (`ae38431`, its test fixed in `f1f24b3`): a 429's wait shows seconds under a minute, then whole minutes rounded up. **4** (`d075f61`): a screen reader says "Close" / "بند کریں" for the area behind a sheet or dialog and for a sheet's handle (was "Scrim" and "Dismiss"), in every app the code starts (`app_material_localizations.dart`); `tap_labels_test.dart` checks every tappable item on Sign in and the re-auth sheet in both languages. **5** (`d4411c8`): the scripts' documented commands. **6** (`50aa34f`): the delete question names a key only when there is one. **7** (`5a6398d`): "Google Play" on the "something went wrong" data error. Goldens (`c59b532`): 16 images changed, all for the new texts (`sessions` and `set_aside_data` in Urdu, `data_error_unexpected` in both languages). Then these docs. Exit code 139 explained under "2C close-out" | Mobile: format, analyze clean, generated code current, **963 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%, goldens made and compared in Docker. Backend: build and format clean, **671** unit, **10** architecture; Docker, with compose down first: the image, **integration 343, 0 failed, 0 skipped**; compose up with the migrations and the API; the bundle again; down. The 8 `--tags api` tests passed against compose. The script tests (52, 11, 22, 20 and 5 passed) and the invisible-character check | see the report; CI on the push |
 
 
 ### 2C stop C2 results (the short phone check, phone `88594fbf`)
@@ -1651,6 +1693,10 @@ No dependency changed. Not verified here: see
 on a phone).
 
 **Later** (recorded for the phases that need them):
+- **Phase 4, the production connection strings** (recorded only; owner, 2026-12-16): the "Cannot load library
+  libgssapi_krb5.so.2" line at the API's start is harmless. Npgsql 10 tries Kerberos encryption first by default
+  (`GSS Encryption Mode=Prefer`), the chiseled image has no Kerberos library, and it goes on with TLS or the
+  password; once per process. `GSS Encryption Mode=Disable` in the connection string would remove it (untested).
 - Map `DomainRuleException` to a 4xx when the first endpoint needs it.
 - When the deploy spec is written: App Platform's health check uses `/health/live`; uptime checks keep
   `/health/ready`.
@@ -2111,13 +2157,16 @@ proposals, including D1–D19 and the six Section 4 proposals.
 |---|---|---|
 | Status line, §2.2, §11 Android, §15 Memory and Size, §18 D15 | Device reach: 1–4 GB typical, designed for 1–2 GB; minSdk 24 kept; three ABIs checked in CI; no required hardware; memory budget; download size is per device; 16 KB check on 64-bit libraries | 0026 |
 
-### CLAUDE.md changes (owner-approved in review; nothing else changed)
+### CLAUDE.md changes (owner-approved in review, or asked for by the owner)
 
 - Project: "ships to the Play Store in v1 and the App Store in v1.1" (ADR-0001).
 - Commands: the local services line names PostgreSQL, SeaweedFS (local S3) and Mailpit (ADR-0018).
 - Phase 2: Google sign-in only. Apple moves with iOS (ADR-0001).
 - v1.1: the iOS release is its own sub-phase, starting once the owner has an iPhone, with its position
   chosen then. Team books stay first.
+- Commands, 2C push 7 (owner, 2026-12-16): every script command as `powershell -NoProfile -ExecutionPolicy Bypass
+  -File …` (`memory_check.ps1`, its parser test, `update_goldens.ps1`); new lines for `tool/dev_phone.ps1` and for the
+  tests against the real API (`KITAAB_API_URL`, tag `api`).
 
 ## Dependencies added
 
@@ -2377,6 +2426,11 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
     کریں۔" ("…" is the first sentence of `linkVerifyRefused`).
   - `accountPasteLinkDetail` (F6) "ہماری ای میل کے اس لنک کے لیے جو ایپ میں نہیں کھلا", and `setAsideReasonStartFresh`
     (F9) "جب یہ کھل نہیں سکا".
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 7, the owner's stop C2 review): `actionRetryInMinutes` "{minutes} منٹ بعد
+  دوبارہ کوشش کریں" (منٹ, like سیکنڈ, has one form after a number); `setAsideDeleteBodyNoKey` "یہ اس فون سے حذف ہو
+  جائے گا۔ اس کے بعد یہ بحال نہیں ہو سکے گا۔" (the existing question without the key); `databaseErrorBodyUnexpected` now
+  "… Google Play سے ایپ اپ ڈیٹ کریں، پھر دوبارہ کوشش کریں۔" (was "پلے اسٹور سے"). For screen readers, "بند کریں" is
+  Flutter's own Urdu for "Close". The owner read the rest of 2C's screens at stop C2 ("2C stop C2 results").
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
 - `mobile/l10n/app_ur.arb` (Phase 1, step 13.2): hidden amount, keypad key labels, pending and
@@ -2494,15 +2548,18 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
 
 - **Stop C2, a short phone check** (2C push 6d's fixes, and the integration tests changed there): **done** on 2026-12-16,
   see "2C stop C2 results". Not noted there: what TalkBack says for each part of the re-auth sheet (the owner passed
-  the check and reported only "Cancel").
-- **Email links on the phone** (2C push 3; **done at stop C**, 2026-12-15; "Add links" isn't offered, R5; findings F3, F4, F6): with compose and
+  the check and reported only "Cancel"). Since push 7 a test checks every label on it and on Sign in, in both languages.
+- **Push 7's changes on the phone**: not seen there, only in tests and goldens: the Urdu "AM"/"PM", the countdown in
+  minutes, the delete question without a key, and TalkBack saying "Close" behind a sheet. A look at them fits 2D's
+  phone check.
+- **Email links on the phone** (2C push 3; **done at stop C**, 2026-12-15; "Add links" isn't offered, R5; findings F3, F4 and F6 fixed and checked at stop C2): with compose and
   `tool/dev_phone.ps1`, a link from Mailpit opens its screen (through "Add links" in App info → Open by default
   for the dev filters, which may not be offered on HyperOS: risk R5; or `adb shell am start -W -a
   android.intent.action.VIEW -d '<link>' com.example.kitaab.dev`); then back, rotating, and reopening from
   Recents don't bring the link back (`MainActivity` drops the intent's data); a pasted link that succeeds
   leaves the clipboard empty, and one that fails leaves it. Tests cover the router side for both the whole URL
   and the path-only form, at a cold start and while running; the Kotlin side is checked only on the phone.
-- **Re-auth and the account actions on the phone** (2C push 4; **done at stop C**, 2026-12-15, except TalkBack and the Google warning in Urdu; findings F5, F10): with compose and
+- **Re-auth and the account actions on the phone** (2C push 4; **done at stop C**, 2026-12-15, and stop C2; findings F5 (fixed) and F10 (accepted)): with compose and
   `tool/dev_phone.ps1`, in English and Urdu: change password with a wrong password (only "isn't right", no
   count), then five wrong ones (this phone signs out); a password change on an account with a Google sign-in
   for another address (the warning before, the removal after; needs push 5's Google); change email, then the
@@ -2510,7 +2567,7 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   deleted, then Forgot password resends "Keep my account"); Delete account in Airplane mode (the offline
   message, nothing sent). Widget tests and the `api` test against compose cover each, but not the real
   keyboard, the sheet over the system bars, or TalkBack.
-- **Google on the phone** (2C push 5; **done in English at stop C**, 2026-12-15; the Urdu Google flows past "not added" still open). **Verified on 2026-12-14** (stop B): a real
+- **Google on the phone** (2C push 5; **done**: in English at stop C, in Urdu at stop C2). **Verified on 2026-12-14** (stop B): a real
   Continue with Google on the phone `88594fbf` (dev app, Create account) made the account and signed in, and
   Credential Manager's token passed the server's `azp` check: the API log shows two Google sign-ins (10:20:47
   and 10:23:33 UTC, both 200) and one sign-out (10:21:38, 204), with no "Google ID token rejected" line; the
@@ -2542,7 +2599,7 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   checked only there.
 - **Golden images** (step 13.3): made by the Update goldens workflow on PR #3 and committed by the bot
   (`da4e9ae`, 128 images); the owner pulled them. Still to see: `goldens` passing against them on the
-  next `mobile` run. The local route, `tool/update_goldens.ps1`, still waits for Docker Desktop.
+  next `mobile` run. The local route, `tool/update_goldens.ps1`, has been the usual one since 2C (Docker Desktop, 2026-12-12).
   Claude's look at a sample (2026-12-04; data error, forced update, Home and More in Urdu RTL 2× and
   dark, the transaction row, AmountText, the keypad): Inter and Nastaliq render with no empty boxes,
   RTL mirrors, nothing overflows. At 2× the long Urdu screens run past the fold and scroll as
@@ -2570,8 +2627,8 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
     throws instead of skipping when `KITAAB_API_IMAGE` is missing, and the compose step fails the job
     (bash `-e`) unless every service is healthy and `/v1/config` answers. Both pull request #6 and the
     push of `eb54c6e` touched `backend/`, so "Changed areas" ran Backend (`ci_changes.sh` on
-    `450ed31..eb54c6e` gives `backend=true mobile=true`), and "CI result" passed on CI #3. Still not
-    run on this PC: Docker isn't installed.
+    `450ed31..eb54c6e` gives `backend=true mobile=true`), and "CI result" passed on CI #3. They
+    also run on this PC since Docker Desktop was installed (2026-12-12).
   - **Verified in CI** (2026-12-06): the goldens. The bot's commit `7a1f26a` added exactly the 40 new
     images (five screen sets of 8) and changed no existing one, so the 8 `data_error` images are
     unchanged; "Mobile / Goldens (Linux only)" passed against them on CI #3.
@@ -2583,15 +2640,15 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
     `main` both run to the end. Not seen yet.
   - Start fresh on the development phone: new Keystore entries under the new names, the read-back,
     the renames on the phone's file system, and `database-keys.json` in `db/` (the backup rules test
-    already covers the folder). Don't try it with real data in the dev flavor (`flutter drive` wipes it
-    anyway). Taken by 2C stop C, with "The database recovery on the phone" above.
+    already covers the folder). **Done at 2C stop C** (2026-12-15), with
+    "The database recovery on the phone" above.
 - **A real Keystore failure** (owner, after step 12): the unreadable-key path is tested with a mocked
   plugin only. **A normal start reads the key on the phone** (checked 2026-12-05: the owner switched to
   Urdu, restarted, and it stayed Urdu; the spike reads the Keystore in 0.9 ms). Still open: if a device
   that loses its Keystore key after an OS update can be found, that it shows the data error screen and
   keeps the file.
 - **Remote config and the forced update against a real API on a phone** (stop point 2; taken by 2C, **done
-  at stop C**, 2026-12-15, except that the block isn't remembered offline: F1): the app was checked offline only: it opens normally in Airplane mode. **Since 2C push 2 the phone
+  at stop C and stop C2**, the offline block included: F1): the app was checked offline only: it opens normally in Airplane mode. **Since 2C push 2 the phone
   reaches the API** (2026-12-13: `tool/dev_phone.ps1` set up `adb reverse` and `/health/ready` answered 200
   through the phone `88594fbf`), and `config/dev.json` points at `http://localhost:8080`. Still to do: compose
   with `--profile api`, `tool/dev_phone.ps1`, `flutter run --flavor dev --dart-define-from-file=config/dev.json`,
@@ -2632,6 +2689,20 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-16** (2C push 7: the owner's stop C2 review, seven fixes, and the 2C close-out)
+  - MCR digests at the start: aspnet `d423e62c…` and SDK `8e275ae1…`, both as pinned. `main` at `7a697cf` (PR #21,
+    merged by the owner): CI #58 and security #77 green. `main` merged into this branch (`8d1952e`, no conflicts).
+  - The fixes, the checks and the goldens are in row 7 of "2C progress"; exit code 139 is under "2C close-out".
+  - **A commit went in with a failing test**: `ae38431` (F11). Its countdown test didn't wait for the fake server's
+    answer; the button was right. Fixed in `f1f24b3`, a new commit, before anything was pushed.
+  - **Existing tests changed**, each because its rule changed: `urdu_style_test.dart` (AM/PM in full, two places),
+    `app_startup_test.dart` and `database_error_screen_test.dart` ("from Google Play"; the latter also checks that the
+    question names the key when there is one). `component_app.dart` and `components_golden_test.dart` use the app's own
+    localization delegates. `ApiFactory.cs` gives hosts without a database the fake job client.
+  - CLAUDE.md, Commands only: the scripts' commands with `-NoProfile -ExecutionPolicy Bypass`, `tool/dev_phone.ps1`, and the
+    `api` tag. PLAN §10.2 and §21.2: `azp` was checked on the phone.
+  - No new dependency. `contracts/` unchanged. The Dependabot PRs (#13–#20) untouched.
 
 - **2026-12-16** (2C stop C2 done)
   - Every check ran; one failure (F11) and a short list for push 7, under "2C stop C2 results". Docs commits only.
@@ -3067,38 +3138,4 @@ checked. Verified during the review (2026-12-02):
       sort could fail to open a temp file. Checked in the SQLite3MultipleCiphers docs
       (https://utelle.github.io/SQLite3MultipleCiphers/docs/architecture/arch_temp_files/): since 2.6.0
       temp files **are** encrypted (ChaCha20, random keys) when the main database is encrypted; they're
-      plaintext only for an unencrypted main database, unless `PRAGMA encrypt_temp_db` is on. The
-      tempDirectory reason stands either way. The settings test now checks `temp_store` is the default
-      and the build has `TEMP_STORE=2`. The step 12 spike runs a large sort on the encrypted database
-      and checks no plaintext temp file appears; the Android build's compile options are checked at
-      stop point 2.
-    - **Sentry native side**: `beforeSend` doesn't run for native Android crashes and ANRs. Checked in
-      the sentry_flutter 10.7.0 source what reaches the Android SDK: `sendDefaultPii` (off) is copied;
-      screenshots and view hierarchy are off by default on Android. Now also off: native automatic
-      breadcrumbs (they bypass `scrubBreadcrumb`), tombstones, thread dumps, tracing and replay. The app
-      never sets a user. All in `configureSentry`, with a test.
-    - Removed a `.fake` line from `.gitignore` that neither the owner nor Claude added (it was never
-      committed).
-  - Step 11.5: memory limits, memory pressure, the memory scenario test and `tool/memory_check.ps1`.
-  - Step 11.4: crash reporting with scrubbing, the setting, global error handlers.
-  - Step 11.3: remote config, forced update, network security config.
-  - Step 11.2: Drift v1 (`kv_settings`), migration test, saved language, memory pragmas.
-  - Step 11.1: skeleton shell. On the way, fixed the API: strict JSON numbers, and open response
-    schemas so the generated DTOs tolerate new server fields.
-  - Owner additions after step 10:
-    - `.github/scripts/check_invisible_chars.pl` fails on raw U+00A0, U+00AD, U+200B–U+200F,
-      U+202A–U+202E, U+2066–U+2069 and U+FEFF (except a BOM at the very start) in tracked .dart .cs .kt
-      .kts .xml .sh .ps1 .yml files, and on files that aren't UTF-8. 18 tests
-      (`.github/scripts/test/check_invisible_chars_test.sh`). The repo passes (113 files). CI wiring in
-      step 14. Why: the Write tool once turned `\u` escapes into raw characters (fixed in step 10), and
-      raw bidi controls can hide code (Trojan Source).
-    - Stripped the BOMs from the three EF migration files. `.editorconfig` already had
-      `charset = utf-8`, which means no BOM. `dotnet ef migrations add` writes a BOM anyway; the
-      check allows one at the start of a file, but strip it from new migrations to keep them
-      consistent.
-    - `text.normalize`: three cases beyond U+FFFF (Deseret capital U+10400 → U+10428, mathematical
-      bold capital U+1D400 → `a`, an emoji). Same frozen behavior, version stays 1. Both stacks pass
-      without code changes (C#: 44 of 44; Dart: 44 of 44).
-  - Owner review of step 9: approved the placeholder name and the lint setting. Fixed a bug the owner
-    found: the main manifest had no `INTERNET` permission, so release builds would have had no network.
-    Added it, and `check_manifest_reach.sh` now fails without it (27 script tests pass).
+      plaintext only for an unencrypted
