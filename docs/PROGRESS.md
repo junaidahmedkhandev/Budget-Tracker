@@ -105,6 +105,9 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | Keep your old email (revert), a pasted link (English) | **Verified on the server** (2026-12-15): the screen explains what it removes; `POST /v1/me/email/revert` 204, the reset email went to the old address, and the old password was refused afterwards (401). The owner didn't see the "Your old address is back…" message or the signed-out Account screen: to check again in the Urdu pass |
 | New password after the revert, the reset link (English) | **Verified** (2026-12-15): the link from the revert's email: reset 204, "password changed", sign-in 200, Account shows the old address again |
 | A used link pasted again (English) | **Verified** (2026-12-15): the used revert link got 400 and "This link has expired or was already used. Ask for a new one."; the link stays on the clipboard (Paste brings it back). The screen still offers Keep my old email, which can't work (F3) |
+| Add Google, when it's another account's sign-in (English) | **Verified** (2026-12-15): the chooser, then the password (re-auth 200), then `POST /v1/me/google` 409 and "This Google account can't be added: it's already used to sign in to another account…" |
+| Continue with Google, an existing account (English) | **Verified** (2026-12-15): `POST /v1/auth/google` 200, signed in |
+| Remove Google when it's the only way in (English) | **Verified** (2026-12-15): no Remove button; "Google is the only way to sign in to this account. To remove it, add a password first." with Add a password |
 
 **Failures and findings**
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
