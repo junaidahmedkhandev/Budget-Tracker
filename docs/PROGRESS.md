@@ -33,9 +33,11 @@
   of "2C progress". The owner reviewed it ("fine") with two changes, done in push 6c.
 - **Push 6c (the owner's push 6b review) is pushed** (2026-12-14): the error screen's "Sign in to restore" now
   reads "Set aside and sign in", and the restore screen's icon no longer suggests a download. See row 6c of
-  "2C progress".
-- **Next step**: the owner's review of push 6c, then **stop C** (the phone session, 2C plan §9, only when the
-  owner says so), then push 7 (close-out docs). After each push Claude reads CI with `gh`, reports and stops for
+  "2C progress". The owner reviewed it ("fine").
+- **Stop C (the phone session) is done** (2026-12-15): results, findings F1–F10, N1 and Q1 under "2C stop C
+  results". No app code was changed.
+- **Next step**: the owner reviews the findings, decides Q1 and the Urdu words (F8), and reads the Urdu screens. Then
+  the fixes, in new pushes; then push 7 (close-out docs). After each push Claude reads CI with `gh`, reports and stops for
   the owner's review. Never merge, never force-push, new commits only (no amend).
 - **Open item: CI's licence gate doesn't check Android (Gradle) libraries** (ADR-0030, owner 2026-12-14). It
   checks NuGet and Dart packages only. A Gradle licence check is a follow-up, not built in 2C; until then, every
@@ -48,7 +50,7 @@
   both digests go into one `build(deps)` change on a branch `build/aspnet-rebuild` made from `main`, for its own
   PR (the owner opens it). The SDK digest alone changing pins nothing.
   - **The SDK digest was seen changed on 2026-12-14** (`aff8e563…` → `90e7fd8e…`, at the start of 2C push 6b;
-    still `90e7fd8e…` at push 6c). Left unpinned (owner); `ec3eec86…` (aspnet) unchanged.
+    `90e7fd8e…` → `8e275ae1…` at stop C, 2026-12-15). Left unpinned (owner); `ec3eec86…` (aspnet) unchanged.
 - **GitHub CLI**: installed (2.106.1) and signed in with a **read-only token** (owner, 2026-12-12), but not
   on the PATH of Claude's shells. Claude runs it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read
   CI. If it can't read CI, tell the owner, who sends the log zip.
@@ -127,6 +129,13 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | Urdu: the account deleted on another device, Keep your account | **Verified** (2026-12-15): deleted from the PC's session; the phone, coming back to the app, got `401 auth_account_deactivated` on its refresh and showed Account deleted, then the notice on Home; the keep link with a new password 204; the next sign-in cleared the notice |
 | The app's language, and the server's copy | **Verified** (2026-12-15): each change while signed in sent `PATCH /v1/me` 200; the app is back in English |
 | Memory, `tool/memory_check.ps1` (PLAN §3.4) | **Passed** (2026-12-15, commit `227dc11`): Home 99 MiB (budget 110; 92.8 on 2026-12-05); scenario 200.2 MiB PSS (alarm 210; 194.8) and 246 MiB RSS (alarm 265; 242); Dart heap 24.5 MiB (budget 40; 22.9). All four grew a little; the scenario's PSS is 10 MiB under its alarm. The scenario doesn't open 2C's account screens. The check needs `adb` and `flutter` on PATH. It removes the dev app; the dev debug build was installed again |
+| Recovery 1: a damaged data file (en, ur) | **Verified** (2026-12-15; the first 64 bytes overwritten through `run-as`): the error screen, no crash; "Still can't open it." after Try again; Start fresh appears after the second failed try (`keyMismatch`, by design); both confirmations fit in both languages, and Cancel changes nothing on disk |
+| Recovery 2: Set aside and sign in (en, ur) | **Verified** (2026-12-15): the file renamed and kept with its key, a new file with a new key, `pending` null; "Your data is set aside" with Sign in, or with Continue when the account is already signed in; then Home |
+| Recovery 3: restoring the damaged file | **Verified** (2026-12-15, English): refused ("This data can't be restored on this phone."); no file changed |
+| Recovery 4: restoring a healthy file | **Verified** (2026-12-15): the app restarted on it; the language saved in it (Urdu) came back, the account stayed signed in, and the empty database was set aside as "replaced" |
+| Recovery 5: deleting set-aside data (Urdu) | **Verified** (2026-12-15): the file, its line in `database-keys.json` and its key entry are gone (key names listed before and after), and Set-aside data left Settings |
+| Recovery 6: a damaged `database-keys.json` | **Verified** (2026-12-15): the next start rebuilt it without asking, kept the damaged copy, and the data and the session were intact |
+| Recovery 7: Start fresh (en), and both files damaged (ur) | **Verified** (2026-12-15): Start fresh sets aside, starts empty and keeps the session. With the data and the record both damaged, the screen says the file looks damaged and offers Start fresh at once; the list then shows both files as having no key, with Delete only |
 
 **Failures and findings**
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
@@ -161,8 +170,18 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
   Settings has only Account.
 - **F8. Urdu, for the owner's wording review.** (a) Two words for "delete": the account-deletion screens say
   "ڈیلیٹ" and the keep-account screen, the set-aside data and every email say "حذف", so one flow uses both.
-  (b) Two words for "confirm": the app says "کنفرم" for an email address, the emails say "تصدیق". (c) Sessions
-  shows a Latin comma after the month ("15 دسمبر,"). (d) The Sign out icon isn't mirrored.
+  (b) Two words for "confirm": the app says "کنفرم" for an email address, the emails say "تصدیق". (c) Dates in
+  Sessions and Set-aside data have a Latin comma after the month ("15 دسمبر,"), and the time keeps "PM". (d) The Sign out icon isn't mirrored.
+- **F9. The set-aside list says "When you started fresh" for "Set aside and sign in" too** (both write the reason
+  `startFresh`). Small: the user chose a button with another name.
+- **F10. Delete account isn't disabled offline.** The plan's screen table says the button is disabled with a
+  reason; the app asks for the password first and then says it's offline. Nothing is sent or lost.
+- **Not explained: a new password refused once** (400) on the reset and again on the change (08:34:34 and 08:42:39 UTC),
+  typed by the owner. The reason wasn't seen; a common password gives the same 400 with its reason under the field.
+- **Not checked in stop C**: TalkBack; in Urdu, the Google flows past the "not added" screen (add, remove, Confirm
+  with Google, the password-change warning) and the refused restore; a refresh whose answer is lost after the
+  server has already changed the token (host tests and the `api` test cover it). The Urdu wording is for the owner
+  to read; the dev app keeps two test entries in Set-aside data for that.
 - **Note N1. The account-email limit is shared per network**: register, resend, forgot and change email count
   together, 5 an hour per IP (PLAN §10.4, as designed). Testing hit it (`429`); the local API was restarted to
   clear its in-memory counters, no setting changed. People behind one mobile-network address (CGNAT, common in
@@ -2356,14 +2375,14 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
 
 ## Unverified items
 
-- **Email links on the phone** (2C push 3; checked at stop C, 2C plan §9): with compose and
+- **Email links on the phone** (2C push 3; **done at stop C**, 2026-12-15; "Add links" isn't offered, R5; findings F3, F4, F6): with compose and
   `tool/dev_phone.ps1`, a link from Mailpit opens its screen (through "Add links" in App info → Open by default
   for the dev filters, which may not be offered on HyperOS: risk R5; or `adb shell am start -W -a
   android.intent.action.VIEW -d '<link>' com.example.kitaab.dev`); then back, rotating, and reopening from
   Recents don't bring the link back (`MainActivity` drops the intent's data); a pasted link that succeeds
   leaves the clipboard empty, and one that fails leaves it. Tests cover the router side for both the whole URL
   and the path-only form, at a cold start and while running; the Kotlin side is checked only on the phone.
-- **Re-auth and the account actions on the phone** (2C push 4; checked at stop C): with compose and
+- **Re-auth and the account actions on the phone** (2C push 4; **done at stop C**, 2026-12-15, except TalkBack and the Google warning in Urdu; findings F5, F10): with compose and
   `tool/dev_phone.ps1`, in English and Urdu: change password with a wrong password (only "isn't right", no
   count), then five wrong ones (this phone signs out); a password change on an account with a Google sign-in
   for another address (the warning before, the removal after; needs push 5's Google); change email, then the
@@ -2371,7 +2390,7 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   deleted, then Forgot password resends "Keep my account"); Delete account in Airplane mode (the offline
   message, nothing sent). Widget tests and the `api` test against compose cover each, but not the real
   keyboard, the sheet over the system bars, or TalkBack.
-- **Google on the phone** (2C push 5; checked at stop C). **Verified on 2026-12-14** (stop B): a real
+- **Google on the phone** (2C push 5; **done in English at stop C**, 2026-12-15; the Urdu Google flows past "not added" still open). **Verified on 2026-12-14** (stop B): a real
   Continue with Google on the phone `88594fbf` (dev app, Create account) made the account and signed in, and
   Credential Manager's token passed the server's `azp` check: the API log shows two Google sign-ins (10:20:47
   and 10:23:33 UTC, both 200) and one sign-out (10:21:38, 204), with no "Google ID token rejected" line; the
@@ -2388,7 +2407,7 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   7.2.20's source, Credential Manager reports a provider-configuration or "unsupported" failure, which the
   plugin maps to `providerConfigurationError`; the app shows "Google sign-in isn't available right now. Please
   try again later." under the Google button, and email and password stay on the screen (ADR-0030).
-- **The database recovery on the phone** (2C push 6; checked at stop C, with Phase 1's start-fresh item below),
+- **The database recovery on the phone** (2C push 6; **done at stop C**, 2026-12-15, with Phase 1's start-fresh item below; finding F9),
   in English and Urdu, on the dev app with throwaway data, through `adb shell run-as com.example.kitaab.dev`
   (a normal phone can't make the key unreadable): (1) with the app stopped, copy `files/db/kitaab.db` aside, then overwrite its first
   bytes; the next start shows the error screen (`keyMismatch`: a damaged header looks like a wrong key).
@@ -2451,8 +2470,8 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   Urdu, restarted, and it stayed Urdu; the spike reads the Keystore in 0.9 ms). Still open: if a device
   that loses its Keystore key after an OS update can be found, that it shows the data error screen and
   keeps the file.
-- **Remote config and the forced update against a real API on a phone** (stop point 2; taken by 2C, checked
-  at stop C): the app was checked offline only: it opens normally in Airplane mode. **Since 2C push 2 the phone
+- **Remote config and the forced update against a real API on a phone** (stop point 2; taken by 2C, **done
+  at stop C**, 2026-12-15, except that the block isn't remembered offline: F1): the app was checked offline only: it opens normally in Airplane mode. **Since 2C push 2 the phone
   reaches the API** (2026-12-13: `tool/dev_phone.ps1` set up `adb reverse` and `/health/ready` answered 200
   through the phone `88594fbf`), and `config/dev.json` points at `http://localhost:8080`. Still to do: compose
   with `--profile api`, `tool/dev_phone.ps1`, `flutter run --flavor dev --dart-define-from-file=config/dev.json`,
@@ -2460,7 +2479,7 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   `admin.remote_config` is raised above 0.1.0, then lift when it's lowered.
 
 - **The memory budget on a device** (Phase 1 step 11.5, ADR-0026, ADR-0027): **verified on the
-  development phone** (2026-12-05) with the accepted method: Home 92.8 MiB (budget 110), scenario
+  development phone** (2026-12-05, and again at 2C stop C: 99, 200.2, 246 and 24.5 MiB) with the accepted method: Home 92.8 MiB (budget 110), scenario
   194.8 MiB PSS and 242 MiB RSS (alarms 210 and 265), Dart heap 22.9 MiB (budget 40, measured through
   the VM service, no DevTools needed). These numbers are optimistic (6 GB phone); the real check is the
   before-release item below.
