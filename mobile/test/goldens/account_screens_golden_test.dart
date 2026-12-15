@@ -29,7 +29,8 @@ import 'golden_matrix.dart';
 /// Continue with Google, Settings › Account › Google (to add; linked; the
 /// only way to sign in), and the re-auth sheet with Confirm with Google. Push
 /// 6: Settings with the set-aside data row, and where "Set aside and sign in"
-/// opens, signed out and signed in.
+/// opens, signed out and signed in. Push 6d: a confirm link refused as used or
+/// expired.
 void main() {
   const phone = Size(360, 760);
   const email = 'ayesha@example.com';
@@ -135,6 +136,22 @@ void main() {
               urdu: urdu,
               respond: (request) => request.path == '/v1/auth/email/verify'
                   ? fieldProblem('token', 'verify_requires_sign_in')
+                  : null,
+            );
+            await openDeepLink(
+              tester,
+              link.replaceFirst('reset-password', 'verify-email'),
+            );
+          },
+        ),
+        (
+          'link_verify_refused',
+          (tester, urdu) async {
+            await _pump(
+              tester,
+              urdu: urdu,
+              respond: (request) => request.path == '/v1/auth/email/verify'
+                  ? fieldProblem('token', 'token_invalid')
                   : null,
             );
             await openDeepLink(
