@@ -127,6 +127,9 @@ owner's review, in push 7. MCR digests unchanged (`ec3eec86…`, `8e275ae1…`).
 | Urdu: the refused restore | **Verified** (2026-12-15): the app's own test database was damaged (64 random bytes over its start, the app stopped); the error screen (in English: the saved language is in the damaged file); Set aside and sign in, then Continue; in Urdu the new entry has a key and offers بحال کریں; after its confirmation "یہ ڈیٹا اس فون پر بحال نہیں ہو سکتا۔" and no file changed. Only that entry was then deleted (its file, its line and its key); the two earlier entries are still there |
 | F2, the selected tab's icon | **Verified by the owner** (2026-12-15): clear in dark mode and in light mode |
 | TalkBack (English), the Sign in screen | **Verified by the owner** (2026-12-15): "all good" against the expected names: Back, Sign in, the Email and Password fields, Show password (Hide password after a double tap), Sign in, Forgot password, Continue with Google, Create account |
+| API restart, the second | 2026-12-15 19:09 UTC: the api container restarted again to clear the account-email limit, for "Check your email" in Urdu (no setting changed) |
+| F11, a long wait counts down in seconds | **Failed, F11** (2026-12-15, found while collecting the Urdu screens): after the account-email limit (429), Forgot password's button said "3588 سیکنڈ بعد دوبارہ کوشش کریں": almost an hour, in seconds, under a text that says to wait a little. Suggested for push 7: minutes for a long wait, seconds for a short one, in English and Urdu |
+| The deletion screens in Urdu | Seen (2026-12-16): the throwaway `c2.plain@example.com` deleted from the phone to show them; the deleted-account screen, then Home's notice |
 
 ### 2C stop C results (the phone session, phone `88594fbf`, Android 13, HyperOS/MIUI)
 
