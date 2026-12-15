@@ -5,7 +5,7 @@ import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/design_system/app_theme.dart';
 import 'package:kitaab/core/design_system/components/centered_scroll_view.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
-import 'package:kitaab/core/l10n/generated/app_localizations.dart';
+import 'package:kitaab/core/l10n/app_material_localizations.dart';
 import 'package:kitaab/features/app_start/application/set_aside_data.dart';
 import 'package:kitaab/features/app_start/application/startup_failure.dart';
 import 'package:kitaab/features/app_start/presentation/set_aside_data_screen.dart';
@@ -40,10 +40,7 @@ class DatabaseErrorApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       onGenerateTitle: (context) => context.l10n.appName,
       supportedLocales: AppLocales.supported,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
+      localizationsDelegates: appLocalizationsDelegates,
       theme: buildAppTheme(
         brightness: Brightness.light,
         languageCode: language,

@@ -9,7 +9,7 @@ import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/forced_update.dart';
 import 'package:kitaab/core/design_system/app_theme.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
-import 'package:kitaab/core/l10n/generated/app_localizations.dart';
+import 'package:kitaab/core/l10n/app_material_localizations.dart';
 import 'package:kitaab/dev/gallery/component_gallery.dart';
 import 'package:kitaab/features/account/application/email_link.dart';
 import 'package:kitaab/features/app_update/presentation/forced_update_screen.dart';
@@ -107,10 +107,7 @@ class KitaabApp extends ConsumerWidget {
       routerConfig: ref.watch(appRouterProvider),
       locale: locale,
       supportedLocales: AppLocales.supported,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
+      localizationsDelegates: appLocalizationsDelegates,
       theme: buildAppTheme(
         brightness: Brightness.light,
         languageCode: locale.languageCode,

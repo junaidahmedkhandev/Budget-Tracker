@@ -4,7 +4,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/core/design_system/app_theme.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
-import 'package:kitaab/core/l10n/generated/app_localizations.dart';
+import 'package:kitaab/core/l10n/app_material_localizations.dart';
 import 'package:kitaab/dev/gallery/gallery_samples.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,10 +28,7 @@ void main() {
             debugShowCheckedModeBanner: false,
             locale: locale,
             supportedLocales: AppLocales.supported,
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              ...GlobalMaterialLocalizations.delegates,
-            ],
+            localizationsDelegates: appLocalizationsDelegates,
             theme: buildAppTheme(
               brightness: Brightness.light,
               languageCode: locale.languageCode,

@@ -1,6 +1,6 @@
 import 'package:kitaab/core/design_system/app_theme.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
-import 'package:kitaab/core/l10n/generated/app_localizations.dart';
+import 'package:kitaab/core/l10n/app_material_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shown for the moment the app restarts on restored data (2C plan §2.3):
@@ -18,10 +18,7 @@ class RestartingApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       onGenerateTitle: (context) => context.l10n.appName,
       supportedLocales: AppLocales.supported,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
+      localizationsDelegates: appLocalizationsDelegates,
       theme: buildAppTheme(
         brightness: Brightness.light,
         languageCode: language,
