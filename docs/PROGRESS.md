@@ -119,6 +119,15 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
   `leaveSignedIn` (`sign_in_screen.dart`) goes back one screen only. The owner signed in three times (08:34:55,
   08:35:17, 08:36:10 UTC; the server ended the first two as `replaced`) before Back showed the account signed in.
   Continue with Google from such a screen would do the same.
+- **F5. After the session ends on the Change password screen, the next sign-in comes back to it, with the typed new
+  password still in the field**, even when another account signs in (seen 2026-12-15: the fifth wrong password, then
+  a sign-in as a different test account). One tap on Save (and that account's password) would change the wrong
+  account's password to it. Same navigation as F4: the sign-in goes back one screen instead of leaving the old
+  account's screens.
+- **Note N1. The account-email limit is shared per network**: register, resend, forgot and change email count
+  together, 5 an hour per IP (PLAN §10.4, as designed). Testing hit it (`429`); the local API was restarted to
+  clear its in-memory counters, no setting changed. People behind one mobile-network address (CGNAT, common in
+  Pakistan) would share it too: worth a look before launch.
 - **Question Q1. A new password account gets a "New sign-in" email** at once, for the automatic sign-in after
   Create account (2026-12-15, Mailpit). PLAN §10.2 skips that email for a new Google account's first session;
   for a password account it says nothing. To decide: skip it there too?
