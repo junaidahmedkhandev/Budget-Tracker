@@ -39,20 +39,30 @@
 - **Push 6d (the owner's stop C review) is pushed** (2026-12-15): F1–F9 and Q1, each in its own commit; F10
   accepted, N1 already planned (PLAN §10.4). See row 6d of "2C progress".
 - **Stop C2 (the short phone check) is done** (2026-12-16): results, F11 and the other changes for push 7 under
-  "2C stop C2 results". No app code was changed. It waits for the owner's review.
+  "2C stop C2 results". No app code was changed. **Reviewed by the owner: fine** (2026-12-16).
 - **Microsoft rebuilt the aspnet image** (seen 2026-12-16): `aspnet:10.0.16-noble-chiseled-extra` is now `d423e62c…`
   (was `ec3eec86…`; built 2026-12-15), with `libc6` 2.39-0ubuntu8.13, the version that fixes CVE-2026-136270 (read in the
   image's own package list; Trivy hasn't scanned it yet). The SDK image is still `8e275ae1…`. Nothing is pinned: by the
   owner's rule both digests go into a `build(deps)` change on `build/aspnet-rebuild` from `main`, for its own PR.
-- **For push 7** (owner, 2026-12-15): (1) the Urdu time shows "AM"/"PM", not intl's "a"/"p"; (2) the rate-limit test
-  (`A_rate_limit_answers_429…`) must not depend on port 5432 or take nearly 60 s, and Claude finds out why the first
-  request waits about 58 s for the database, and whether a real API that starts while its database is down makes
-  every request wait like that: explained to the owner before anything outside the tests changes; (3) the owner's
-  wording notes and the fixes from stop C2, after the owner's review.
+- **For push 7** (the owner's answers, 2026-12-15 and 2026-12-16; not started):
+  1. The Urdu time shows "AM"/"PM", not intl's "a"/"p".
+  2. The rate-limit test (`A_rate_limit_answers_429…`) must not depend on port 5432 or take nearly 60 s. Why the first
+     request waits about 58 s for the database, and whether a real API that starts while its database is down makes
+     every request wait like that, is explained to the owner before anything outside the tests changes.
+  3. F11: a wait under a minute shows seconds; from a minute up, whole minutes, rounded up; in English and Urdu.
+  4. The "Scrim" label becomes "Close" / "بند کریں", and every other sheet and dialog is checked. **An automatic check
+     too**, because TalkBack on the re-auth sheet wasn't really heard: a widget test that every tappable item on Sign in
+     and the re-auth sheet has a sensible label, in English and Urdu (Flutter's `labeledTapTargetGuideline`), and that no
+     "Scrim" label is left.
+  5. The scripts' commands are documented as `powershell -NoProfile -ExecutionPolicy Bypass -File …`.
+  6. The delete question in Set-aside data doesn't mention a key when the entry has none (English and Urdu).
+  7. "Google Play" in place of "پلے اسٹور" and "the Play Store" on the "something went wrong" data error.
+  8. `main` is merged into this branch, once the owner has merged the image PR. Then the close-out docs.
 - **Open item: the "Transactions" tab label wraps** as "Transaction / s" at 360 dp (English; seen in the goldens,
   older than push 6d; owner, 2026-12-15).
 - **Next step**: the owner's review of stop C2, then push 7: the list above ("For push 7"), the findings under "2C stop
-  C2 results", and the close-out docs. The aspnet rebuild is separate: its own branch and PR, when the owner says so.
+  C2 results", and the close-out docs. The owner starts push 7 with its own message. First the aspnet rebuild, on its own
+  branch and PR (the owner opens and merges it); push 7 then merges `main` into this branch.
 
   After each push Claude reads CI with `gh`, reports and stops for the owner's review. Never merge, never
   force-push, new commits only (no amend).
@@ -131,7 +141,8 @@ owner's review, in push 7. MCR digests unchanged (`ec3eec86…`, `8e275ae1…`).
 | `tool/memory_check.ps1` (the scenario's new Language steps) | **Verified** (2026-12-16, 01:00): within the budget and the alarms. Home 104 MiB at 720x1600 (budget 110; 99 at stop C) and 121.4 at the phone's size, scenario peak PSS 196.5 (alarm 210), peak RSS 251 (alarm 265), Dart heap 25.2 (budget 40); the scenario test passed. A first run stopped before touching the phone (Claude gave `adb`'s path in the wrong form) |
 | Put back at the end | The dev debug app of `b960e0c` installed again (its data is new: the memory check removed the app, with the two set-aside entries) and starts on Home; the screen size and density reset, Airplane mode off, the minimum version 0.1.0. The screenshots are deleted and the USB helper is stopped |
 
-**Findings and changes for push 7** (F11, the sheet's label and the script note wait for the owner's review; no code changed at stop C2)
+**Findings and changes for push 7** (reviewed by the owner on 2026-12-16; the answers are under the resume point, "For
+push 7"; no code changed at stop C2)
 - **F11. A long wait counts down in seconds.** After the account-email limit, the button says "3588 سیکنڈ بعد
   دوبارہ کوشش کریں". Suggested: minutes for a long wait, seconds for a short one, in English and Urdu.
 - **The re-auth sheet's built-in label.** The area behind the sheet is named "Scrim" ("اسکریم") for screen
