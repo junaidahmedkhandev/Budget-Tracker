@@ -37,6 +37,9 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
   }
 
   Future<void> _load() async {
+    if (!mounted) {
+      return; // The session ended meanwhile, and the screen closed.
+    }
     setState(() => _problem = null);
     try {
       final sessions = await ref.read(authApiProvider).sessions();

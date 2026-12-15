@@ -60,17 +60,14 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen>
     final profile = ref.watch(accountProfileProvider);
     final adding = _done?.added ?? !(profile?.hasPassword ?? true);
     final title = adding ? l10n.accountAddPassword : l10n.accountChangePassword;
-    return AccountGate(
+    return FormPage(
       title: title,
-      child: FormPage(
-        title: title,
-        children: switch (profile) {
-          _ when _done != null => _finished(l10n, _done!),
-          null => const [],
-          MeDto(emailVerified: false) => [VerifyEmailBanner(profile: profile)],
-          _ => _form(l10n, profile, adding: adding),
-        },
-      ),
+      children: switch (profile) {
+        _ when _done != null => _finished(l10n, _done!),
+        null => const [],
+        MeDto(emailVerified: false) => [VerifyEmailBanner(profile: profile)],
+        _ => _form(l10n, profile, adding: adding),
+      },
     );
   }
 

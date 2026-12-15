@@ -6,7 +6,6 @@ import 'package:kitaab/core/design_system/components/form_parts.dart';
 import 'package:kitaab/core/design_system/typography.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/features/account/application/account_actions.dart';
-import 'package:kitaab/features/account/presentation/account_gate.dart';
 import 'package:kitaab/features/account/presentation/form_page.dart';
 import 'package:kitaab/features/account/presentation/reauth_sheet.dart';
 import 'package:kitaab/features/account/presentation/submit_state.dart';
@@ -33,31 +32,28 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final styles = AppTextStyles.of(context);
-    return AccountGate(
+    return FormPage(
       title: l10n.accountDelete,
-      child: FormPage(
-        title: l10n.accountDelete,
-        children: [
-          Text(l10n.deleteAccountWhat, style: styles.titleSmall),
-          FormText(l10n.deleteAccountNow),
-          FormText(l10n.deleteAccountLater),
-          FormText(l10n.deleteAccountKeep),
-          if (failure != null)
-            NoticeBanner(
-              key: const Key('deleteAccount.failure'),
-              tone: NoticeTone.error,
-              message: failure!,
-            ),
-          ProgressButton(
-            key: const Key('deleteAccount.submit'),
-            label: l10n.actionDeleteAccount,
-            destructive: true,
-            busy: busy,
-            waitSeconds: waitSeconds,
-            onPressed: () => unawaited(_delete()),
+      children: [
+        Text(l10n.deleteAccountWhat, style: styles.titleSmall),
+        FormText(l10n.deleteAccountNow),
+        FormText(l10n.deleteAccountLater),
+        FormText(l10n.deleteAccountKeep),
+        if (failure != null)
+          NoticeBanner(
+            key: const Key('deleteAccount.failure'),
+            tone: NoticeTone.error,
+            message: failure!,
           ),
-        ],
-      ),
+        ProgressButton(
+          key: const Key('deleteAccount.submit'),
+          label: l10n.actionDeleteAccount,
+          destructive: true,
+          busy: busy,
+          waitSeconds: waitSeconds,
+          onPressed: () => unawaited(_delete()),
+        ),
+      ],
     );
   }
 

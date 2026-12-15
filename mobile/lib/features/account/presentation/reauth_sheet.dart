@@ -217,7 +217,9 @@ class _ReauthSheetState<T> extends ConsumerState<ReauthSheet<T>>
   }
 
   void _finish(ReauthStep<T> step) {
-    if (!mounted) {
+    // Closed while it ran, with the screen under it (AccountGate): another pop
+    // would close that screen's own page.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) {
       return;
     }
     final l10n = context.l10n;

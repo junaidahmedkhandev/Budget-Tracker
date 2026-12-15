@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kitaab/app/routes.dart';
@@ -67,13 +69,23 @@ GoRouter appRouter(Ref ref) {
   );
   // A deleted account (deleted here, or found out from a refresh or any
   // call) gets its own screen, after the session and the account's cached
-  // details are gone (2C plan §2). A sign-in refused as deleted opens it from
-  // the sign-in screen: there was no session.
+  // details are gone (2C plan §2), over the screen that was open; the screens
+  // under Account close by themselves (AccountGate). A sign-in refused as
+  // deleted opens it from the sign-in screen: there was no session.
   ref
     ..listen(authStatusProvider, (previous, next) {
       if (next case SignedOut(reason: SignOutReason.accountDeleted)
           when previous is! SignedOut) {
-        router.go(Routes.accountDeleted);
+        if (router.routerDelegate.currentConfiguration.isEmpty) {
+          router.go(Routes.accountDeleted); // The app is still starting.
+        } else {
+          // After the account screens heard of it and closed.
+          scheduleMicrotask(() {
+            if (ref.mounted) {
+              unawaited(router.push(Routes.accountDeleted));
+            }
+          });
+        }
       }
     })
     ..onDispose(router.dispose);

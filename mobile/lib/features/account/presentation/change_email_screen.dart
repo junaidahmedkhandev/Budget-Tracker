@@ -48,17 +48,14 @@ class _ChangeEmailScreenState extends ConsumerState<ChangeEmailScreen>
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final profile = ref.watch(accountProfileProvider);
-    return AccountGate(
+    return FormPage(
       title: l10n.accountChangeEmail,
-      child: FormPage(
-        title: l10n.accountChangeEmail,
-        children: switch (profile) {
-          null => const [],
-          _ when _requested != null => _finished(l10n, profile, _requested!),
-          MeDto(emailVerified: false) => [VerifyEmailBanner(profile: profile)],
-          _ => _form(l10n),
-        },
-      ),
+      children: switch (profile) {
+        null => const [],
+        _ when _requested != null => _finished(l10n, profile, _requested!),
+        MeDto(emailVerified: false) => [VerifyEmailBanner(profile: profile)],
+        _ => _form(l10n),
+      },
     );
   }
 

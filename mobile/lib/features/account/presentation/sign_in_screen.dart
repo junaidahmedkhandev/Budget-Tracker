@@ -10,6 +10,7 @@ import 'package:kitaab/core/design_system/components/form_parts.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/features/account/presentation/continue_with_google.dart';
 import 'package:kitaab/features/account/presentation/form_page.dart';
+import 'package:kitaab/features/account/presentation/sign_in_chain.dart';
 import 'package:kitaab/features/account/presentation/submit_state.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -122,7 +123,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
     );
     if (ok && mounted) {
       TextInput.finishAutofillContext();
-      leaveSignedIn(context);
+      closeSignInChain(context);
     } else if (problem?.code == _accountDeactivated && mounted) {
       // Only after the right password (PLAN §10.2): what to do next.
       context.pushReplacement(Routes.accountDeleted);
@@ -130,13 +131,4 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
   }
 
   static const _accountDeactivated = 'auth_account_deactivated';
-}
-
-/// After a sign-in: back to the screen that opened it, or Home.
-void leaveSignedIn(BuildContext context) {
-  if (context.canPop()) {
-    context.pop(true);
-  } else {
-    context.go(Routes.home);
-  }
 }

@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:kitaab/app/app_shell.dart';
 import 'package:kitaab/features/account/application/email_link.dart';
 import 'package:kitaab/features/account/presentation/account_deleted_screen.dart';
+import 'package:kitaab/features/account/presentation/account_gate.dart';
 import 'package:kitaab/features/account/presentation/account_screen.dart';
 import 'package:kitaab/features/account/presentation/change_email_screen.dart';
 import 'package:kitaab/features/account/presentation/change_password_screen.dart';
@@ -120,26 +121,38 @@ GoRouter buildRouter({
                     routes: [
                       GoRoute(
                         path: 'sessions',
-                        builder: (context, state) => const SessionsScreen(),
+                        builder: (context, state) => const AccountGate(
+                          location: Routes.sessions,
+                          child: SessionsScreen(),
+                        ),
                       ),
                       GoRoute(
                         path: 'password',
-                        builder: (context, state) =>
-                            const ChangePasswordScreen(),
+                        builder: (context, state) => const AccountGate(
+                          location: Routes.changePassword,
+                          child: ChangePasswordScreen(),
+                        ),
                       ),
                       GoRoute(
                         path: 'email',
-                        builder: (context, state) => const ChangeEmailScreen(),
+                        builder: (context, state) => const AccountGate(
+                          location: Routes.changeEmail,
+                          child: ChangeEmailScreen(),
+                        ),
                       ),
                       GoRoute(
                         path: 'google',
-                        builder: (context, state) =>
-                            const GoogleAccountScreen(),
+                        builder: (context, state) => const AccountGate(
+                          location: Routes.googleAccount,
+                          child: GoogleAccountScreen(),
+                        ),
                       ),
                       GoRoute(
                         path: 'delete',
-                        builder: (context, state) =>
-                            const DeleteAccountScreen(),
+                        builder: (context, state) => const AccountGate(
+                          location: Routes.deleteAccount,
+                          child: DeleteAccountScreen(),
+                        ),
                       ),
                     ],
                   ),

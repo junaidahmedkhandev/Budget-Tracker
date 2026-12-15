@@ -8,7 +8,7 @@ import 'package:kitaab/core/design_system/components/form_parts.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/design_system/typography.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
-import 'package:kitaab/features/account/presentation/sign_in_screen.dart';
+import 'package:kitaab/features/account/presentation/sign_in_chain.dart';
 import 'package:kitaab/features/account/presentation/submit_state.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -80,7 +80,7 @@ class _ContinueWithGoogleState extends ConsumerState<ContinueWithGoogle>
       return;
     }
     if (ok && signedIn) {
-      leaveSignedIn(context);
+      closeSignInChain(context);
     } else if (problem?.code == _accountDeactivated) {
       // The token proves the caller holds that Google account and its
       // address, so this tells a stranger nothing (GoogleSignIn.cs).

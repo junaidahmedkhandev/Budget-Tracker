@@ -12,6 +12,7 @@ import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/features/account/application/check_email.dart';
 import 'package:kitaab/features/account/presentation/continue_with_google.dart';
 import 'package:kitaab/features/account/presentation/form_page.dart';
+import 'package:kitaab/features/account/presentation/sign_in_chain.dart';
 import 'package:kitaab/features/account/presentation/submit_state.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -144,7 +145,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen>
     }
     TextInput.finishAutofillContext();
     if (signedIn) {
-      context.go(Routes.home);
+      closeSignInChain(context);
       return;
     }
     ref.read(checkEmailTargetProvider).request = CheckEmailRequest(

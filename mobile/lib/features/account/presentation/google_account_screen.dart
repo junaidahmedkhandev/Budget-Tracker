@@ -46,27 +46,22 @@ class _GoogleAccountScreenState extends ConsumerState<GoogleAccountScreen>
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final profile = ref.watch(accountProfileProvider);
-    return AccountGate(
+    return FormPage(
       title: l10n.googleTitle,
-      child: FormPage(
-        title: l10n.googleTitle,
-        children: [
-          if (_done != null)
-            NoticeBanner(key: const Key('google.done'), message: _done!),
-          ...switch (profile) {
-            null => const <Widget>[],
-            _ when _googleOf(profile) != null => _linked(
-              l10n,
-              profile,
-              _googleOf(profile)!,
-            ),
-            MeDto(emailVerified: false) => [
-              VerifyEmailBanner(profile: profile),
-            ],
-            _ => _notLinked(l10n),
-          },
-        ],
-      ),
+      children: [
+        if (_done != null)
+          NoticeBanner(key: const Key('google.done'), message: _done!),
+        ...switch (profile) {
+          null => const <Widget>[],
+          _ when _googleOf(profile) != null => _linked(
+            l10n,
+            profile,
+            _googleOf(profile)!,
+          ),
+          MeDto(emailVerified: false) => [VerifyEmailBanner(profile: profile)],
+          _ => _notLinked(l10n),
+        },
+      ],
     );
   }
 

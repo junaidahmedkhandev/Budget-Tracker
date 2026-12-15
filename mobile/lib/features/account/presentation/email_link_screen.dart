@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kitaab/app/routes.dart';
+import 'package:kitaab/core/auth/auth_providers.dart';
+import 'package:kitaab/core/auth/auth_session.dart';
 import 'package:kitaab/core/design_system/components/form_parts.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
@@ -73,6 +75,7 @@ class _EmailLinkScreenState extends ConsumerState<EmailLinkScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(authStatusProvider, _retryOnceSignedIn);
     final l10n = context.l10n;
     return FormPage(
       title: _title(l10n),
@@ -164,7 +167,7 @@ class _EmailLinkScreenState extends ConsumerState<EmailLinkScreen>
       if (tokenCode == _verifyRequiresSignIn)
         OutlinedButton(
           key: const Key('emailLink.signInFirst'),
-          onPressed: () => unawaited(_signInThenRetry()),
+          onPressed: () => unawaited(context.push(Routes.signIn)),
           child: Text(l10n.actionSignIn),
         ),
       if (tokenCode == _verifyRequiresSignIn ||
@@ -229,12 +232,13 @@ class _EmailLinkScreenState extends ConsumerState<EmailLinkScreen>
     }
   }
 
-  /// `verify_requires_sign_in`: the link stays usable, so after a sign-in
-  /// it's tried again, signed in.
-  Future<void> _signInThenRetry() async {
-    final signedIn = await context.push<bool>(Routes.signIn);
-    if ((signedIn ?? false) && mounted) {
-      await _run();
+  /// `verify_requires_sign_in`: the link stays usable, so when a sign-in
+  /// comes back to this screen, however it was done (closeSignInChain), the
+  /// link is tried again, signed in.
+  void _retryOnceSignedIn(AuthState? _, AuthState next) {
+    if (next is SignedIn &&
+        problem?.fieldCode('token') == _verifyRequiresSignIn) {
+      unawaited(_run());
     }
   }
 }
