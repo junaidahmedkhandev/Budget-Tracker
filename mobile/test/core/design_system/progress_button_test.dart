@@ -68,8 +68,7 @@ void main() {
       'a long password',
     );
     await tester.tap(find.byKey(const Key('signIn.submit')));
-    await tester.pump();
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.text('Try again in 2 minutes'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
