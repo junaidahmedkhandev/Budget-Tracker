@@ -75,6 +75,30 @@
 | 6c | **The owner's push 6b review ("fine"): two changes** (`fb16900`, goldens `59a6e50`). **The button is renamed**: the database error screen's `databaseErrorSignInToRestore` reads **"Set aside and sign in"** / **"الگ رکھیں اور سائن اِن کریں"** (was "Sign in to restore" / "بحال کرنے کے لیے سائن اِن کریں"), the same words as its confirmation button `signInToRestoreConfirm`, since nothing comes back from the account before sync. The key name, the widget key (`databaseError.signInToRestore`), the route (`/restore-from-account`) and the class names stay. Updated where they describe the app as it is now: the arb descriptions, code comments, test names, ADR-0002's current sections and the stop C steps under "Unverified items"; past rows and log entries keep the old name. A test checks the label and the dialog's button in English, and that both languages use the confirmation's words. **The restore screen's icon** is `LucideIcons.archive` (was `cloud_download`, which suggested a download). **The owner's answers recorded**: the SDK digest stays unpinned (resume point); ADR-0002's normal-open note is accepted. **Goldens**: 38 images changed, all checked: the error screen wherever the button shows (`data_error`, `data_error_temporary`, `data_error_damaged`, `data_error_damaged_set_aside` at 1x, and `data_error_unexpected` at 1x and RTL 2x) and the 16 restore-screen images (the icon). At 2x the button is below the fold in the committed images, so a temporary test (not committed) scrolled to it: in Urdu at 2x the label wraps onto two lines, nothing clipped; in English at 2x it fits on one line. MCR digests at the start: aspnet unchanged (`ec3eec86…`), SDK still `90e7fd8e…` | mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **887 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 432 made and compared in local Docker, dry run 432. No auth-layer or backend change, so no `--tags api` run and no backend Docker checks. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20 (no script changed, so the Ubuntu container suites weren't run again). The invisible-character check after `git add` | see the log |
 
 
+### 2C stop C results (the phone session, phone `88594fbf`, Android 13, HyperOS/MIUI)
+
+Started 2026-12-15 on the dev debug build of `d221d76`, with the API from compose through `tool/dev_phone.ps1`.
+No app code is changed during the session; failures (F1, F2, …) are fixed after the owner's review.
+MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image changed again (`90e7fd8e…` →
+`8e275ae1…`), not pinned (owner's rule of 2026-12-14).
+
+| Item | Result |
+|---|---|
+| `/v1/config` from the phone | **Verified** (2026-12-15): fetched on each start (200, then 304 with the cached ETag) |
+| Forced update, online (English) | **Verified** (2026-12-15): `minSupportedVersion` raised to 0.2.0 in `admin.remote_config`; a start with the API reachable shows "Update required" with no bottom bar; lowered to 0.1.0 again, the next start opens Home. The row is back to its original value |
+| Forced update, offline after it was seen online | **Failed, F1** (2026-12-15): the app opened on Home. See F1 |
+
+**Failures and findings**
+- **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
+  can't reach the API opens the app normally. Two causes, both seen in the API log and the code:
+  (a) the server answers `426` to `GET /v1/config` itself when `X-App-Version` is below the minimum
+  (`AppVersionCheck` in `DeviceHeaders.cs` has no exemption for it), so the app can't read and save the new
+  minimum; (b) signed in, the app doesn't send the call at all: `AuthInterceptor` refreshes the session first,
+  the refresh gets `426`, and the config call is dropped (it isn't marked `authSkipExtra`). The saved config
+  keeps the old minimum, and `markUnsupported()` lasts only until the app closes.
+- **F2. The selected tab's icon is hard to see in dark mode**: `#00382F` on `#0F4F45`, about 1.4:1 (WCAG asks for
+  3:1). Measured on a screenshot of Home.
+
 ### 2C plan (approved by the owner on 2026-12-12, with answers and additions)
 
 Scope: PLAN §19 Phase 2 items 1–3, 11, 13 and 14 on the device. The full plan was presented in plan mode; this is
