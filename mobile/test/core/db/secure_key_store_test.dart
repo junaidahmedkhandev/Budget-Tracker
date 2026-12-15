@@ -148,4 +148,78 @@ void main() {
       ),
     );
   });
+
+  test(
+    'lists only the database key entries, sorted, with the same options',
+    () async {
+      when(() => storage.readAll(aOptions: any(named: 'aOptions'))).thenAnswer(
+        (_) async => {
+          'db.key.20261214T101010.aabbccdd': 'k2',
+          'auth.session': '{"refreshToken":"secret"}',
+          'db.key.v1': 'k1',
+        },
+      );
+
+      expect(await store.databaseKeyNames(), [
+        'db.key.20261214T101010.aabbccdd',
+        'db.key.v1',
+      ]);
+      verify(() => storage.readAll(aOptions: SecureKeyStore.androidOptions))
+          .called(1);
+    },
+  );
+
+  test('a failed listing throws with the plugin code only', () async {
+    when(() => storage.readAll(aOptions: any(named: 'aOptions'))).thenThrow(
+      PlatformException(
+        code: 'Exception encountered',
+        message: 'details with a path',
+      ),
+    );
+
+    await expectLater(
+      store.databaseKeyNames(),
+      throwsA(
+        isA<KeyStoreFailed>()
+            .having((e) => e.operation, 'operation', 'list')
+            .having((e) => '$e', 'text', isNot(contains('details'))),
+      ),
+    );
+  });
+
+  test('deletes one entry with the same options', () async {
+    when(
+      () => storage.delete(
+        key: any(named: 'key'),
+        aOptions: any(named: 'aOptions'),
+      ),
+    ).thenAnswer((_) async {});
+
+    await store.delete('db.key.x');
+
+    verify(
+      () => storage.delete(
+        key: 'db.key.x',
+        aOptions: SecureKeyStore.androidOptions,
+      ),
+    ).called(1);
+  });
+
+  test('a refused delete throws with the plugin code only', () async {
+    when(
+      () => storage.delete(
+        key: any(named: 'key'),
+        aOptions: any(named: 'aOptions'),
+      ),
+    ).thenThrow(PlatformException(code: 'KeyStoreError'));
+
+    await expectLater(
+      store.delete('db.key.x'),
+      throwsA(
+        isA<KeyStoreFailed>()
+            .having((e) => e.operation, 'operation', 'delete')
+            .having((e) => e.platformCode, 'platformCode', 'KeyStoreError'),
+      ),
+    );
+  });
 }

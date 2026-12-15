@@ -1,4 +1,5 @@
 import 'package:flutter_lucide/flutter_lucide.dart';
+import 'package:kitaab/core/design_system/components/app_icon.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/design_system/typography.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
@@ -83,7 +84,8 @@ class SyncStatusIndicator extends StatelessWidget {
 }
 
 /// A settings row (PLAN §12.4): icon, title, optional subtitle, and a chevron
-/// that mirrors in RTL when it opens another screen.
+/// that mirrors in RTL when it opens another screen. A [destructive] row
+/// (deleting the account) has its icon and title in the theme's error color.
 class SettingsTile extends StatelessWidget {
   const new({
     required this.title,
@@ -91,6 +93,7 @@ class SettingsTile extends StatelessWidget {
     this.subtitle,
     this.onTap,
     this.trailing,
+    this.destructive = false,
     super.key,
   });
 
@@ -98,6 +101,7 @@ class SettingsTile extends StatelessWidget {
   final String title;
   final String? subtitle;
   final VoidCallback? onTap;
+  final bool destructive;
 
   /// Replaces the chevron, for example with a value.
   final Widget? trailing;
@@ -108,8 +112,16 @@ class SettingsTile extends StatelessWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return ListTile(
       minTileHeight: AppSpacing.rowHeight,
-      leading: icon == null ? null : Icon(icon, color: colors.onSurfaceVariant),
-      title: Text(title),
+      leading: icon == null
+          ? null
+          : AppIcon(
+              icon!,
+              color: destructive ? colors.error : colors.onSurfaceVariant,
+            ),
+      title: Text(
+        title,
+        style: destructive ? TextStyle(color: colors.error) : null,
+      ),
       subtitle: subtitle == null ? null : Text(subtitle!),
       trailing:
           trailing ??
@@ -145,7 +157,7 @@ class SettingsSwitchTile extends StatelessWidget {
   Widget build(BuildContext context) => SwitchListTile(
     secondary: icon == null
         ? null
-        : Icon(icon, color: AppColors.of(context).onSurfaceVariant),
+        : AppIcon(icon!, color: AppColors.of(context).onSurfaceVariant),
     title: Text(title),
     subtitle: subtitle == null ? null : Text(subtitle!),
     value: value,
@@ -180,6 +192,11 @@ class SectionHeader extends StatelessWidget {
 
 /// A text field with a label, helper and error text (PLAN §12.4). The money
 /// field arrives with the entry screen (Phase 4).
+///
+/// For secrets (a password, an email link) turn off [autocorrect],
+/// [enableSuggestions] and [enableIMEPersonalizedLearning], so the keyboard
+/// neither suggests nor learns them. [ltr] keeps text that is always written
+/// left to right (an email address, a link) in that order in Urdu too.
 class AppTextField extends StatelessWidget {
   const new({
     required this.label,
@@ -187,7 +204,17 @@ class AppTextField extends StatelessWidget {
     this.helper,
     this.error,
     this.onChanged,
+    this.onSubmitted,
     this.keyboardType,
+    this.textInputAction,
+    this.autofillHints,
+    this.obscureText = false,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+    this.enableIMEPersonalizedLearning = true,
+    this.ltr = false,
+    this.enabled = true,
+    this.suffix,
     super.key,
   });
 
@@ -196,13 +223,34 @@ class AppTextField extends StatelessWidget {
   final String? helper;
   final String? error;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
   final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final Iterable<String>? autofillHints;
+  final bool obscureText;
+  final bool autocorrect;
+  final bool enableSuggestions;
+  final bool enableIMEPersonalizedLearning;
+  final bool ltr;
+  final bool enabled;
+
+  /// A button at the end of the field, for example show/hide.
+  final Widget? suffix;
 
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
     onChanged: onChanged,
+    onSubmitted: onSubmitted,
     keyboardType: keyboardType,
+    textInputAction: textInputAction,
+    autofillHints: autofillHints,
+    obscureText: obscureText,
+    autocorrect: autocorrect,
+    enableSuggestions: enableSuggestions,
+    enableIMEPersonalizedLearning: enableIMEPersonalizedLearning,
+    enabled: enabled,
+    textDirection: ltr ? TextDirection.ltr : null,
     style: AppTextStyles.of(context).body,
     decoration: InputDecoration(
       labelText: label,
@@ -210,6 +258,7 @@ class AppTextField extends StatelessWidget {
       errorText: error,
       helperMaxLines: 3,
       errorMaxLines: 3,
+      suffixIcon: suffix,
     ),
   );
 }

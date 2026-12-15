@@ -2,12 +2,31 @@
 # pinned by commit SHA; Flutter is pinned by SHA-256 (.github/actions/setup-flutter).
 name: mobile
 
-# Called by ci.yml ("Mobile") when mobile/, contracts/, .github/actions/setup-flutter/ or this file
-# changed (.github/scripts/ci_changes.sh); its checks are "Mobile / <job name>". No concurrency here:
-# ci.yml has it (see there). workflow_dispatch runs it alone by hand.
+# Called by ci.yml ("Mobile"); its checks are "Mobile / <job name>". The app's own checks (checks,
+# android, goldens) run when mobile/, contracts/, .github/actions/setup-flutter/ or this file changed;
+# "App against the API" when the backend side changed too (.github/scripts/ci_changes.sh, app_api).
+# No concurrency here: ci.yml has it (see there). workflow_dispatch runs it alone by hand.
 on:
   workflow_call:
+    inputs:
+      checks:
+        description: Run the app's own checks (format, analyze, tests, Android build, goldens).
+        type: boolean
+        default: true
+      app_api:
+        description: Run the app's tests against the API from docker compose.
+        type: boolean
+        default: true
   workflow_dispatch:
+    inputs:
+      checks:
+        description: Run the app's own checks (format, analyze, tests, Android build, goldens).
+        type: boolean
+        default: true
+      app_api:
+        description: Run the app's tests against the API from docker compose.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -20,6 +39,7 @@ defaults:
 jobs:
   checks:
     name: Format, analyze, generated code, tests and coverage
+    if: inputs.checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -67,6 +87,7 @@ jobs:
 
   android:
     name: Android build, ABIs, required features, minSdk and 16 KB alignment
+    if: inputs.checks
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -145,6 +166,7 @@ jobs:
 
   goldens:
     name: Goldens (Linux only)
+    if: inputs.checks
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -158,3 +180,65 @@ jobs:
         run: |
           flutter pub get
           flutter test --tags golden
+
+  # The app's real client stack and session against the API image in docker compose, with Mailpit for
+  # the email links (2C plan §9, test/api). Compose starts as in backend.yml's compose step; the
+  # server's rate limits are left as they are (the tests wait out a 429).
+  app-api:
+    name: App against the API
+    if: inputs.app_api
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-flutter
+
+      - name: docker compose up, with the migrations and the API
+        run: |
+          cp infra/.env.example infra/.env
+          # The API's local secrets, made in the job and never printed (infra/.env.example).
+          bash infra/make-local-secrets.sh
+          docker compose --file infra/docker-compose.yml --profile api up --detach --build
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:8080/health/ready; then
+              break
+            fi
+            if [ "$attempt" = 90 ]; then
+              echo "::error::The API didn't become ready within 3 minutes."
+              exit 1
+            fi
+            sleep 2
+          done
+          curl --fail --silent --output /dev/null http://127.0.0.1:8025/api/v1/messages
+
+      - name: The app's tests against the API
+        working-directory: mobile
+        env:
+          KITAAB_API_URL: http://127.0.0.1:8080
+          KITAAB_MAILPIT_URL: http://127.0.0.1:8025
+        run: |
+          flutter pub get
+          flutter test --tags api --reporter expanded
+
+      # Only when compose ran: without infra/.env, compose can't read its file. The file is never printed.
+      - name: Compose logs
+        if: failure()
+        run: |
+          if [ ! -f infra/.env ]; then
+            echo "compose never started (no infra/.env): nothing to show"
+            exit 0
+          fi
+          docker compose --file infra/docker-compose.yml --profile api logs --no-color
+
+      - name: docker compose down
+        if: always()
+        run: |
+          if [ -f infra/.env ]; then
+            docker compose --file infra/docker-compose.yml --profile api down --volumes
+          fi

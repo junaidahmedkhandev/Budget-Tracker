@@ -228,7 +228,7 @@ void main() {
     });
   });
 
-  testWidgets('the More tab switch turns crash reports off', (tester) async {
+  testWidgets('the switch in Settings turns crash reports off', (tester) async {
     final backend = FakeCrashBackend();
     final container = await pumpApp(
       tester,
@@ -236,9 +236,11 @@ void main() {
     );
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('more.settings')));
+    await tester.pumpAndSettle();
     expect(find.text('Send crash reports'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('more.crashReports')));
+    await tester.tap(find.byKey(const Key('settings.crashReports')));
     await tester.pumpAndSettle();
 
     expect(container.read(crashReportingProvider), isFalse);

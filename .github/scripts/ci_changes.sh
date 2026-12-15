@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Which CI areas a change touches, for .github/workflows/ci.yml. Prints "backend=true|false" and
-# "mobile=true|false", one per line, for $GITHUB_OUTPUT.
+# Which CI areas a change touches, for .github/workflows/ci.yml. Prints "backend=true|false",
+# "mobile=true|false" and "app_api=true|false", one per line, for $GITHUB_OUTPUT. app_api runs the
+# app's tests against the API (mobile.yml's "App against the API" job): any change to either side, or
+# to what they share (contracts/, infra/, CI itself), can break the two together.
 #
 # Usage: .github/scripts/ci_changes.sh <range>
 #   <range> is a git diff range: "BASE...HEAD" for a pull request (changes since the merge base), or
@@ -20,6 +22,7 @@ everything() {
   echo "Running every area: $1." >&2
   echo "backend=true"
   echo "mobile=true"
+  echo "app_api=true"
   exit 0
 }
 
@@ -44,5 +47,11 @@ while IFS= read -r file; do
   esac
 done <<<"$files"
 
+app_api=false
+if [[ "$backend" == true || "$mobile" == true ]]; then
+  app_api=true
+fi
+
 echo "backend=$backend"
 echo "mobile=$mobile"
+echo "app_api=$app_api"

@@ -177,7 +177,7 @@ public sealed class AccountFlowTests(PostgresServer postgres, MailServer mail)
         pair.GetProperty("isNewAccount").GetBoolean().ShouldBeFalse();
         UserIdOf(pair).ShouldBe(userId);
         await host.DispatchOutboxAsync();
-        (await mail.WaitForAsync(email, 5, Cancel)).Select(m => m.Subject).ShouldContain("Google sign-in was added to your Budget Tracker account");
+        (await mail.WaitForAsync(email, 4, Cancel)).Select(m => m.Subject).ShouldContain("Google sign-in was added to your Budget Tracker account");
         await using (var db = host.Database())
         {
             (await db.UserLogins.AsNoTracking().SingleAsync(l => l.UserId == userId, Cancel)).InboxProven.ShouldBeTrue();

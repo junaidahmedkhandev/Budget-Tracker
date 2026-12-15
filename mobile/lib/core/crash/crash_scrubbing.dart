@@ -27,8 +27,10 @@ SentryEvent scrubEvent(SentryEvent event, Hint hint) {
 }
 
 /// Keeps a breadcrumb's category, type, level and time. HTTP breadcrumbs keep
-/// the method, status code and the URL without its query. Console output is
-/// dropped entirely.
+/// the method, status code and the URL without its query, its fragment (an
+/// email link's token travels there, 2C plan §2.1) or its user info, and with
+/// every ID in its path (a session's, for example) replaced by `:id`.
+/// Console output is dropped entirely.
 Breadcrumb? scrubBreadcrumb(Breadcrumb? breadcrumb, Hint hint) {
   if (breadcrumb == null || breadcrumb.category == 'console') {
     return null;
@@ -39,11 +41,7 @@ Breadcrumb? scrubBreadcrumb(Breadcrumb? breadcrumb, Hint hint) {
     breadcrumb.data = {
       if (data['method'] != null) 'method': data['method'],
       if (data['status_code'] != null) 'status_code': data['status_code'],
-      if (url != null && url.hasScheme)
-        'url': url
-            .replace(query: '')
-            .toString()
-            .replaceFirst(RegExp(r'\?$'), ''),
+      if (url != null && url.hasScheme) 'url': _scrubUrl(url),
     };
   } else {
     breadcrumb.data = null;
@@ -51,3 +49,19 @@ Breadcrumb? scrubBreadcrumb(Breadcrumb? breadcrumb, Hint hint) {
   breadcrumb.message = null;
   return breadcrumb;
 }
+
+String _scrubUrl(Uri url) => Uri(
+  scheme: url.scheme,
+  host: url.host,
+  port: url.hasPort ? url.port : null,
+  pathSegments: [
+    for (final segment in url.pathSegments)
+      if (_id.hasMatch(segment)) ':id' else segment,
+  ],
+).toString();
+
+/// A UUID, or any long run of digits.
+final _id = RegExp(
+  '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+  r'[0-9a-fA-F]{12}|[0-9]{6,})$',
+);

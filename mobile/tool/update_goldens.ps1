@@ -9,9 +9,9 @@
   locally once Docker Desktop is installed. Review the changed images before committing them.
 
 .EXAMPLE
-  ./tool/update_goldens.ps1
+  powershell -NoProfile -ExecutionPolicy Bypass -File tool/update_goldens.ps1
 .EXAMPLE
-  ./tool/update_goldens.ps1 -Name 'AmountText'   # only tests whose name contains this
+  powershell -NoProfile -ExecutionPolicy Bypass -File tool/update_goldens.ps1 -Name 'AmountText'   # only tests whose name contains this
 #>
 [CmdletBinding()]
 param([string]$Name)

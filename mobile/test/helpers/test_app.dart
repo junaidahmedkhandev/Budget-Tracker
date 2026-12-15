@@ -7,12 +7,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/app/app.dart';
+import 'package:kitaab/core/auth/auth_providers.dart';
+import 'package:kitaab/core/auth/auth_secret_store.dart';
 import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/app_info.dart';
 import 'package:kitaab/core/config/app_version.dart';
 import 'package:kitaab/core/db/app_database.dart';
 import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
+import 'package:kitaab/features/app_start/application/set_aside_data.dart';
+
+import 'fake_set_aside_data.dart';
+import 'map_auth_secret_store.dart';
 
 /// The app version tests run as.
 const testAppVersion = AppVersion(1, 4, 0);
@@ -28,11 +34,14 @@ final testAppConfig = AppConfig(
 );
 
 /// A container like the one `main` builds, on an in-memory database, as if
-/// [settings] had been saved.
+/// [settings] had been saved. The set-aside data is [setAside], or none.
 ProviderContainer createTestContainer({
   AppDatabase? database,
   Map<String, String> settings = const {},
   AppConfig? config,
+  AppInfo appInfo = testAppInfo,
+  AuthSecretStore? authStore,
+  SetAsideData? setAside,
   List<Override> overrides = const [],
 }) {
   final db = database ?? AppDatabase(NativeDatabase.memory());
@@ -40,8 +49,12 @@ ProviderContainer createTestContainer({
     overrides: [
       appDatabaseProvider.overrideWithValue(db),
       initialSettingsProvider.overrideWithValue(settings),
-      appInfoProvider.overrideWithValue(testAppInfo),
+      appInfoProvider.overrideWithValue(appInfo),
       appConfigProvider.overrideWithValue(config ?? testAppConfig),
+      authSecretStoreProvider.overrideWithValue(
+        authStore ?? MapAuthSecretStore(),
+      ),
+      setAsideDataProvider.overrideWithValue(setAside ?? FakeSetAsideData()),
       ...overrides,
     ],
   );

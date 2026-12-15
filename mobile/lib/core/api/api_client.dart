@@ -1,4 +1,6 @@
 import 'package:dio/dio.dart';
+import 'package:kitaab/core/auth/auth_interceptor.dart';
+import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/app_info.dart';
 import 'package:kitaab/core/config/forced_update.dart';
@@ -16,12 +18,15 @@ const statusAppVersionUnsupported = 426;
 /// so the app shows the forced-update screen.
 class AppRequestInterceptor extends Interceptor {
   new({
+    required this.deviceId,
     required this.appVersion,
     required this.platform,
     required this.language,
     required this.onVersionUnsupported,
   });
 
+  /// This install's ID (`X-Device-Id`), read from secure storage once.
+  final Future<String> Function() deviceId;
   final String appVersion;
   final String platform;
 
@@ -31,8 +36,12 @@ class AppRequestInterceptor extends Interceptor {
   final void Function() onVersionUnsupported;
 
   @override
-  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+  Future<void> onRequest(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
     options.headers
+      ..['X-Device-Id'] = await deviceId()
       ..['X-App-Version'] = appVersion
       ..['X-Platform'] = platform
       ..['Accept-Language'] = language();
@@ -48,29 +57,39 @@ class AppRequestInterceptor extends Interceptor {
   }
 }
 
-/// The HTTP client for the API. Timeouts suit slow prepaid connections.
+/// The HTTP client for the API. Timeouts suit slow prepaid connections. It
+/// sends the device headers, then the session's access token
+/// ([AuthInterceptor]). Nothing logs requests or bodies (2C plan §3).
 @Riverpod(keepAlive: true)
 Dio apiClient(Ref ref) {
   final config = ref.watch(appConfigProvider);
   final info = ref.watch(appInfoProvider);
-  final dio =
-      Dio(
-          BaseOptions(
-            baseUrl: config.apiBaseUrl.toString(),
-            connectTimeout: const Duration(seconds: 15),
-            sendTimeout: const Duration(seconds: 30),
-            receiveTimeout: const Duration(seconds: 30),
-          ),
-        )
-        ..interceptors.add(
-          AppRequestInterceptor(
-            appVersion: info.version.toString(),
-            platform: clientPlatformName,
-            language: () => ref.read(appLocaleProvider).languageCode,
-            onVersionUnsupported: () =>
-                ref.read(forcedUpdateProvider.notifier).markUnsupported(),
-          ),
-        );
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: config.apiBaseUrl.toString(),
+      connectTimeout: const Duration(seconds: 15),
+      sendTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 30),
+    ),
+  );
+  dio.interceptors.addAll([
+    AppRequestInterceptor(
+      deviceId: () async {
+        final session = ref.read(authSessionProvider);
+        await session.load();
+        return session.deviceId;
+      },
+      appVersion: info.version.toString(),
+      platform: clientPlatformName,
+      language: () => ref.read(appLocaleProvider).languageCode,
+      onVersionUnsupported: () =>
+          ref.read(forcedUpdateProvider.notifier).markUnsupported(),
+    ),
+    AuthInterceptor(
+      session: () => ref.read(authSessionProvider),
+      dio: () => dio,
+    ),
+  ]);
   ref.onDispose(dio.close);
   return dio;
 }

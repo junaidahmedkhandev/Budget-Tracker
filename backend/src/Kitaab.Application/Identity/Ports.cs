@@ -144,6 +144,9 @@ public interface ISessionStore
     /// <summary>True when the account has ever had a session on this device (for the new-sign-in email).</summary>
     Task<bool> HasEverSignedInOnAsync(Guid userId, Guid deviceId, CancellationToken cancellationToken);
 
+    /// <summary>True when the account has ever had a session, on any device.</summary>
+    Task<bool> HasEverSignedInAsync(Guid userId, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<Session>> ListActiveAsync(Guid userId, CancellationToken cancellationToken);
 
     void Add(Session session);

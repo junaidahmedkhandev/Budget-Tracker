@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:kitaab/core/api/generated/models/remote_config_dto.dart';
+import 'package:kitaab/core/auth/auth_api.dart';
 import 'package:kitaab/core/config/app_version.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:meta/meta.dart';
@@ -46,7 +47,9 @@ bool isBelowMinimum(RemoteConfigDto config, AppVersion appVersion) {
 }
 
 /// Fetches `GET /v1/config` (PLAN §10.3) with the cached ETag and stores what
-/// comes back.
+/// comes back. The call is anonymous, also when signed in: it must not wait
+/// for a session refresh, which the server may refuse (a 426) or which may
+/// fail.
 class RemoteConfigRepository {
   new(this._dio, this._settings);
 
@@ -66,6 +69,7 @@ class RemoteConfigRepository {
         'appVersion': appVersion.toString(),
       },
       options: Options(
+        extra: const {authSkipExtra: true},
         headers: {if (cached?.etag != null) 'If-None-Match': cached!.etag},
         validateStatus: (status) =>
             status == 200 || (status == 304 && cached != null),

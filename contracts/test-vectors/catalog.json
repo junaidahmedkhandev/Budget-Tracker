@@ -11,6 +11,8 @@
     { "suite": "ids.uuidv5", "file": "ids/uuidv5.json", "stacks": ["csharp", "dart"], "fromPhase": 1 },
     { "suite": "ids.deterministic", "file": "ids/deterministic.json", "stacks": ["csharp", "dart"], "fromPhase": 1 },
     { "suite": "text.normalize", "file": "text/normalize.json", "stacks": ["csharp", "dart"], "fromPhase": 1 },
-    { "suite": "auth.password_policy", "file": "auth/password_policy.json", "stacks": ["csharp"], "fromPhase": 2, "dartFrom": "2C, the cases without password_common (PLAN §17.2)" }
+    { "suite": "auth.password_policy", "file": "auth/password_policy.json", "stacks": ["csharp", "dart"], "fromPhase": 2 },
+    { "suite": "auth.device_name", "file": "auth/device_name.json", "stacks": ["csharp", "dart"], "fromPhase": 2 },
+    { "suite": "auth.device_name_chars", "file": "auth/device_name_chars.json", "stacks": ["csharp", "dart"], "fromPhase": 2 }
   ]
 }

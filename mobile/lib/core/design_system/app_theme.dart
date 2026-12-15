@@ -1,3 +1,4 @@
+import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/design_system/typography.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +48,15 @@ ThemeData buildAppTheme({
     extensions: [colors, text],
     materialTapTargetSize: MaterialTapTargetSize.padded,
     visualDensity: VisualDensity.standard,
+    // The back button uses Lucide like every other icon (PLAN §12), pointing
+    // the way back in either direction.
+    actionIconTheme: ActionIconThemeData(
+      backButtonIconBuilder: (context) => Icon(
+        Directionality.of(context) == TextDirection.rtl
+            ? LucideIcons.arrow_right
+            : LucideIcons.arrow_left,
+      ),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: colors.background,
       foregroundColor: colors.onSurface,
@@ -66,6 +76,15 @@ ThemeData buildAppTheme({
       backgroundColor: isDark ? colors.surfaceContainer : colors.surface,
       indicatorColor: colors.primaryContainer,
       surfaceTintColor: Colors.transparent,
+      // Material's default pairs the selected icon with secondaryContainer;
+      // the indicator here is primaryContainer, so its icon is too.
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          color: states.contains(WidgetState.selected)
+              ? colors.onPrimaryContainer
+              : colors.onSurfaceVariant,
+        ),
+      ),
       labelTextStyle: WidgetStatePropertyAll(
         text.caption.copyWith(color: colors.onSurface),
       ),

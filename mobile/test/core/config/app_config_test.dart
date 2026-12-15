@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/app_version.dart';
@@ -15,6 +18,53 @@ void main() {
       expect(config.flavor, Flavor.dev);
       expect(config.apiBaseUrl, Uri.parse('http://10.0.2.2:8080'));
       expect(config.sentryDsn, isNull);
+    });
+
+    test('the committed dev config uses localhost (the phone over adb '
+        'reverse) and the dev web client ID (2C stop B); staging and prod '
+        'leave Google sign-in off', () {
+      final file = File('config/dev.json').readAsStringSync();
+      final defines = (jsonDecode(file) as Map<String, Object?>).map(
+        (key, value) => MapEntry(key, '$value'),
+      );
+      final config = parse(defines, nativeFlavor: 'dev');
+
+      expect(config.apiBaseUrl, Uri.parse('http://localhost:8080'));
+      expect(
+        config.googleServerClientId,
+        matches(RegExp(r'^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$')),
+      );
+      for (final flavor in ['staging', 'prod']) {
+        final other = File('config/$flavor.json').readAsStringSync();
+        expect(
+          jsonDecode(other),
+          containsPair('GOOGLE_SERVER_CLIENT_ID', ''),
+          reason: flavor,
+        );
+      }
+    });
+
+    test('keeps a Google web client ID, and refuses anything else', () {
+      final config = parse({
+        'FLAVOR': 'dev',
+        'API_BASE_URL': 'http://localhost:8080',
+        'GOOGLE_SERVER_CLIENT_ID': ' 123-abc.apps.googleusercontent.com ',
+      });
+      expect(config.googleServerClientId, '123-abc.apps.googleusercontent.com');
+      expect(
+        config,
+        isNot(
+          parse({'FLAVOR': 'dev', 'API_BASE_URL': 'http://localhost:8080'}),
+        ),
+      );
+      expect(
+        () => parse({
+          'FLAVOR': 'dev',
+          'API_BASE_URL': 'http://localhost:8080',
+          'GOOGLE_SERVER_CLIENT_ID': 'GOCSPX-a-client-secret',
+        }),
+        throwsA(isA<AppConfigError>()),
+      );
     });
 
     test('keeps a Sentry DSN when one is passed', () {

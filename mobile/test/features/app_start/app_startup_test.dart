@@ -1,23 +1,37 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:drift/drift.dart'
     show ApplyInterceptor, QueryExecutor, QueryInterceptor;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kitaab/app/app.dart';
+import 'package:kitaab/core/api/api_client.dart';
+import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/app_info.dart';
 import 'package:kitaab/core/config/app_version.dart';
 import 'package:kitaab/core/crash/crash_reporting.dart';
 import 'package:kitaab/core/crash/crash_scrubbing.dart';
+import 'package:kitaab/core/db/app_database.dart';
+import 'package:kitaab/core/db/database_connection.dart';
+import 'package:kitaab/core/db/database_key_record.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/errors/domain_rule_exception.dart';
+import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:kitaab/features/app_start/application/app_startup.dart';
+import 'package:kitaab/features/app_start/application/set_aside_data.dart';
 import 'package:kitaab/features/app_start/application/startup_failure.dart';
 import 'package:kitaab/features/app_start/presentation/database_error_screen.dart';
+import 'package:kitaab/features/app_start/presentation/restore_from_account_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import '../../helpers/map_auth_secret_store.dart';
 import '../../helpers/map_key_store.dart';
+import '../../helpers/test_app.dart';
 
 /// Every failure before the first frame ends on a screen and in a crash
 /// report that carries only a code (ADR-0002, ADR-0003): never an endless
@@ -75,6 +89,7 @@ void main() {
   }) => StartupServices(
     filesDirectory: filesDirectory ?? () async => files,
     keys: keys,
+    authStore: MapAuthSecretStore(),
     crashBackend: () => crash,
     appInfo:
         appInfo ??
@@ -84,6 +99,16 @@ void main() {
         ),
     openDatabase: openDatabase ?? openEncryptedDatabase,
     startFresh: startFresh ?? startFreshDatabase,
+    overrides: [
+      appConfigProvider.overrideWithValue(testAppConfig),
+      // The remote config, answered at once (no network in tests).
+      apiClientProvider.overrideWithValue(
+        Dio()
+          ..httpClientAdapter = FakeHttpAdapter(
+            (_) => FakeHttpAdapter.json(remoteConfigJson()),
+          ),
+      ),
+    ],
   );
 
   final retry = find.byKey(const Key('databaseError.retry'));
@@ -219,7 +244,7 @@ void main() {
       (crash.captured.last as ErrorWithCode).code,
       'database_unavailable:unexpected:StateError',
     );
-    expect(find.textContaining('Play Store'), findsOneWidget);
+    expect(find.textContaining('from Google Play'), findsOneWidget);
     for (var i = 0; i < 5; i++) {
       await tapAndSettle(tester, retry);
     }
@@ -273,6 +298,7 @@ void main() {
         StartupServices(
           filesDirectory: () async => files,
           keys: keys,
+          authStore: MapAuthSecretStore(),
           crashBackend: () => throw StateError(secret),
           appInfo: () async =>
               AppInfo(version: AppVersion.parse('1.0.0'), packageName: 'x'),
@@ -334,5 +360,177 @@ void main() {
       ).startFreshAfterFailedRetries,
       isNull,
     );
+  });
+
+  group('recovery (2C)', () {
+    /// Lets real file and database work run between frames until [done]. No
+    /// settling: the app's first screens may show a spinner.
+    Future<void> settle(WidgetTester tester, bool Function() done) async {
+      for (var i = 0; i < 200 && !done(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(done(), isTrue);
+    }
+
+    /// A database on disk with the app language saved in it.
+    Future<void> makeDatabase(WidgetTester tester, String language) async {
+      await tester.runAsync(() async {
+        final opened = await openEncryptedDatabase(
+          filesDirectory: files,
+          keys: keys,
+        );
+        final database = AppDatabase(opened.executor);
+        await LocalSettingsStore(database)
+            .write(SettingsKeys.language, language);
+        await database.close();
+      });
+    }
+
+    /// Sets the database aside and leaves a new one with [language].
+    Future<void> startFreshWith(WidgetTester tester, String language) async {
+      await tester.runAsync(() async {
+        final opened = await startFreshDatabase(
+          filesDirectory: files,
+          keys: keys,
+        );
+        final database = AppDatabase(opened.executor);
+        await LocalSettingsStore(database)
+            .write(SettingsKeys.language, language);
+        await database.close();
+      });
+    }
+
+    TextDirection direction(WidgetTester tester) =>
+        Directionality.of(tester.element(find.byType(Scaffold).first));
+
+    /// Stops the running app and closes its database, so the folder can go.
+    Future<void> stopApp(WidgetTester tester) async {
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(KitaabApp)),
+      );
+      final database = container.read(appDatabaseProvider);
+      // The work after the first frame (the remote config) finishes first.
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(database.close);
+    }
+
+    StartupServices failingOpen() => services(
+      openDatabase: ({required filesDirectory, required keys}) async =>
+          throw const DatabaseUnavailable(
+            DatabaseUnavailableReason.keyMismatch,
+          ),
+    );
+
+    testWidgets('Set aside and sign in sets the data aside, and the app opens '
+        'where it offers Sign in', (tester) async {
+      await makeDatabase(tester, 'en');
+      await start(tester, failingOpen());
+
+      await tapAndSettle(
+        tester,
+        find.byKey(const Key('databaseError.signInToRestore')),
+      );
+      await tester.tap(
+        find.byKey(const Key('databaseError.confirmSignInToRestore')),
+      );
+      await settle(
+        tester,
+        () => find.byType(RestoreFromAccountScreen).evaluate().isNotEmpty,
+      );
+
+      final setAside = await tester.runAsync(
+        () => listSetAsideDatabases(filesDirectory: files),
+      );
+      expect(setAside!.single.reason, SetAsideReason.startFresh);
+      expect(setAside.single.hasKey, isTrue);
+      await stopApp(tester);
+    });
+
+    testWidgets('a set-aside file restored from the error screen becomes the '
+        'data, and the app starts on it', (tester) async {
+      await makeDatabase(tester, 'ur');
+      await startFreshWith(tester, 'en');
+      await start(tester, failingOpen());
+
+      final setAsideButton = find.byKey(const Key('databaseError.setAside'));
+      await settle(tester, () => setAsideButton.evaluate().isNotEmpty);
+      await tester.tap(setAsideButton);
+      await settle(
+        tester,
+        () => find.byKey(const Key('setAside.0')).evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      await tapAndSettle(tester, find.byKey(const Key('setAside.0.restore')));
+      await tester.tap(find.byKey(const Key('setAside.confirmRestore')));
+      await settle(tester, () => find.byType(KitaabApp).evaluate().isNotEmpty);
+
+      // The restored data's own setting: Urdu.
+      expect(direction(tester), TextDirection.rtl);
+      final setAside = await tester.runAsync(
+        () => listSetAsideDatabases(filesDirectory: files),
+      );
+      expect(setAside!.single.reason, SetAsideReason.replaced);
+      await stopApp(tester);
+    });
+
+    testWidgets('a restore from the running app closes its database, then '
+        'starts again on the restored data, even while the work after its '
+        'first frame still runs', (tester) async {
+      await makeDatabase(tester, 'ur');
+      await startFreshWith(tester, 'en');
+      await start(tester, services());
+      expect(direction(tester), TextDirection.ltr);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(KitaabApp)),
+      );
+      final data = container.read(setAsideDataProvider);
+      final files = (await tester.runAsync(data.list))!;
+      RestoreOutcome? outcome;
+      await tester.runAsync(() async {
+        unawaited(data.restore(files.single.file).then((o) => outcome = o));
+      });
+      await settle(tester, () => outcome != null);
+
+      expect(outcome, isA<RestoreStarted>());
+      expect(find.byType(KitaabApp), findsOneWidget);
+      expect(direction(tester), TextDirection.rtl);
+      await stopApp(tester);
+    });
+
+    testWidgets('a restore whose file is gone is refused, and nothing '
+        'restarts', (tester) async {
+      await makeDatabase(tester, 'ur');
+      await startFreshWith(tester, 'en');
+      await start(tester, services());
+      final data = ProviderScope.containerOf(
+        tester.element(find.byType(KitaabApp)),
+      ).read(setAsideDataProvider);
+
+      final outcome = await tester.runAsync(
+        () => data.restore('kitaab.db.set-aside-missing'),
+      );
+
+      expect(
+        outcome,
+        isA<RestoreRefused>().having(
+          (refused) => refused.problem,
+          'problem',
+          SetAsideRestoreProblem.gone,
+        ),
+      );
+      expect(find.byType(KitaabApp), findsOneWidget);
+      expect(direction(tester), TextDirection.ltr);
+      await stopApp(tester);
+    });
   });
 }

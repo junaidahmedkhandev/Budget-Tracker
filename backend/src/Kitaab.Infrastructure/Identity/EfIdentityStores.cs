@@ -259,6 +259,9 @@ internal sealed class EfSessionStore(KitaabDbContext db) : ISessionStore
     public Task<bool> HasEverSignedInOnAsync(Guid userId, Guid deviceId, CancellationToken cancellationToken) =>
         db.Sessions.AnyAsync(s => s.UserId == userId && s.DeviceId == deviceId, cancellationToken);
 
+    public Task<bool> HasEverSignedInAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.Sessions.AnyAsync(s => s.UserId == userId, cancellationToken);
+
     public async Task<IReadOnlyList<Session>> ListActiveAsync(Guid userId, CancellationToken cancellationToken)
     {
         var sessions = await db.Sessions.AsNoTracking()

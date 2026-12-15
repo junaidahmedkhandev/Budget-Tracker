@@ -108,7 +108,7 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
         // and nothing is created or sent.
         var reserved = NewEmail("reserved");
         await EmailChangeFlowTests.ChangeAwayAsync(host, mail, reserved);
-        var reservedBefore = (await mail.WaitForAsync(reserved, 4, Cancel)).Count;
+        var reservedBefore = (await mail.WaitForAsync(reserved, 3, Cancel)).Count;
         var registerReserved = await client.PostAsJsonAsync("/v1/auth/register", new { email = reserved, password = IdentityHost.Password, locale = "en" }, Cancel);
         var registerFree = await client.PostAsJsonAsync("/v1/auth/register", new { email = NewEmail("free"), password = IdentityHost.Password, locale = "en" }, Cancel);
         registerReserved.StatusCode.ShouldBe(HttpStatusCode.Accepted);
@@ -143,14 +143,23 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
     }
 
     [Fact]
-    public async Task A_new_device_gets_the_new_sign_in_email_once()
+    public async Task A_second_device_gets_the_new_sign_in_email_once_and_the_first_sign_in_ever_gets_none()
     {
         await using var host = await IdentityHost.StartAsync(postgres, mail);
         var email = NewEmail();
-        await host.CreateVerifiedAccountAsync(mail, email);
+        (await host.App(Guid.CreateVersion7()).PostAsJsonAsync("/v1/auth/register", new { email, password = IdentityHost.Password, locale = "en" }, Cancel))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
         var phone = Guid.CreateVersion7();
+        var tablet = Guid.CreateVersion7();
 
+        // The app signs in right after registering.
         await host.LoginAsync(phone, email);
+        await host.LoginAsync(phone, email);
+        await host.DispatchOutboxAsync();
+        (await mail.WaitForAsync(email, 1, Cancel)).Select(m => m.Subject).ShouldBe(["Confirm your email for Budget Tracker"]);
+
+        await host.LoginAsync(tablet, email);
+        await host.LoginAsync(tablet, email);
         await host.LoginAsync(phone, email);
         await host.DispatchOutboxAsync();
 
@@ -187,7 +196,7 @@ public sealed class IdentityFlowTests(PostgresServer postgres, MailServer mail)
         await host.LoginAsync(phone, email, NewPassword);
 
         await host.DispatchOutboxAsync();
-        (await mail.WaitForAsync(email, 5, Cancel)).Select(m => m.Subject).ShouldContain("Your Budget Tracker password was reset");
+        (await mail.WaitForAsync(email, 3, Cancel)).Select(m => m.Subject).ShouldContain("Your Budget Tracker password was reset");
     }
 
     [Fact]

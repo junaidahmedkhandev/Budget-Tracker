@@ -95,13 +95,40 @@ final class KeyStoreWriteFailed implements Exception {
   String toString() => 'KeyStoreWriteFailed($platformCode)';
 }
 
-/// Where the database keys are kept. The app uses [SecureKeyStore]. There's
-/// no delete: an entry is never removed or overwritten (ADR-0002).
+/// Secure storage couldn't list its entries or delete one. Carries the
+/// operation and the plugin's code only.
+final class KeyStoreFailed implements Exception {
+  const new(this.operation, this.platformCode);
+
+  /// `list` or `delete`.
+  final String operation;
+  final String platformCode;
+
+  @override
+  String toString() => 'KeyStoreFailed($operation:$platformCode)';
+}
+
+/// Whether [name] is a database key entry: `db.key.v1`, or a newer
+/// `db.key.<stamp>.<hex>` (ADR-0002).
+bool isDatabaseKeyName(String name) => name.startsWith('db.key.');
+
+/// Where the database keys are kept. The app uses [SecureKeyStore]. An entry
+/// is never overwritten, and removed in one case only: the user deleted the
+/// set-aside file it opens, after a confirmation (ADR-0002 amendment, 2C).
 abstract interface class KeyStore {
   Future<StoredSecret> read(String name);
 
   /// Throws [KeyStoreWriteFailed] when the storage refuses.
   Future<void> write(String name, String value);
+
+  /// The names of every database key entry ([isDatabaseKeyName]), sorted,
+  /// for rebuilding a damaged key record. Throws [KeyStoreFailed] (`list`)
+  /// when the storage can't list them.
+  Future<List<String>> databaseKeyNames();
+
+  /// Removes [name]; nothing happens when it's absent. Only for the key of
+  /// a set-aside file the user deleted. Throws [KeyStoreFailed] (`delete`).
+  Future<void> delete(String name);
 }
 
 /// Android Keystore-backed storage (flutter_secure_storage 11.2.0). Its
@@ -151,6 +178,29 @@ class SecureKeyStore implements KeyStore {
       await _storage.write(key: name, value: value, aOptions: androidOptions);
     } on PlatformException catch (error) {
       throw KeyStoreWriteFailed(error.code);
+    }
+  }
+
+  /// The plugin has no call that lists names only: `readAll` decrypts every
+  /// entry (the sign-in secrets too), and only the names are kept. With
+  /// `resetOnError: false` an entry it can't decrypt fails the whole call
+  /// and deletes nothing.
+  @override
+  Future<List<String>> databaseKeyNames() async {
+    try {
+      final all = await _storage.readAll(aOptions: androidOptions);
+      return all.keys.where(isDatabaseKeyName).toList()..sort();
+    } on PlatformException catch (error) {
+      throw KeyStoreFailed('list', error.code);
+    }
+  }
+
+  @override
+  Future<void> delete(String name) async {
+    try {
+      await _storage.delete(key: name, aOptions: androidOptions);
+    } on PlatformException catch (error) {
+      throw KeyStoreFailed('delete', error.code);
     }
   }
 }

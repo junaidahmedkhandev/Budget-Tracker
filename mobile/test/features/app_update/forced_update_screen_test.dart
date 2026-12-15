@@ -27,6 +27,17 @@ void main() {
     expect(find.byType(NavigationBar), findsNothing);
   });
 
+  testWidgets('blocks the app from the first frame after an earlier 426 '
+      '(stop C, F1)', (tester) async {
+    await pumpApp(
+      tester,
+      settings: {SettingsKeys.unsupportedVersion: '$testAppVersion'},
+    );
+
+    expect(find.byType(ForcedUpdateScreen), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+
   testWidgets('no route gets past it', (tester) async {
     final container = await pumpApp(tester, settings: unsupported);
 

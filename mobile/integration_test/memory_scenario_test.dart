@@ -53,8 +53,11 @@ void main() {
       sample('round $round: every destination');
 
       await tapAndSettle(find.text('More').last);
-      await tapAndSettle(find.byKey(const Key('more.language')));
+      await tapAndSettle(find.byKey(const Key('more.settings')));
+      await tapAndSettle(find.byKey(const Key('settings.language')));
       await tapAndSettle(find.byKey(const Key('language.ur')));
+      // Back to More: its tab keeps the screen that was open.
+      await tapAndSettle(find.byType(BackButton));
       for (final tab in ['ہوم', 'لین دین', 'رپورٹس', 'مزید']) {
         await tapAndSettle(find.text(tab).last);
       }
@@ -84,8 +87,10 @@ void main() {
       // Urdu here, so the tooltip is translated.
       await tapAndSettle(find.byType(BackButton));
 
-      await tapAndSettle(find.byKey(const Key('more.language')));
+      await tapAndSettle(find.byKey(const Key('more.settings')));
+      await tapAndSettle(find.byKey(const Key('settings.language')));
       await tapAndSettle(find.byKey(const Key('language.en')));
+      await tapAndSettle(find.byType(BackButton));
       await tapAndSettle(find.text('Home').last);
     }
 

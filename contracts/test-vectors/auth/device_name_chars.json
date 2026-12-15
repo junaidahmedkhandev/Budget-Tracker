@@ -1,0 +1,11 @@
+{
+  "suite": "auth.device_name_chars",
+  "version": 1,
+  "description": "The code points of each Unicode category the device-name cleanup removes (auth.device_name step 1), as inclusive [first, last] ranges in decimal, surrogates excluded. They are .NET 10's data (CharUnicodeInfo.GetUnicodeCategory), which the server's rule uses: the C# runner lists every code point of the category and compares, so a .NET update that changes them fails here, and the Dart runner returns the app's own table, so the two can't drift (2C plan, R6). Cc: controls. Cf: format characters (soft hyphen, Arabic number signs, ZWSP, ZWNJ, ZWJ, bidi marks, embeddings, overrides and isolates, BOM, interlinear annotation, Egyptian hieroglyph format controls, tags...). Zl: U+2028. Zp: U+2029.",
+  "cases": [
+    {"name":"Cc","input":{"category":"Cc"},"expected":{"ranges":[[0,31],[127,159]]}},
+    {"name":"Cf","input":{"category":"Cf"},"expected":{"ranges":[[173,173],[1536,1541],[1564,1564],[1757,1757],[1807,1807],[2192,2193],[2274,2274],[6158,6158],[8203,8207],[8234,8238],[8288,8292],[8294,8303],[65279,65279],[65529,65531],[69821,69821],[69837,69837],[78896,78911],[113824,113827],[119155,119162],[917505,917505],[917536,917631]]}},
+    {"name":"Zl","input":{"category":"Zl"},"expected":{"ranges":[[8232,8232]]}},
+    {"name":"Zp","input":{"category":"Zp"},"expected":{"ranges":[[8233,8233]]}}
+  ]
+}

@@ -1,3 +1,5 @@
+import 'package:kitaab/core/auth/device_name.dart';
+import 'package:kitaab/core/auth/password_rule.dart';
 import 'package:kitaab/core/ids/deterministic_ids.dart';
 import 'package:kitaab/core/ids/uuid_v5.dart';
 import 'package:kitaab/core/money/currency.dart';
@@ -26,6 +28,18 @@ final Map<String, VectorRunner> dartRunners = {
   'ids.uuidv5': _uuidV5,
   'ids.deterministic': _deterministic,
   'text.normalize': _normalize,
+  'auth.password_policy': _passwordPolicy,
+  'auth.device_name': _deviceName,
+  'auth.device_name_chars': _deviceNameChars,
+};
+
+/// Expected errors a Dart runner doesn't check, by suite, with the reason.
+/// Those cases are reported as skipped, never as passed.
+const Map<String, Map<String, String>> dartSkippedErrors = {
+  'auth.password_policy': {
+    'password_common':
+        'Only the server has the common-password list (PLAN §17.2).',
+  },
 };
 
 final CurrencyTable currencies = CurrencyTable.fromJson(
@@ -186,3 +200,18 @@ Map<String, Object?> _normalize(Map<String, Object?> input) {
     },
   };
 }
+
+Map<String, Object?> _passwordPolicy(Map<String, Object?> input) => {
+  'normalizedLength': PasswordRule.check(input['password']! as String),
+};
+
+Map<String, Object?> _deviceName(Map<String, Object?> input) => {
+  'name': DeviceName.clean(input['name']! as String),
+};
+
+Map<String, Object?> _deviceNameChars(Map<String, Object?> input) => {
+  'ranges': [
+    for (final (first, last) in DeviceName.removedRanges[input['category']]!)
+      [first, last],
+  ],
+};

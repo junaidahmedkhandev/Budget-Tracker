@@ -20,9 +20,9 @@
   only with "USB debugging (Security settings)" on in Developer options, followed by `adb kill-server`.
 
 .EXAMPLE
-  ./tool/memory_check.ps1 -Device 88594fbf
+  powershell -NoProfile -ExecutionPolicy Bypass -File tool/memory_check.ps1 -Device 88594fbf
 .EXAMPLE
-  ./tool/memory_check.ps1 -SampleFile tool/test/fixtures/meminfo_api24.txt   # parser check only
+  powershell -NoProfile -ExecutionPolicy Bypass -File tool/memory_check.ps1 -SampleFile tool/test/fixtures/meminfo_api24.txt   # parser check only
 #>
 [CmdletBinding()]
 param(

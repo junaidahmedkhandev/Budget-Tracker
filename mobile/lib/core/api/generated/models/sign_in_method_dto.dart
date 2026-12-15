@@ -4,6 +4,7 @@ class SignInMethodDto {
   const SignInMethodDto({
     required this.provider,
     required this.displayName,
+    required this.inboxProven,
     this.additionalProperties = const {},
   });
 
@@ -14,6 +15,7 @@ class SignInMethodDto {
     return SignInMethodDto(
       provider: json["provider"] as String,
       displayName: json["displayName"] as String?,
+      inboxProven: json["inboxProven"] as bool,
       additionalProperties: {
         for (final entry in json.entries)
           if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -25,7 +27,9 @@ class SignInMethodDto {
 
   final String? displayName;
 
-  static const _knownKeys = <String>{"provider", "displayName"};
+  final bool inboxProven;
+
+  static const _knownKeys = <String>{"provider", "displayName", "inboxProven"};
 
   final Map<String, Object?> additionalProperties;
 
@@ -34,5 +38,6 @@ class SignInMethodDto {
       if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
     "provider": this.provider,
     "displayName": this.displayName,
+    "inboxProven": this.inboxProven,
   };
 }

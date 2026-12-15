@@ -2,26 +2,38 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-12): all 2B2 pushes are done** on `phase-2-backend-deletion` (created from `main` at
-  `a25e9c2`, the merge commit of PR #10, 2B1; CI #28 and security #46 green there), **plus push 6** (2026-12-12:
-  the Microsoft packages to 10.0.16 for three new NuGet advisories, and the Urdu quotes; see "NuGet advisories
-  of 2026-12-12" below). **PR #11 waits** for two things: Microsoft's rebuilt `aspnet:10.0.16-noble-chiseled-extra` image (the only failing CI step is the image
-  scan's CVE-2026-136270 in `libc6`; see the next bullet but one), and **the owner's review of the emails** (the
-  "emails" artifact, Urdu included). **Revisit on Monday 14 December 2026.** 2C (the app) starts only after the
-  merge; the owner merges.
-- **2B is split into two PRs** (owner, 2026-12-07; the plan is under "2B plan" below):
-  - **2B1** on `phase-2-backend-account`: Google sign-in, re-auth, `/v1/me`, password and email changes
-    (with the revert link), entitlements. **Merged** (PR #10, `a25e9c2`).
-  - **2B2** on `phase-2-backend-deletion`: `DELETE /v1/me`, the "Keep my account" restore, the revert
-    cancelling a deletion, the deletion emails, the purge and the retention jobs. **Its approved plan is
-    under "2B2 plan" below**; it changes parts of the 2B plan's deletion section.
-- **Next step**: nothing to build. At the start of every session (and every push), check the MCR digest below; when
-  it changes, pin it in its own `build(deps)` commit and read CI. After each push Claude reads CI with `gh`,
-  reports, and stops for the owner's review. Don't start 2C and don't merge.
+- **Current state (2026-12-16): 2C (the app's sign-in) is done** on `phase-2-app-auth`, PR #12 (a draft), and waits
+  for the owner's review and merge. What it delivered, what moved and what stays open is under "2C close-out" below;
+  the history of its pushes is under "2C resume notes" after it.
+- **2A and 2B are merged**: 2B1 as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`). The rebuilt aspnet image is PR #21
+  (`7a697cf`).
+- **Next step**: the owner reviews push 7, gives PR #12 its title and description, marks it ready and merges it, then
+  deletes the branch. Claude never merges. After that:
+  1. **The open Dependabot PRs (#13–#20)** are untouched until 2C is merged (owner, 2026-12-16); then they're looked at.
+  2. **2D, onboarding** (`phase-2-app-onboarding`, from `main` after the merge): Claude reads this file, PLAN §19 Phase 2
+     items 5, 6, 8 and 9, PLAN §11.2 and §14 and the spec's sections, and writes **the 2D plan in plan mode**; the
+     owner approves it before any code. Its scope is row 2D of the Phase 2 plan's table, plus what 2C left to it
+     ("2C plan", "Left to"): step 4 opens 2C's sign-in screens, and `sign_up_completed` and `sign_in_completed` are
+     wired into 2C's success points. The owner's input for it: the PostHog EU project key.
+- **Watch: Home's memory**, measured again at the end of 2D with `tool/memory_check.ps1` (owner, 2026-12-16): 92.8 MiB in
+  Phase 1, 99 at stop C, 104 at stop C2, of a 110 MiB budget (`Code` +4.1 and `Private Other` +4.0 are most of it).
+- **Open item: the "Transactions" tab label wraps** as "Transaction / s" at 360 dp (English; seen in the goldens,
+  older than push 6d; owner, 2026-12-15).
+- **The rules for every push**: after it Claude reads CI with `gh`, reports and stops for the owner's review. Never
+  merge, never force-push, new commits only (no amend).
+- **Open item: CI's licence gate doesn't check Android (Gradle) libraries** (ADR-0030, owner 2026-12-14). It
+  checks NuGet and Dart packages only. A Gradle licence check is a follow-up, not built in 2C; until then, every
+  plugin update that changes the Android dependency tree is checked by hand (ADR-0014 amendment).
 - **At the start of every session and every push** (owner, 2026-12-09): read the MCR digest of
-  `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. While it's `ec3eec86…`, the image scan fails
-  on CVE-2026-136270 (`libc6`; see "CI #30 on push 2c"). When it changes, pin the new digest (and the SDK image's,
-  if that changed) in its own `build(deps)` commit, and say in the report whether it changed.
+  `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`. `backend/Dockerfile` pins
+  `d423e62c…` since PR #21 (2026-12-16), which fixed the image scan (CVE-2026-136270 in `libc6`, red since "CI #30 on
+  push 2c"). Read the SDK image's digest (`mcr.microsoft.com/dotnet/sdk:10.0.405-noble`, pinned at `8e275ae1…`) too, and
+  say in the report whether either changed.
+  **Where the new digests go** (owner, 2026-12-14): never on a feature branch. When the aspnet digest changes,
+  both digests go into one `build(deps)` change on a branch `build/aspnet-rebuild` made from `main`, for its own
+  PR (the owner opens it). The SDK digest alone changing pins nothing.
+  - The SDK digest changed twice during 2C (`aff8e563…` → `90e7fd8e…` → `8e275ae1…`) and was pinned only with the
+    aspnet rebuild.
 - **GitHub CLI**: installed (2.106.1) and signed in with a **read-only token** (owner, 2026-12-12), but not
   on the PATH of Claude's shells. Claude runs it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read
   CI. If it can't read CI, tell the owner, who sends the log zip.
@@ -33,6 +45,477 @@
   recorded 2026-12-07 from PR #9's CI run summary ("Password hashing"), copied exactly by the owner:
   `One PBKDF2-HMAC-SHA512 hash at 210,000 iterations: median 109 ms of 5 (4 processors, Unix)`.
   This is CI's CPU, not staging's: staging measures again in Phase 4 (PLAN §19 Phase 4).
+
+### 2C close-out (2026-12-16)
+
+- **Delivered** (PLAN §19 Phase 2, the device side of items 1–3, 11, 13 and 14): email and password sign-in and
+  sign-up, the five email links (opened or pasted), tokens, refresh and sessions on the device, the re-auth sheet,
+  change and add password, change email, Google sign-in (continue, add, remove, confirm), sign-out, account deletion,
+  Settings › Account, the database error screen's recovery, and the scrubbing tests. Backend: B1 (`inboxProven`), no
+  "New sign-in" email for an account's first sign-in, and the device-name rule in the Domain. B2 (`azp`) wasn't
+  needed. CI: the "App against the API" job.
+- **Checked on the phone** at stop C and stop C2 (`88594fbf`, Android 13); F1–F9 and F11 fixed, F10 accepted.
+- **Left to later, as planned** ("2C plan", "Left to"): onboarding, consent and the sign-in events (2D); app lock (2E);
+  the website pages and obfuscation (2F); the resync, guest upgrade and the real app ID (Phase 3); App Links and the
+  staging Google client (Phase 4); "Download my data first" (Phase 6).
+- **Still open**: the items under "Unverified items"; the wrapped "Transactions" tab label; CI's licence gate and
+  Gradle libraries (ADR-0030); the watch on Home's memory (resume point).
+- **Exit code 139, explained** (the owner's question; nothing changed). When the database is down at start, Hangfire's
+  registration of the recurring jobs fails after its retries (about 68 s), and the exception ends `Program` before the
+  API listens. .NET prints the exception and aborts itself with SIGABRT, which is normally exit code 134. In the
+  container the API is process 1, and Linux doesn't apply a signal's default action to process 1 from inside its own
+  container, so SIGABRT does nothing; the C library then stops the process with an instruction programs may not run, which
+  the kernel does enforce as SIGSEGV: 128 + 11 = 139. Seen on this PC (2026-12-16): the same image and the same refused
+  database exit 134 with an init process as process 1 (`init: true`); a missing setting (the Data Protection
+  certificate) does the same, 139 without and 134 with. The C library step is from how glibc's `abort()` works, not
+  traced here. **It doesn't matter**: it's non-zero either way, so the host sees a failed start and restarts or keeps
+  the old version, and the log has the whole exception first. It isn't a memory fault, nor out of memory (137).
+  When reading a 139 from this API, look for "Unhandled exception" in the log.
+
+### 2C resume notes, before the close-out (kept for reference)
+
+- **Current state (2026-12-12): 2C (the app's sign-in) has started** on `phase-2-app-auth`, created from `main`
+  at `2d5accb` (the merge commit of PR #11, 2B2; see "2B2 close-out" below). **Push 1 is the approved plan and
+  the records** (docs only). The plan is under "2C plan" below; its progress table is "2C progress".
+- **2B is done**: 2B1 merged as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`). Phase 2's backend identity work
+  is finished; 2C–2F are app and website work, plus the small backend changes each plan lists (2C: B1).
+- **Push 1 is on PR #12** (`71323bf`): CI #38 green (Changed areas `backend=false mobile=false`; Backend and Mobile
+  skipped), security #56 green.
+- **Stop A is done** (2026-12-13): the owner's setup after the Windows reinstall, the first build, and the new
+  debug key's fingerprints are under "Development machine" → "After the Windows reinstall". The owner backs up
+  the keystore outside the repo and makes the Google dev clients (needed at stop B). That record is a local
+  commit that goes up with push 2.
+- **Push 2 (the auth core) is pushed** (2026-12-13), with stop A's records: see row 2 of "2C progress";
+  the owner reviewed it ("fine") with two fixes, done in push 3.
+- **Push 3 (the email and password screens) is pushed** (2026-12-13): see row 3 of "2C progress"; the owner
+  reviewed it ("fine").
+- **Push 4 (B1, re-auth and the account actions) is pushed** (2026-12-14): see row 4 of "2C progress"; the
+  owner reviewed it ("fine"), with one wording fix (`changeEmailSent`), done in push 5.
+- **Stop B is done** (2026-12-14): the Google dev clients are in `infra/.env` (git-ignored) and
+  `mobile/config/dev.json`. A real Google sign-in on the phone passed the server's `azp` check, so **B2 isn't
+  needed** (see the log).
+- **Push 5 (Google sign-in) is pushed** (2026-12-14): see row 5 of "2C progress". The Google Play services
+  libraries it brings in are allowed by the owner under ADR-0030 (amending ADR-0014). The owner reviewed it
+  ("fine") with three fixes, done before push 6.
+- **Push 6 (the database error screen's recovery) is pushed** (2026-12-14), after the owner's three push 5 fixes
+  in their own commits (see the log): see row 6 of "2C progress". The owner reviewed it with two fixes, done in
+  push 6b.
+- **Push 6b (the owner's push 6 review) is pushed** (2026-12-14): the key check runs on scratch copies, never
+  on the real files, and the recovery texts no longer promise books from the account before sync. See row 6b
+  of "2C progress". The owner reviewed it ("fine") with two changes, done in push 6c.
+- **Push 6c (the owner's push 6b review) is pushed** (2026-12-14): the error screen's "Sign in to restore" now
+  reads "Set aside and sign in", and the restore screen's icon no longer suggests a download. See row 6c of
+  "2C progress". The owner reviewed it ("fine").
+- **Stop C (the phone session) is done** (2026-12-15): results, findings F1–F10, N1 and Q1 under "2C stop C
+  results". No app code was changed. The owner reviewed it with ten fixes, done in push 6d.
+- **Push 6d (the owner's stop C review) is pushed** (2026-12-15): F1–F9 and Q1, each in its own commit; F10
+  accepted, N1 already planned (PLAN §10.4). See row 6d of "2C progress".
+- **Stop C2 (the short phone check) is done** (2026-12-16): results, F11 and the other changes for push 7 under
+  "2C stop C2 results". No app code was changed. **Reviewed by the owner: fine** (2026-12-16).
+- **Microsoft rebuilt the aspnet image** (seen 2026-12-16): `aspnet:10.0.16-noble-chiseled-extra` is now `d423e62c…`
+  (was `ec3eec86…`; built 2026-12-15), with `libc6` 2.39-0ubuntu8.13, the version that fixes CVE-2026-136270 (read in the
+  image's own package list). The SDK image is still `8e275ae1…`. **Pinned on
+  `build/aspnet-rebuild`** (from `main` at `2d5accb`; commit `f6364f5`, `backend/Dockerfile` only; pushed 2026-12-16).
+  Trivy 0.77.0 with CI's flags: nothing on the new image, the CVE on the old base. Integration 342, 0 failed, 0 skipped;
+  compose and the migration bundle fine. **Merged by the
+  owner as PR #21** (`7a697cf`, 2026-12-16; CI #58 and security #77 on `main` green) and into this branch in push 7.
+- **For push 7** (the owner's answers, 2026-12-15 and 2026-12-16; **done**, row 7 of "2C progress"):
+  1. The Urdu time shows "AM"/"PM", not intl's "a"/"p".
+  2. The rate-limit test (`A_rate_limit_answers_429…`) must not depend on port 5432 or take nearly 60 s. Why the first
+     request waits about 58 s for the database, and whether a real API that starts while its database is down makes
+     every request wait like that, is explained to the owner before anything outside the tests changes.
+  3. F11: a wait under a minute shows seconds; from a minute up, whole minutes, rounded up; in English and Urdu.
+  4. The "Scrim" label becomes "Close" / "بند کریں", and every other sheet and dialog is checked. **An automatic check
+     too**, because TalkBack on the re-auth sheet wasn't really heard: a widget test that every tappable item on Sign in
+     and the re-auth sheet has a sensible label, in English and Urdu (Flutter's `labeledTapTargetGuideline`), and that no
+     "Scrim" label is left.
+  5. The scripts' commands are documented as `powershell -NoProfile -ExecutionPolicy Bypass -File …`.
+  6. The delete question in Set-aside data doesn't mention a key when the entry has none (English and Urdu).
+  7. "Google Play" in place of "پلے اسٹور" and "the Play Store" on the "something went wrong" data error.
+  8. `main` is merged into this branch, once the owner has merged the image PR. Then the close-out docs.
+
+### 2C progress (branch `phase-2-app-auth`)
+
+| Push | Contents | Local checks | CI |
+|---|---|---|---|
+| 1 | The approved 2C plan (below); the 2B2 close-out records; the ADR-0016 amendment (the placeholder app ID through 2C, the real one before Phase 3's first Play upload); PLAN §10.2 (register, then sign in), §10.5 (the 409 row's misplaced parenthesis), §19 Phase 3 item 11 and Phase 6 item 9, §20; the development machine after the Windows reinstall. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | the invisible-character check, `ci_changes_test.sh` | PR #12 (`71323bf`): **CI #38 green** (Changed areas `backend=false mobile=false`; Backend and Mobile skipped; "CI result" passed) and **security #56 green** |
+| 2 | **The auth core.** Backend: the device-name rule moves to `Kitaab.Domain/Identity/DeviceNames.cs` (`AuthEndpoints.IsValidDeviceName` calls it); a lone surrogate is now refused explicitly (before, `EnumerateRunes` turned it into U+FFFD and it passed). Contracts: `auth.device_name` (27 cases: the four cleaning steps in its description) and `auth.device_name_chars` (.NET 10's Cc, Cf, Zl and Zp ranges, checked by a C# test over every code point, so Dart's table can't drift; .NET 11 gives the same ranges); `auth.password_policy` now runs in Dart too (`password_common` skipped there: only the server has the list). App (`lib/core/auth`, `lib/core/api`): the device ID and the session in secure storage (the refresh token, never the access token; a damaged or unreadable entry is replaced, never fatal), `AuthSession` (single-flight refresh 60 s before expiry, one immediate retry with the same token after a lost answer for the grace, a generation check so an answer after sign-out is dropped; reuse, invalid or revoked → signed out, `auth_account_deactivated` → signed out as deleted), `AuthInterceptor` (Bearer, one retry after `auth_token_expired`/`auth_token_invalid`, never for a call with `X-Reauth-Token`), `AuthApi` (every 2C endpoint), `AuthService` (the device in each sign-in, one ASCII-only retry on `device_name_invalid`, best-effort logout with a 5 s limit), `ApiProblem` and the `error*` texts (29 keys, en and ur) for every 2C code; `X-Device-Id` on every request; the startup loads the session after the first frame. Crash scrubbing: an HTTP breadcrumb's URL keeps only scheme, host, port and path, with UUID and long-number segments replaced by `:id` (no query, fragment or userinfo). `config/dev.json` → `http://localhost:8080` and `GOOGLE_SERVER_CLIENT_ID` (empty in all three files, so the Google button stays hidden until stop B); `AppConfig` checks the ID's form. `tool/dev_phone.ps1` (adb reverse for 8080 and 8025, then `/health/ready` on the PC and through the phone). Tests: `test/api/auth_flow_api_test.dart` (tag `api`, 8 ordered tests against the real API and Mailpit), the scrubbing test (every flow, success and failure, through the real `scrubEvent`; no `LogInterceptor`). CI: `ci_changes.sh`'s `app_api` output (true when backend or mobile is), `ci.yml` calls `mobile.yml` with `checks` and `app_api` inputs, and `mobile.yml`'s new job **"App against the API"** (compose with the API, then `flutter test --tags api`). **Deviation from the plan's wording**: the `api` tag isn't excluded in `dart_test.yaml`, because package:test's `exclude_tags` wins over `--tags`; the tests skip themselves unless `KITAAB_API_URL` is set. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | backend: build (0 warnings), format, unit 667, architecture 10, the coverage gate (passed); the API image, then **integration 342 (none failed or skipped)** with `CI=true` and the image; compose up with the migrations and the API (all healthy, `minSupportedVersion` 0.1.0), the bundle again (no migration, 155 currencies), down. Mobile: format, analyze clean, generated code current, **628 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%, goldens dry run 168; **`flutter test --tags api` against compose: 8 passed** (the last test waits about 60 s for the sign-in limit, 10/min per IP, through `Retry-After`); `tool/dev_phone.ps1` on the phone `88594fbf`: the API answers 200 through the phone, and with compose down it exits 1. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20, memory parser 5; `check_scripts_test.sh` 52 and `ci_tools_test.sh` 11 in an `ubuntu:24.04` container, because the Git for Windows installed after the reinstall has no `unzip`. The invisible-character check after `git add` | see the log |
+| 3 | **The email and password screens.** App (`lib/features/account`, `lib/features/settings`): **Sign in**; **Create account** (one tap registers, then signs in automatically; a refused sign-in, whatever its reason, opens the same Check your email screen: the accepted leak in PLAN §10.2 "Register, then sign in" is the only difference between addresses); **Forgot password**; **Check your email** (the same text for every address, reason and answer, 429 included, and no link lifetime, because Create account can send a 24 h verify link, a finish-sign-up link, the "already registered" notice, a "Keep my account" link or nothing, and Forgot password a 1 h reset link, a "Keep my account" link or nothing (`Register.cs`, `PasswordReset.cs`): "If one arrives, open it and follow its steps. The email says how long its link works"; Send again asks the same endpoint again: resend after sign-up, forgot after Forgot password); **the verify banner** (Home and Settings › Account: the PLAN §10.2 risk in its text, Send the link again, Paste the link); **Paste the link**; **the five link screens** (verify and confirm run at once; reset and restore ask for a new password; revert asks first; `verify_requires_sign_in` offers Sign in, then tries again signed in, and Forgot password; `token_invalid` on reset offers Forgot password; reset and revert sign this device out when it was that account); **Settings** (minimal: one row, Account, reached from a new first row in More); **Settings › Account** (read-only until push 4: the address and whether it's confirmed, the sign-in methods, Sessions, Sign out with a confirmation; offline it shows the cached `/v1/me`, never another account's); **Sessions** (this device first and without a sign-out, sign out one other device or all of them, each confirmed); **`PATCH /v1/me {locale}`** on a language change while signed in (offline, kept and sent with the next refresh). Every form counts down a 429 from `Retry-After` and shows field codes under their fields. **Links** (owner's additions a and b): the router's first step moves a link into an in-memory holder (`PendingEmailLink`) and goes to the bare path, before any page is built; it takes the whole URL (what Flutter 3.50.1's Android embedding sends: `intent.getData().toString()`, since flutter/engine#41836) and the path-only form (`/reset-password#u=…&t=…`, what older embeddings sent), with the same checks, and refuses anything else; pasted text must be the whole URL; the link screen takes it once and drops it when it closes; deep linking is on (no `flutter_deeplinking_enabled` in the manifest, so the embedding's default, true); `MainActivity` drops the intent's data after Flutter reads it (`onStart`), and before Flutter can read it on a launch from Recents or a recreated activity; the dev flavor's intent filters (`src/dev/AndroidManifest.xml`: `http://localhost:8080`, the five paths); the paste field doesn't let the keyboard learn and reads the clipboard only on a tap; after a pasted link succeeds, the clipboard is emptied through the `kitaab/platform` channel (`clearPrimaryClip` on API 28+, an empty clip below). Design system: `PasswordField`, `NoticeBanner`, `ProgressButton` (in the gallery), and `AppTextField`'s new options. Theme: the app bar's back button is Lucide's arrow (`arrow_right` in RTL), like every other icon; the default Material arrow was the only Material icon on these screens. **Goldens**: 128 new images (13 screens and the 3 new components, 8 variants each), made in local Docker with `tool/update_goldens.ps1`; of the existing images only the 8 of More changed (its new first row, Settings); Home's and every other image came out byte-identical. **Push 2's two fixes**: the comment in `test/api/auth_flow_api_test.dart` (3 calls under the account-email limit each run, 5 an hour per IP and 3 per address; restart the api container before a second run within the hour), and `errorAuthLinkRequiresVerification` (en and ur) now says what the `google_link_reset` email does. The api test now reads Mailpit's links with the app's own parser. **Found and fixed while testing**: (1) a failing `device_info_plus` call made sign-in throw; the name now falls back to the platform's (`android`); (2) the reset and restore screens set state while closing; (3) the banner made Home overflow in Urdu at 200 % text: Home now scrolls (the existing Home images are unchanged); (4) with no cached profile, a start signed in didn't fetch the account, so Home showed no banner until Account was opened: it's fetched once at start; (5) the forced-update test "a 426 during use…" hung: `AuthSession`'s stream is synchronous, so the first session load (inside `tester.runAsync`, by the request interceptor) ran the new `AccountProfile` listener in the fake-async zone, whose database deletes then waited for fake-zone microtasks that `runAsync` never runs, and the config refresh's own database write queued behind them; a sign-out now clears the cache only when something is stored, so a start with nothing cached writes nothing. **The owner's finding before the push**: the router took only the whole URL, so a path-only location would have lost its token; fixed as above, with tests for both forms at a cold start and while running, in the router and the scrubbing test. **Deviations from the plan's wording**: the link and the check-email address live in in-memory holders (Riverpod, never saved); the intent is cleaned by `MainActivity` itself, with no call from Dart. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **739 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 296 made and compared in local Docker (`tool/update_goldens.ps1`, Linux), dry run 296; **`flutter test --tags api` against compose: 8 passed** (a fresh api container; the emailed links read with `EmailLink.fromUri`), then compose down; `flutter build apk --flavor dev --debug` (the Kotlin and the dev manifest compile; the merged manifest has the five-path filter and no `flutter_deeplinking_enabled`). No backend change, so no Docker checks for the backend. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20, memory parser 5; `check_scripts_test.sh` 52 and `ci_tools_test.sh` 11 in an `ubuntu:24.04` container. The invisible-character check after `git add` | see the log |
+| 4 | **B1, re-auth and the account actions.** **B1** (its own commit, `27e4b30`): `GET /v1/me`'s `providers[]` gains `inboxProven` (the link's `identity.user_logins.inbox_proven`; always false for `password`, and for `removedSignInMethods`, which only lists unproven links), an additive response field; unit tests, integration tests (own Gmail true; another address false, and that link is what the next password change removes; false after an email change), `openapi.json` and the mobile DTOs regenerated, PLAN §10.3 records it. App (`lib/features/account`): **`AccountActions`** (application layer): one re-auth, then the call once with the token held in one local variable: never stored, never sent again, whatever the answer (a lost answer, a 403 `auth_reauth_required`, a 401 `auth_token_expired`: the interceptor doesn't retry it either); every outcome is a step (done, the re-auth failed, the call failed, the session ended). **The re-auth sheet** (over the whole app): the password; a wrong one says only "That password isn't right." (no count of tries, en and ur, checked by a test); the fifth (`auth_session_revoked`) signs this device out through push 2's path and the sheet closes; `auth_reauth_required` keeps it open for one new re-auth with a new token; a 429 counts down; offline says so and sends nothing. An account without a password confirms with Google, which isn't in the app until push 5, so the sheet says Google sign-in isn't available (no such account can be signed in on a phone before push 5). **Change password / Add a password** (`POST /v1/me/password`): the rule checked before the re-auth; before, a warning for each Google sign-in that isn't inbox-proven (B1); after, what was removed (`removedSignInMethods`) and that every other device was signed out; field codes under the field; an unconfirmed address shows the verify banner instead of the form. **Change email** (`POST /v1/me/email`): the answer is 202 for every address (`EmailChange.cs`: a free address gets the confirm link, a taken one gets no link and its holder a notice, a reserved one nothing; the current address always gets a notice), so the text afterwards depends only on what was typed and promises no link: "Check {new} for an email from us, and follow its steps to confirm the change. Until it's confirmed, your email stays {old}. We also sent a notice about this request to {old}." **Delete account** (PLAN §11.2 wireframe 10, without "Download my data first" until Phase 6): what happens, then the re-auth and `DELETE /v1/me`; on 202 this device signs out as deleted (no logout call: the server already ended every session). **The deleted-account screen**: opened by the router whenever the session ends as deleted (deleted here; `auth_account_deactivated` from a refresh or any call), and by the sign-in screen when a sign-in is refused as deleted (the server says so only after the right password); its text is true in every case (removed for good 30 days after the deletion; the deletion email's link keeps it with a new password; Forgot password sends the link again). The deleted notice on Home gets "What now?". **Settings › Account** gains Change email, Change password (or Add a password), a notice for each unproven Google sign-in, and Delete account. Action screens show the signed-out notice in place when the session ends on them (`AccountGate`); they never navigate on their own. Design system: `ProgressButton(destructive:)` and `SettingsTile(destructive:)` (the theme's error colors), in the gallery. **The owner's Urdu fix**: "Google" in Latin letters in `errorVerifyRequiresSignIn`, and in the four other push 2 texts that also wrote گوگل (`errorAuthSocialTokenInvalid`, `errorAuthLinkRequiresSignIn`, `errorAuthProviderConflict`, `errorAuthProviderUnavailable`): push 3's report and log were wrong to say only one did; a test now checks that no Urdu text and no Urdu email writes گوگل. **Goldens**: 56 new images (7 screens × 8: the Google warning, the re-auth sheet, password done, change email and its answer, delete account, the deleted-account screen), made in local Docker; existing images changed: `progressbutton` and `settingstile` (8 each: the new destructive samples), `account_google_only` and `account_password_and_google` (8 each: the new rows), `account_unverified` (the 4 at 1x; at 2x the banner keeps the new rows below the fold), `link_verify_requires_sign_in` (the 4 RTL: Google in Latin letters). **The api test** now runs the password change and the deletion through `AccountActions`, waits out a 429 on the re-auth step, and checks `inboxProven` on the real `/v1/me`; still 3 calls under the account-email limit per run. **Deviation from the plan's wording**: "Offline: the button is disabled with a reason" became "the re-auth fails offline with the offline message and nothing is sent": the app has no connectivity package and the plan adds none. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | backend: build (0 warnings), format, unit 667, architecture 10, the coverage gate (passed); the API image, then **integration 343 (none failed or skipped)** with `CI=true` and the image; compose up with the migrations and the API (all healthy, `minSupportedVersion` 0.1.0), the bundle again (no migration, 155 currencies). Mobile: format, analyze clean, generated code current (build_runner, gen-l10n, swagger_parser), **776 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 352 made and compared in local Docker, dry run 352; **`flutter test --tags api` against compose: 8 passed** (a fresh api container), then compose down. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20, memory parser 5; `check_scripts_test.sh` 52 and `ci_tools_test.sh` 11 in an `ubuntu:24.04` container. The invisible-character check after `git add` | see the log |
+| 5 | **Google sign-in.** Stop B first (2026-12-14): the dev web and Android client IDs in `infra/.env` (git-ignored) and the web one in `config/dev.json` (`GOOGLE_SERVER_CLIENT_ID`; `config/README.md` and `app_config_test.dart` now expect it in dev, and staging and prod stay empty); a real sign-in on the phone passed the server's `azp` check, so **no B2**. **The dependency**: `google_sign_in` 7.2.0 (BSD-3-Clause) and its federated packages; on Android it brings Google libraries under the Android Software Development Kit License, allowed by the owner in **ADR-0030** (amending ADR-0014; the list is under "Dependencies added"). App: **`GoogleIdTokens`** (`lib/core/auth/google_id_tokens.dart`, the only file that uses the plugin): `initialize(serverClientId:)` once with the web client ID (retried after a failure); closing the chooser is no answer and shows nothing; the plugin's configuration, provider and UI-unavailable codes become the app-only code `google_unavailable` (the same text as the server's `auth_provider_unavailable`), anything else, a `PlatformException` or an empty token `google_failed`; only the code is kept (the plugin's exceptions and `GoogleSignInAuthentication.toString()` can carry the token or an address), and debug builds print the code name only; without a client ID the Google buttons are hidden. **Continue with Google** on Sign in and Create account (`POST /v1/auth/google` with the device and locale): every server code shows its own push 2 text (`auth_link_requires_sign_in`, `auth_link_requires_verification`, `auth_provider_conflict`, `auth_sign_in_conflict`, `auth_social_token_invalid`, `auth_provider_unavailable`), which says no more than the code does (no account enumeration); `auth_account_deactivated` opens the deleted-account screen. **Settings › Account › Google sign-in** (the Google row now opens it): **Add** (verified accounts only; choose the Google account first, then the password re-auth `link_google`, then `POST /v1/me/google`; `auth_provider_conflict` has its own text there, `errorGoogleLinkConflict`, because both of its cases are the user's own; an unconfirmed address shows the verify banner); **Remove** (re-auth with the password or Google, then `DELETE /v1/me/google`; every other device is signed out; an account with Google only is told to add a password first, with a button to Add a password); the unproven notice when Google's address isn't inbox-proven. **The re-auth sheet**: "Confirm with Google" for accounts with Google (not for `link_google`, which the server takes only with a password); a Google-only account now confirms with Google; another Google account says "That Google account isn't the one added to this account." (it doesn't count toward the five wrong passwords, as on the server). **Sign out** also signs out of the Google plugin (best effort). **Push 4's wording fix** (owner): `changeEmailSent` (en and ur) is conditional: "Check {newEmail}: if an email from us arrives, follow its steps to confirm the change. …". Design system: `ProgressButton(outlined:)` (in the gallery; asserts it isn't also destructive). Tests: the plugin wrapper with a fake plugin, the screens and every code, the re-auth sheet with Google, `AccountActions`' Google group, the scrubbing test with a Google re-auth, link and unlink, and a plugin failure carrying the address and the token. **Goldens**: 40 new images (Sign in with Google, Add Google, Google linked, Google only, the re-auth sheet with Google; 8 each), made in local Docker; existing images changed: `progressbutton` (8: the outlined sample), `change_email_done` (8: the new wording), `account_google_only` and `account_password_and_google` (6 each) and `account_unverified` (2: the LTR 1x) for the Google row's new chevron, where the row is on screen. **Deviations from the plan's wording**: "Use Google" is "Confirm with Google"; the plan's Add Google codes are all handled, with the shared texts except `auth_provider_conflict` (above). MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | mobile: format, analyze clean, generated code current (build_runner, gen-l10n, swagger_parser), **824 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 392 made and compared in local Docker, dry run 392; **`flutter test --tags api` against compose: 8 passed** (a fresh api container), then compose down; `assembleDevDebug` and the sign-in on the phone `88594fbf` (stop B). The Gradle dependency tree and every POM licence read (ADR-0030). No backend change, so no Docker checks for the backend. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20, memory parser 5; `check_scripts_test.sh` 52 and `ci_tools_test.sh` 11 in an `ubuntu:24.04` container. The invisible-character check after `git add` | see the log |
+| 6 | **The database error screen's recovery** (ADR-0002 amendment "Recovery on the device"). **The owner's push 5 fixes first, in their own commits** (`b6b95c2`, `c52ccc3`: see the log). Core (`lib/core/db`): `KeyStore` lists the stored `db.key.*` names (`readAll`, values dropped) and deletes one entry, the only deletion anywhere; **the key-record rebuild** (a damaged record and a stored entry that opens `kitaab.db`, by a read-write check, `SQLITE_CORRUPT` counting as a match, a check push 6b replaced with checks on copies: the damaged record is copied aside, then a new record names that entry and lists the set-aside files in the folder with the entry that opens each); **start fresh with a damaged record now copies it instead of moving it** (closing a kill gap: see the ADR); **restore** (checked first with nothing written, refused as `gone`, `noKey`, `keyUnreadable`, `keyDoesNotOpen` or `damaged`; then `pending` with `restoreFrom`, the current files aside as `replaced`, `restoring`, the file to `kitaab.db`; every open finishes it); **delete** (the files, then the key entry only if nothing else uses it, then the record; interrupted ones swept); the kill hook after every new step. App (`lib/features/app_start`, `lib/features/settings`): **the set-aside data screen** (date, reason, size; Restore and Delete, each confirmed; a file without a key can only be deleted), on the error screen while any file is set aside, and as Settings › Set-aside data while any is (`setAsideFilesProvider`); **"Sign in to restore"** on the error screen for every database reason except `diskFull` (start fresh's steps, then the app opens on a new screen, `/restore-from-account`: signed out it offers Sign in and Not now; signed in it says so; push 6b reworded its texts: books can't come back from the account until sync exists, and the data stays under Settings › Set-aside data); **the restart**: a restore from Settings shows a spinner app, disposes the running app's providers, closes its database, then runs the startup again on the restored data (or the error screen). **Found and fixed while testing**: the work after the first frame (the session load, the remote config, which writes to the database) kept running after a restart had replaced its app, and used the disposed container; it now stops, and drops errors the shutdown caused. 33 new texts (en and ur). **Goldens**: 40 new images (5 sets × 8: the error screen with set-aside data, the set-aside list, Settings with its row, the restore screen signed out and signed in), made in local Docker; existing images changed where "Sign in to restore" is on screen: `data_error`, `data_error_temporary`, `data_error_damaged` and `data_error_unexpected` (the 4 at 1x each, and `data_error_unexpected` at RTL 2x); `data_error_disk_full` and `app_start_error`, which don't offer it, are unchanged. **Deviations from the plan's wording**: "Sign in to restore" isn't offered for `diskFull` (setting the data aside frees nothing, as start fresh); it opens the restore screen rather than Sign in directly (so a user still signed in isn't asked to sign in, and Not now is possible); the rebuild's check opens read-write, not read-only (a read-only open refuses a file with a hot journal; replaced in push 6b). MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **880 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 432 made and compared in local Docker, dry run 432. The auth layer is unchanged, so no `--tags api` run; no backend change, so no Docker checks for the backend. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20, memory parser 5; `check_scripts_test.sh` 52 and `ci_tools_test.sh` 11 in an `ubuntu:24.04` container. The invisible-character check after `git add` | see the log |
+| 6b | **The owner's push 6 review: two fixes.** **1. The key check never touches the real files** (`4f4b893`; ADR-0002 amendment, "A damaged record is rebuilt"). The SQLite and SQLite3 Multiple Ciphers sources (2.7.1, the release the app builds with) show that a wrong key on a file with a hot journal ends in `SQLITE_CORRUPT` whenever the journal's first record isn't page 1, after cutting the file back to the journal's recorded size; push 6 counted `SQLITE_CORRUPT` as a match, so it could record a wrong key. Now every key is tried on copies in a scratch folder `db/key-check-…/` (the file alone, read-only, first; then the file and its journal, read-write, where only a clean open counts). The folder is deleted after the check, and the next open sweeps one a kill left. A copy that fails is reported like any other open failure (`diskFull:fs:28`). Restore's check uses the same copies. The kill hook fires after each copy (`keyCheckCopied`). **Tests** (`set_aside_data_test.dart`, "a hot journal"): a real hot journal is built and shown to be hot first (the file 200 KB+ past its committed size, the journal present, and the right key rolling it back on a copy); the wrong key on the real library gives `SQLITE_CORRUPT`, cuts the file to its committed size and leaves the journal; the rebuild with a damaged record and the wrong key listed first records the right key, rolls back and keeps the last committed data; a kill after every step leaves the real files as they were; a full disk at the copy fails open and start fresh with `diskFull` and changes nothing; a set-aside file with a hot journal is checked without changing it, then restored. With push 6's check put back, the main test fails (`fileDamaged:sqlite:11`). **2. The texts no longer promise books from the account** (`c4314cf`, goldens `e6e9690`): `restoreFromAccountSignedIn`, `restoreFromAccountBody` and `signInToRestoreBody` take the owner's wording; `restoreFromAccountTitle` ("Restore from your account") becomes "Your data is set aside"; the Urdu names the two screens by their Urdu titles (سیٹنگز، پھر الگ رکھا گیا ڈیٹا). A test checks, in both languages, that the three texts say books can't come back yet, that the two screen texts give the path, and that the title doesn't name the account. "Sign in to restore" (`databaseErrorSignInToRestore`) isn't renamed (owner). **MCR digests at the start**: aspnet unchanged (`ec3eec86…`); **the SDK image changed** (`aff8e563…` → `90e7fd8e…`), not pinned (the rule triggers on the aspnet digest; raised in the report) | mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **886 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 432 made and compared in local Docker (only the 16 restore-screen images changed), dry run 432. No auth-layer or backend change, so no `--tags api` run and no backend Docker checks. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20, memory parser 5; `check_scripts_test.sh` 52 and `ci_tools_test.sh` 11 in an `ubuntu:24.04` container. The invisible-character check after `git add` | see the log |
+| 6c | **The owner's push 6b review ("fine"): two changes** (`fb16900`, goldens `59a6e50`). **The button is renamed**: the database error screen's `databaseErrorSignInToRestore` reads **"Set aside and sign in"** / **"الگ رکھیں اور سائن اِن کریں"** (was "Sign in to restore" / "بحال کرنے کے لیے سائن اِن کریں"), the same words as its confirmation button `signInToRestoreConfirm`, since nothing comes back from the account before sync. The key name, the widget key (`databaseError.signInToRestore`), the route (`/restore-from-account`) and the class names stay. Updated where they describe the app as it is now: the arb descriptions, code comments, test names, ADR-0002's current sections and the stop C steps under "Unverified items"; past rows and log entries keep the old name. A test checks the label and the dialog's button in English, and that both languages use the confirmation's words. **The restore screen's icon** is `LucideIcons.archive` (was `cloud_download`, which suggested a download). **The owner's answers recorded**: the SDK digest stays unpinned (resume point); ADR-0002's normal-open note is accepted. **Goldens**: 38 images changed, all checked: the error screen wherever the button shows (`data_error`, `data_error_temporary`, `data_error_damaged`, `data_error_damaged_set_aside` at 1x, and `data_error_unexpected` at 1x and RTL 2x) and the 16 restore-screen images (the icon). At 2x the button is below the fold in the committed images, so a temporary test (not committed) scrolled to it: in Urdu at 2x the label wraps onto two lines, nothing clipped; in English at 2x it fits on one line. MCR digests at the start: aspnet unchanged (`ec3eec86…`), SDK still `90e7fd8e…` | mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **887 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 432 made and compared in local Docker, dry run 432. No auth-layer or backend change, so no `--tags api` run and no backend Docker checks. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20 (no script changed, so the Ubuntu container suites weren't run again). The invisible-character check after `git add` | see the log |
+| 6d | **The owner's stop C review: ten fixes, each in its own commit** (app only, except Q1). **F1** (`921ad70`): `/v1/config` is anonymous (no `Authorization`, never waits for a refresh); a 426 from any call is saved in `kv_settings` with this app version, so "Update required" shows from the first frame, offline too; only `/v1/config` answering that the version is supported (200, or 304 with the cached config) lifts it; a newer version ignores it; a 426 on a refresh doesn't end the session. **F4 and F5** (`2026650`): a sign-in (password or Google, also Create account's own) closes the whole chain (`sign_in_chain.dart`) and returns to the screen that opened it; the verify link's `verify_requires_sign_in` still returns to that link and tries it again, now after Create account too; when the session ends, the screens under Account close with what was typed in them (`AccountGate`, also while hidden behind another tab or a link); the deleted-account screen now opens over Account, not in its place. **F3** (`f6ae131`): every failed link has Continue (Home), with a text and a next step for each kind; a link refused as used or expired loses its form or button (Keep my old email, and the password forms), while an offline or 429 failure keeps it. **F6** (`cf7bc40`): Paste the link in Settings › Account. **F2** (`98443e5`): the selected tab's icon is `onPrimaryContainer`: dark `#CDEBE4` on `#0F4F45` 7.46:1 (was 1.38:1), light `#00201B` on `#CDEBE4` 13.58:1 (was 1.27:1, the same fault); unselected 7.50:1 and 7.16:1, unchanged. **F7** (`4379c23`): Language and Send crash reports are in Settings (`settings.language`, `settings.crashReports`). **F8** (`73448f2`): "حذف" and "تصدیق" in 22 texts; Urdu dates and times from intl's own formats ("منگل، 15 دسمبر 2:05 p": no comma after the month, the time with a Latin "p"/"a"; for the owner to decide), English unchanged; Sign out and Paste icons mirrored (`AppIcon`). **F9** (`a9d8196`): the reason `startFresh` reads "When it couldn't be opened". **Q1** (`cafee9e`): no "New sign-in" email for an account's first session ever, on any device, password or Google; the rule reads the account's sessions, which are deleted only with the account, so no migration; every answer and the contracts unchanged; PLAN §10.2 updated (SPEC doesn't say when the email is sent). Generated code brought up to date (`5a4ca24`). **F10** accepted and **N1** planned (PLAN §10.4): no change. **Goldens** (`176e83b`): 194 images changed and 8 are new (`link_verify_refused`). Changed: every screen with the tab bar (F2), the Urdu words, dates and mirrored icons (F8), Account (F6), Settings and More (F7), `link_verify_requires_sign_in` (its Continue, F3), the set-aside list (F9); all looked at by set. MCR digests unchanged at the start (`ec3eec86…`, `8e275ae1…`) | backend: build (0 warnings), format, unit 671, architecture 10, the coverage gate (passed); the API image, then **integration 343 (none failed or skipped)** with `CI=true` and the image; compose up with the migrations and the API (all healthy, `minSupportedVersion` 0.1.0), the bundle again (no migration, 155 currencies), down, then up again for stop C2. Mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **950 passed, 12 skipped**, the coverage gate 99.7%; goldens: 440 made in local Docker, dry run 440; **`flutter test --tags api` against compose: 8 passed**. The invisible-character check after every `git add`. The phone wasn't used; `integration_test/` changes are analyzed only | see the log |
+| 7 | **The owner's stop C2 review, and the close-out.** `main` merged in first (`8d1952e`, the aspnet rebuild, PR #21). **1** (`17bb138`): the Urdu time says "AM"/"PM"; English unchanged. **2** (`7c3c72e`, tests only): test hosts without a database get a fake job client, so `A_rate_limit_answers_429…` takes under 1 s (was about 56) and passes with or without PostgreSQL on port 5432; its two neighbours with the same wait are fast too. **3, F11** (`ae38431`, its test fixed in `f1f24b3`): a 429's wait shows seconds under a minute, then whole minutes rounded up. **4** (`d075f61`): a screen reader says "Close" / "بند کریں" for the area behind a sheet or dialog and for a sheet's handle (was "Scrim" and "Dismiss"), in every app the code starts (`app_material_localizations.dart`); `tap_labels_test.dart` checks every tappable item on Sign in and the re-auth sheet in both languages. **5** (`d4411c8`): the scripts' documented commands. **6** (`50aa34f`): the delete question names a key only when there is one. **7** (`5a6398d`): "Google Play" on the "something went wrong" data error. Goldens (`c59b532`): 16 images changed, all for the new texts (`sessions` and `set_aside_data` in Urdu, `data_error_unexpected` in both languages). Then these docs. Exit code 139 explained under "2C close-out" | Mobile: format, analyze clean, generated code current, **963 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%, goldens made and compared in Docker. Backend: build and format clean, **671** unit, **10** architecture; Docker, with compose down first: the image, **integration 343, 0 failed, 0 skipped**; compose up with the migrations and the API; the bundle again; down. The 8 `--tags api` tests passed against compose. The script tests (52, 11, 22, 20 and 5 passed) and the invisible-character check | see the report; CI on the push |
+
+
+### 2C stop C2 results (the short phone check, phone `88594fbf`)
+
+Started 2026-12-15 on the dev debug build of `b960e0c`, installed over the old one with its data kept, with the API from
+compose through `tool/dev_phone.ps1`. No app code changes during the session; failures (F11, F12, …) are fixed after the
+owner's review, in push 7. MCR digests unchanged (`ec3eec86…`, `8e275ae1…`).
+
+| Item | Result |
+|---|---|
+| F1, "Update required" online | **Verified** (2026-12-15): the minimum raised to 0.2.0 in `admin.remote_config`; `/v1/config` 426 (and the refresh 426); "Update required", no tab bar; the session wasn't lost (below) |
+| F1, offline from the first frame | **Verified** (2026-12-15): Airplane mode on and the USB route for 8080 removed (no call in the API log); two cold starts showed "Update required", already there while the app's window was still fading in, never Home; with the minimum lowered on the server but not yet seen, a third offline start stayed blocked |
+| F1, the block lifting | **Verified** (2026-12-15): back online with the minimum at 0.1.0, the start showed the saved block, `/v1/config` answered 304 and Home opened; the refresh was 200, so the 426s hadn't ended the session; the next start opened normally. The minimum, Airplane mode and the USB route are back as they were |
+| F4, one sign-in after a pasted reset link (`test@example.com`) | **Verified** (2026-12-15): Account → Sign in → Forgot password → Check your email → I have the link → reset (204, the same password again) → Sign in; after one sign-in the app is on Account, with only Settings and More under it. The first try's link was refused (`reset` 400, "This link has expired or was already used. Use Forgot password to ask for a new one.", with Forgot password and Continue, which went Home); the likely cause is adb's typing, not the app: the second link was compared in the field before opening, was identical, and worked |
+| F5, the session ends on Change password | **Verified** (2026-12-15): a made-up new password typed, then five wrong passwords in the re-auth sheet (401 each, only "That password isn't right."); the fifth closed the sheet and Change password, and Account said "Your session ended. Please sign in again."; `stopc.two@example.com` then signed in and landed on Account; Change password opened by hand was empty, and Back went to Account and Settings. No password changed |
+| Q1, no "New sign-in" email for a first sign-in | **Verified** (2026-12-15): `c2.retry@example.com` made in the app (register 202, sign-in 200) got only the confirm email. Create account also returned straight to Account |
+| The confirm link's retry after a sign-in (`verify_requires_sign_in`) | **Verified** (2026-12-15): a plain unconfirmed account never gets this answer (signed out, its link just confirms), only one with an unproven Google link, so a fake link was added to the throwaway account in the local test database. Signed out, the link said "Open this link in the app while signed in to that account…" (400) with Try again, Sign in, Forgot password and Continue; Sign in returned to the link, which confirmed by itself (204); Continue went Home |
+| F3, used links at a cold start (one throwaway account's links, each used once from the PC; then the app closed and the link opened over adb) | **Verified** (2026-12-15), each answered 400 and kept the session. **Confirm** (signed in, confirmed): "…If your email address isn't confirmed yet, sign in and ask for a new link in Settings, then Account."; (signed in, not confirmed): "…Send the link again to ask for a new one.", its button sent a new link (202) and said so. **Confirm the new email**: "…If your email address hasn't changed, start again from Settings, then Account." **Keep my old email**: after the tap, "…so it can't bring your old address back…", and its button gone. **Reset** and **Keep your account**: their own texts, the password form gone, Forgot password offered. Continue on every one; it goes Home |
+| API restart | 2026-12-15 18:18 UTC: the api container restarted once to clear the in-memory account-email limit (no setting changed) |
+| F6, Paste the link in Settings › Account | **Verified** (2026-12-15): the row shows for a confirmed and an unconfirmed account; `c2.plain@example.com`'s confirm link entered there confirmed it (204). A first try was refused (400) because adb had dropped the link's last 27 characters (compared in the field); typed in small pieces it was identical and worked. This is very likely what happened in F4's first try too |
+| F7, Language and Send crash reports in Settings | **Verified** (2026-12-15): both are in Settings and no longer in More (Settings and the dev gallery only); the switch turned off and on again; Urdu and back to English, each sent to the server (`PATCH /v1/me` 200) |
+| Urdu: Continue with Google; Add a password, confirmed with Google; another Google account | **Verified** (2026-12-15): signed in to a Google-only account and landed on Account; the other Google account was refused in the sheet (401, "یہ وہ Google اکاؤنٹ نہیں جو اس اکاؤنٹ میں شامل ہے۔"), the right one confirmed it (200) and the password was added (200, "آپ کا پاس ورڈ شامل ہو گیا۔…") |
+| Urdu: Remove Google, confirmed with Google | **Verified** (2026-12-15): re-auth 200, `DELETE /v1/me/google` 204, "Google سائن اِن ہٹا دیا گیا۔ باقی تمام آلات سائن آؤٹ ہو گئے۔" |
+| Urdu: Add Google, the password-change warning and the removal text | **Verified** (2026-12-15) on the throwaway `c2.plain@example.com`: added (204, "Google سائن اِن شامل ہو گیا۔"), with the unproven notice on Google sign-in and Account; Change password showed the warning before, and after it (200) "… کے لیے Google سائن اِن ہٹا دیا گیا۔ آپ اسے سیٹنگز، پھر اکاؤنٹ میں دوبارہ شامل کر سکتے ہیں۔". The Google account was then put back on its own account, which keeps the test password added above |
+| F8 in Urdu: words, icons, dates | **Verified** (2026-12-15, on screenshots): "حذف" and "تصدیق" on every screen seen; the Sign out icon mirrored; dates without the Latin comma ("منگل، 15 دسمبر 11:43 p"; the owner has chosen "AM"/"PM" for push 7) |
+| Urdu: the refused restore | **Verified** (2026-12-15): the app's own test database was damaged (64 random bytes over its start, the app stopped); the error screen (in English: the saved language is in the damaged file); Set aside and sign in, then Continue; in Urdu the new entry has a key and offers بحال کریں; after its confirmation "یہ ڈیٹا اس فون پر بحال نہیں ہو سکتا۔" and no file changed. Only that entry was then deleted (its file, its line and its key); the two earlier entries are still there |
+| F2, the selected tab's icon | **Verified by the owner** (2026-12-15): clear in dark mode and in light mode |
+| TalkBack (English), the Sign in screen | **Verified by the owner** (2026-12-15): "all good" against the expected names: Back, Sign in, the Email and Password fields, Show password (Hide password after a double tap), Sign in, Forgot password, Continue with Google, Create account |
+| API restart, the second | 2026-12-15 19:09 UTC: the api container restarted again to clear the account-email limit, for "Check your email" in Urdu (no setting changed) |
+| F11, a long wait counts down in seconds | **Failed, F11** (2026-12-15, found while collecting the Urdu screens): after the account-email limit (429), Forgot password's button said "3588 سیکنڈ بعد دوبارہ کوشش کریں": almost an hour, in seconds, under a text that says to wait a little. Suggested for push 7: minutes for a long wait, seconds for a short one, in English and Urdu |
+| The deletion screens in Urdu | Seen (2026-12-16): the throwaway `c2.plain@example.com` deleted from the phone to show them; the deleted-account screen, then Home's notice |
+| TalkBack (English), the re-auth sheet | **Passed by the owner's decision** (2026-12-16: "its ok test pass and move on"). The owner reported hearing "Cancel"; what TalkBack said for the title, the text, Password, Show password and Confirm, and whether swiping stays inside the sheet, wasn't noted |
+| The re-auth sheet's built-in labels (for the owner's review, with F11) | Seen 2026-12-16 in the phone's list of labels, in Urdu, not heard with TalkBack: the dark area behind the sheet is named "اسکریم" (Flutter's own "Scrim") and the sheet's handle "برخاست کریں" ("Dismiss"). "Scrim" means nothing to a user. Suggested for push 7: give the area behind the sheet our own label ("Close" / "بند کریں") |
+| The owner's reading of the Urdu screens, sets 1 to 9 | **Read by the owner** (2026-12-16, "its good", "good"; no changes): Sign in, Create account, Forgot password, Check your email; Paste the link, Account with the confirm banner, the sign-out question, Settings; Account, Sessions, Change password; the "confirm it's you" sheet, Change email and its answer, Add Google (asked about "آپ کا ای میل" beside "اپنی ای میل": left as it is); Google sign-in added, the password-change warning and removal text, the link that needs a sign-in (from the goldens); the reset, keep my account and keep my old email links, a used confirm link; the other used links (asked about quotation marks around the button name "پاس ورڈ بھول گئے": left as it is); Set-aside data, its questions and the refused restore, the error screen for a damaged file. the other data error screens and "Your data is set aside" (from the goldens). **Two changes for push 7** (owner: "yes" to both): (1) the delete question leaves out "اسے کھولنے والی کلید سمیت" (and its English) when the entry has no key; (2) "پلے اسٹور" on the "something went wrong" data error becomes "Google Play", as on "Update required" |
+| The owner's reading of the Urdu screens, set 10 (Delete account, Account deleted, Home's notice) | Shown to the owner (2026-12-16); no wording notes given |
+| `tool/memory_check.ps1` (the scenario's new Language steps) | **Verified** (2026-12-16, 01:00): within the budget and the alarms. Home 104 MiB at 720x1600 (budget 110; 99 at stop C) and 121.4 at the phone's size, scenario peak PSS 196.5 (alarm 210), peak RSS 251 (alarm 265), Dart heap 25.2 (budget 40); the scenario test passed. A first run stopped before touching the phone (Claude gave `adb`'s path in the wrong form) |
+| Put back at the end | The dev debug app of `b960e0c` installed again (its data is new: the memory check removed the app, with the two set-aside entries) and starts on Home; the screen size and density reset, Airplane mode off, the minimum version 0.1.0. The screenshots are deleted and the USB helper is stopped |
+
+**Findings and changes for push 7** (reviewed by the owner on 2026-12-16; the answers are under the resume point, "For
+push 7"; no code changed at stop C2)
+- **F11. A long wait counts down in seconds.** After the account-email limit, the button says "3588 سیکنڈ بعد
+  دوبارہ کوشش کریں". Suggested: minutes for a long wait, seconds for a short one, in English and Urdu.
+- **The re-auth sheet's built-in label.** The area behind the sheet is named "Scrim" ("اسکریم") for screen
+  readers. Suggested: our own label, "Close" ("بند کریں"), and a check of every other sheet and dialog.
+- **The delete question in Set-aside data** (the owner said yes): no mention of the key when the entry has none, in
+  both languages.
+- **"Play Store" on the "something went wrong" data error** (the owner said yes): "Google Play", as on "Update
+  required". The English text says "the Play Store" too, so both change.
+- **The scripts' documented command.** This PC refuses plain `powershell -File tool/dev_phone.ps1` (and
+  `memory_check.ps1`) because of its execution policy. Suggested: document `-ExecutionPolicy Bypass` in the command,
+  which applies to that run only.
+- **Watch**: Home's memory is 6 MiB under its budget on this phone (92.8 in Phase 1, 99 at stop C, 104 now). One
+  run varies by a few MiB, so it isn't a failure, but the trend is up.
+- Left as it is (the owner answered "good" when asked): "آپ کا ای میل" beside "اپنی ای میل", and no quotation marks
+  around "پاس ورڈ بھول گئے" inside sentences.
+
+### 2C stop C results (the phone session, phone `88594fbf`, Android 13, HyperOS/MIUI)
+
+Started 2026-12-15 on the dev debug build of `d221d76`, with the API from compose through `tool/dev_phone.ps1`.
+No app code is changed during the session; failures (F1, F2, …) are fixed after the owner's review.
+MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image changed again (`90e7fd8e…` →
+`8e275ae1…`), not pinned (owner's rule of 2026-12-14).
+
+| Item | Result |
+|---|---|
+| `/v1/config` from the phone | **Verified** (2026-12-15): fetched on each start (200, then 304 with the cached ETag) |
+| Forced update, online (English) | **Verified** (2026-12-15): `minSupportedVersion` raised to 0.2.0 in `admin.remote_config`; a start with the API reachable shows "Update required" with no bottom bar; lowered to 0.1.0 again, the next start opens Home. The row is back to its original value |
+| Forced update, offline after it was seen online | **Failed, F1** (2026-12-15): the app opened on Home. See F1 |
+| Forced update, Urdu | **Verified** (2026-12-15): with the app open and signed in, changing the language got `426` and "اپ ڈیٹ ضروری ہے" came up, right to left; **Update** opens Play ("Item not found", expected for `com.example`), Back leaves the app and never shows Home. After the block lifted, the app sent the refused language change again by itself (`PATCH /v1/me` 200) |
+| Offline message | **Verified** (2026-12-15, by accident): the USB route dropped during Create account; the screen said "You're offline, or the server can't be reached…" and kept the typed text; the second try worked. `adb reverse` was lost twice, so a small watcher on the PC restores it during the session |
+| Sign up (English) | **Verified** (2026-12-15): a made-up address; register 202, automatic sign-in 200, the verify banner, the confirm email in Mailpit |
+| "Add links" for the dev links | **Not offered** (2026-12-15; risk R5 came true): MIUI's App info shows "Clear defaults" instead of "Open by default"; the system page opened directly shows "0 verified links" and no "Add links" (Android lists no `localhost` domain for the app). Links are opened with `adb shell am start` or pasted; Phase 4's real domain replaces these filters |
+| Confirm-email link, cold start | **Verified** (2026-12-15): opened over adb with the app closed: refresh, then `POST /v1/auth/email/verify` 204; "Your email address is confirmed."; the banner is gone; rotating, Back and reopening from the icon don't bring it back (no second call in the API log) |
+| A link, reopened from Recents after the process died | **Verified** (2026-12-15): Android sent the old `VIEW` intent again (seen in `dumpsys`); the app opened Home and made no verify call |
+| A link while the app is open, and the icon after a link | **Verified** (2026-12-15): the same activity and engine answer in both orders |
+| Forgot password, Mailpit, a pasted reset link (English) | **Verified except the sign-in after it, F4** (2026-12-15): forgot 202, the email in Mailpit; in Chrome the link opens a `localhost:8080` page that isn't there (expected, no "Add links"); copied and pasted into the app, reset 204, then "every device was signed out". Signing in afterwards looked as if it failed: see F4 |
+| Re-auth with a wrong password (English) | **Verified** (2026-12-15): "That password isn't right.", no count; the sheet sits above the keyboard and the system bar; right password: re-auth 200 |
+| Change password (English) | **Verified** (2026-12-15): re-auth, then 200 ("password changed" email in Mailpit); a second session made from the PC was ended (`password_changed`) and its next call got `401 auth_session_revoked`. A first try with another new password was refused (400) and could be corrected in place |
+| Five wrong passwords in a row (English) | **Verified** (2026-12-15): the fifth ended the session on the server (`reauth_failed`, 5 failures); the phone said the session ended and asked to sign in again |
+| Sessions (English) | **Verified** (2026-12-15): the list showed the phone ("This device") and the PC's session; signing the PC's out: 204, it left the list, and its next call got `401 auth_session_revoked`; the phone stayed signed in |
+| Change email, the request (English) | **Verified** (2026-12-15): re-auth 200, then 202; the confirm email went to the new address and a notice to the old one; the account keeps the old address until it's confirmed |
+| Confirm the new email by a pasted link (English) | **Verified** (2026-12-15): `POST /v1/me/email/confirm` 204; the app says so and Account shows the new address; signing out and in with it works. The paste screen was opened over adb (F6) |
+| The clipboard after a pasted link worked | **Verified** (2026-12-15): the app's own Paste then says "There's nothing to paste", so Android's clipboard is empty. The owner was still offered a Paste; the likely source is Gboard, which keeps its own clipboard history (its log shows a clipboard suggestion at that time) and which an app can't clear. The link is single-use, so what's left there is useless |
+| Keep your old email (revert), a pasted link (English) | **Verified on the server** (2026-12-15): the screen explains what it removes; `POST /v1/me/email/revert` 204, the reset email went to the old address, and the old password was refused afterwards (401). The "Your old address is back…" message and the signed-out Account screen were seen later, in Urdu |
+| New password after the revert, the reset link (English) | **Verified** (2026-12-15): the link from the revert's email: reset 204, "password changed", sign-in 200, Account shows the old address again |
+| A used link pasted again (English) | **Verified** (2026-12-15): the used revert link got 400 and "This link has expired or was already used. Ask for a new one."; the link stays on the clipboard (Paste brings it back). The screen still offers Keep my old email, which can't work (F3) |
+| Add Google, when it's another account's sign-in (English) | **Verified** (2026-12-15): the chooser, then the password (re-auth 200), then `POST /v1/me/google` 409 and "This Google account can't be added: it's already used to sign in to another account…" |
+| Continue with Google, an existing account (English) | **Verified** (2026-12-15): `POST /v1/auth/google` 200, signed in |
+| Remove Google when it's the only way in (English) | **Verified** (2026-12-15): no Remove button; "Google is the only way to sign in to this account. To remove it, add a password first." with Add a password |
+| Add a password to the Google-only account (English) | **Verified** (2026-12-15): Confirm with Google (re-auth 200), then 200 and "Your password was added"; Google stays, because it's confirmed through the account's email |
+| Remove Google (English) | **Verified** (2026-12-15): confirmed with the password (re-auth 200), `DELETE /v1/me/google` 204, "Google sign-in was removed" |
+| Continue with Google, when the Gmail address has an account with only a password (English) | **Verified** (2026-12-15): the server linked Google and signed in (200). This is PLAN §10.2's rule: Google is authoritative for a Gmail address, and the account was confirmed and its password too. `auth_link_requires_sign_in` needs another case: an address reserved by an email change, or an address Google isn't authoritative for |
+| Add Google (English) | **Verified** (2026-12-15): to the made-up account (204, the link unproven, because the addresses differ) and back to the Gmail account (204, proven); the "Google sign-in was added" email came each time |
+| Re-auth with Google, and with another Google account (English) | **Verified** (2026-12-15): the right account removed Google (`unlink_google`, method google); another Google account on the phone got 401 (`reauth_failed`, not counted as a wrong password) and the sheet says it isn't the one added |
+| Change password with an unconfirmed Google link (English) | **Verified** (2026-12-15): Google with another address added to the made-up account shows the warning that a password change removes it; the change (200, `google_links_removed: 1`) removed it and Account says "Not added". The owner confirmed the messages; not checked on a screenshot |
+| Change email to an address that has an account (English) | **Verified** (2026-12-15, by accident): the same 202 and "link sent" as any address; the server sent no confirm link (`address_taken`) |
+| Continue with Google, a Google account new to the app (English) | **Verified** (2026-12-15): a new account, confirmed at once (Google is authoritative for Gmail) |
+| `auth_link_requires_sign_in` (English) | **Verified** (2026-12-15): the Gmail account's email was changed from the PC, so its old address is reserved for the revert; Continue with Google with it got 409 and "To use Google with this email, sign in another way first…"; nobody was signed in |
+| Airplane mode (English) | **Verified** (2026-12-15; the USB route to the API was cut as well, because Airplane mode doesn't stop it): a cold start stays signed in and shows the saved account; Sessions says it's offline, with Try again; back online, one refresh 200 and the list loads. The app killed while the server held its refresh: the next start refreshed and stayed signed in. The exact "answer lost after the server rotated" case wasn't reached on the phone (the `api` tests cover it) |
+| Delete account, offline (English) | **Verified** (2026-12-15): the button isn't disabled; after the password it says "You're offline, or the server can't be reached…", nothing reached the server, and the account stayed |
+| Delete account, with a second session (English) | **Verified** (2026-12-15): re-auth 200, `DELETE /v1/me` 202 (2 sessions ended); the phone shows Account deleted; the PC's session got `401 auth_account_deactivated`; signing in again shows Account deleted; Forgot password sent the "will be deleted" email again |
+| Keep your account (English) | **Verified** (2026-12-15): the link from the email, opened over adb: a new password, 204, "Your account is kept" |
+| Urdu, right to left: More, Settings, Account, Change email, Change password, Google, Sessions, Sign out, Delete account, the re-auth sheet | **Verified** (2026-12-15, on screenshots): mirrored, nothing clipped or overlapping, email addresses read left to right inside the Urdu text. Two small points in F8. The wording itself is the owner's to check |
+| Urdu: change email, confirm, revert, new password | **Verified** (2026-12-15): a wrong password (401) and the right one; "link sent"; confirm 204; revert 204 with **"آپ کا پرانا ایڈریس واپس آ گیا…" and then the signed-out Account screen, the two not seen in English**; the reset link refused a common password (400, the reason under the field) and took a good one (204) |
+| Urdu: sign in, Forgot password, Check your email, Paste the link, Create account, the confirm banner | **Verified** (2026-12-15): wrong password 401 with its message; forgot 202; a text that isn't a link is refused on the phone; a new account (register 202, sign-in 200) with the banner on Home and Account; the confirm link 204, and used again 400 (the F3 dead end, in Urdu too). The account's emails came in Urdu |
+| Urdu: the account deleted on another device, Keep your account | **Verified** (2026-12-15): deleted from the PC's session; the phone, coming back to the app, got `401 auth_account_deactivated` on its refresh and showed Account deleted, then the notice on Home; the keep link with a new password 204; the next sign-in cleared the notice |
+| The app's language, and the server's copy | **Verified** (2026-12-15): each change while signed in sent `PATCH /v1/me` 200; the app is back in English |
+| Memory, `tool/memory_check.ps1` (PLAN §3.4) | **Passed** (2026-12-15, commit `227dc11`): Home 99 MiB (budget 110; 92.8 on 2026-12-05); scenario 200.2 MiB PSS (alarm 210; 194.8) and 246 MiB RSS (alarm 265; 242); Dart heap 24.5 MiB (budget 40; 22.9). All four grew a little; the scenario's PSS is 10 MiB under its alarm. The scenario doesn't open 2C's account screens. The check needs `adb` and `flutter` on PATH. It removes the dev app; the dev debug build was installed again |
+| Recovery 1: a damaged data file (en, ur) | **Verified** (2026-12-15; the first 64 bytes overwritten through `run-as`): the error screen, no crash; "Still can't open it." after Try again; Start fresh appears after the second failed try (`keyMismatch`, by design); both confirmations fit in both languages, and Cancel changes nothing on disk |
+| Recovery 2: Set aside and sign in (en, ur) | **Verified** (2026-12-15): the file renamed and kept with its key, a new file with a new key, `pending` null; "Your data is set aside" with Sign in, or with Continue when the account is already signed in; then Home |
+| Recovery 3: restoring the damaged file | **Verified** (2026-12-15, English): refused ("This data can't be restored on this phone."); no file changed |
+| Recovery 4: restoring a healthy file | **Verified** (2026-12-15): the app restarted on it; the language saved in it (Urdu) came back, the account stayed signed in, and the empty database was set aside as "replaced" |
+| Recovery 5: deleting set-aside data (Urdu) | **Verified** (2026-12-15): the file, its line in `database-keys.json` and its key entry are gone (key names listed before and after), and Set-aside data left Settings |
+| Recovery 6: a damaged `database-keys.json` | **Verified** (2026-12-15): the next start rebuilt it without asking, kept the damaged copy, and the data and the session were intact |
+| Recovery 7: Start fresh (en), and both files damaged (ur) | **Verified** (2026-12-15): Start fresh sets aside, starts empty and keeps the session. With the data and the record both damaged, the screen says the file looks damaged and offers Start fresh at once; the list then shows both files as having no key, with Delete only |
+
+**Failures and findings** (reviewed by the owner on 2026-12-15; fixed in push 6d, row 6d of "2C progress")
+- **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
+  can't reach the API opens the app normally. Two causes, both seen in the API log and the code:
+  (a) the server answers `426` to `GET /v1/config` itself when `X-App-Version` is below the minimum
+  (`AppVersionCheck` in `DeviceHeaders.cs` has no exemption for it), so the app can't read and save the new
+  minimum; (b) signed in, the app doesn't send the call at all: `AuthInterceptor` refreshes the session first,
+  the refresh gets `426`, and the config call is dropped (it isn't marked `authSkipExtra`). The saved config
+  keeps the old minimum, and `markUnsupported()` lasts only until the app closes.
+  **Fixed** (`921ad70`, app only): the config call is anonymous, and a 426 from any call is saved for this app
+  version until `/v1/config` answers that the version is supported.
+- **F2. The selected tab's icon is hard to see in dark mode**: `#00382F` on `#0F4F45`, about 1.4:1 (WCAG asks for
+  3:1). Measured on a screenshot of Home. **Fixed** (`98443e5`): 7.46:1 in dark mode. Light mode had the same
+  fault (1.27:1), now 13.58:1.
+- **F3. An expired or used confirm link is a dead end.** "Confirm your email" shows "This link has expired or was
+  already used. Ask for a new one." with no button: no way to ask, and none to Home (the app bar has no arrow at a
+  cold start; only Back leaves). In the code the same holds for the confirm-new-email, revert and keep-account
+  links; only the reset link offers Forgot password. **Fixed** (`f6ae131`): Continue on every failed link, and a
+  text and a next step for each kind of link.
+- **F4. After a password reset by a pasted link, Sign in seems not to work.** The first sign-in succeeds (200, and the
+  session is live), but the app then shows "Check your email" and the first Sign in screen again, because both are
+  still on the stack (Account → Sign in → Check your email → paste → new password → Sign in) and
+  `leaveSignedIn` (`sign_in_screen.dart`) goes back one screen only. The owner signed in three times (08:34:55,
+  08:35:17, 08:36:10 UTC; the server ended the first two as `replaced`) before Back showed the account signed in.
+  Continue with Google from such a screen would do the same. **Fixed** (`2026650`): a sign-in closes its whole
+  chain and returns to the screen that opened it.
+- **F5. After the session ends on the Change password screen, the next sign-in comes back to it, with the typed new
+  password still in the field**, even when another account signs in (seen 2026-12-15: the fifth wrong password, then
+  a sign-in as a different test account). One tap on Save (and that account's password) would change the wrong
+  account's password to it. Same navigation as F4: the sign-in goes back one screen instead of leaving the old
+  account's screens. **Fixed** (`2026650`): the screens under Account close when the session ends, with what was
+  typed in them.
+- **F6. Signed in with a confirmed address, there is no "Paste the link".** Only the verify banner, Check your email
+  and an incomplete link's screen have it, so the links that arrive while signed in (confirm the new address, undo
+  the change) can't be used on a phone where "Add links" isn't offered. The 2C plan §2.1 puts it in Settings ›
+  Account too. Found when testing the email change; for the test an incomplete link was opened over adb to reach it.
+  **Fixed** (`cf7bc40`): a Paste the link row in Settings › Account, for every signed-in state.
+- **F7. Language and Send crash reports are still on More.** The 2C plan (item 6 below) moves them to Settings;
+  Settings has only Account. **Fixed** (`4379c23`).
+- **F8. Urdu, for the owner's wording review.** (a) Two words for "delete": the account-deletion screens say
+  "ڈیلیٹ" and the keep-account screen, the set-aside data and every email say "حذف", so one flow uses both.
+  (b) Two words for "confirm": the app says "کنفرم" for an email address, the emails say "تصدیق". (c) Dates in
+  Sessions and Set-aside data have a Latin comma after the month ("15 دسمبر,"), and the time keeps "PM". (d) The Sign out icon isn't mirrored.
+  **Fixed** (`73448f2`), the owner's words: "حذف" for delete and "تصدیق" for confirm, everywhere. Dates and times
+  are intl's own Urdu formats; the owner decides on the time's "p"/"a" after seeing it (row 6d). The Sign out and
+  Paste icons are mirrored.
+- **F9. The set-aside list says "When you started fresh" for "Set aside and sign in" too** (both write the reason
+  `startFresh`). Small: the user chose a button with another name. **Fixed** (`a9d8196`): "When it couldn't be
+  opened"; the recorded reason is unchanged.
+- **F10. Delete account isn't disabled offline: accepted, not a finding** (owner, 2026-12-15). It's the deviation
+  recorded in push 4 (row 4: no connectivity package), which the owner accepted then. The app asks for the password
+  first and then says it's offline; nothing is sent or lost.
+- **Not checked in stop C**: TalkBack; in Urdu, the Google flows past the "not added" screen (add, remove, Confirm
+  with Google, the password-change warning) and the refused restore; a refresh whose answer is lost after the
+  server has already changed the token (host tests and the `api` test cover it). The Urdu wording is for the owner
+  to read; the dev app keeps two test entries in Set-aside data for that. All but the lost answer are in stop C2
+  (the resume point).
+- **Note N1. The account-email limit is shared per network**: register, resend, forgot and change email count
+  together, 5 an hour per IP (PLAN §10.4, as designed). Testing hit it (`429`); the local API was restarted to
+  clear its in-memory counters, no setting changed. People behind one mobile-network address (CGNAT, common in
+  Pakistan) would share it too. **Already planned** (owner, 2026-12-15): PLAN §10.4 reviews the per-IP limits
+  against real staging traffic in Phase 4. No change now.
+- **Question Q1. A new password account gets a "New sign-in" email** at once, for the automatic sign-in after
+  Create account (2026-12-15, Mailpit). PLAN §10.2 skips that email for a new Google account's first session;
+  for a password account it says nothing. To decide: skip it there too? **Decided: yes** (owner, 2026-12-15), for
+  an account's first sign-in ever; **done** (`cafee9e`).
+
+### 2C plan (approved by the owner on 2026-12-12, with answers and additions)
+
+Scope: PLAN §19 Phase 2 items 1–3, 11, 13 and 14 on the device. The full plan was presented in plan mode; this is
+what it decided. Where it differs from the Phase 2 plan's 2C row, this plan wins.
+
+**2C delivers**:
+1. Email and password: sign up (then an automatic sign-in), sign in, the verify banner, resend, forgot password,
+   the five email-link screens (verify, reset, confirm email, revert email, keep my account), change and add
+   password, change email.
+2. Google sign-in on Android with the dev client: sign in and sign up, link while signed in, unlink, Google
+   re-auth, every 409 and the 503.
+3. Tokens and sessions: secure storage, the device ID, single-flight refresh with the 60 s grace, reuse and
+   revocation, the sessions list (revoke one or all), sign out.
+4. Re-auth right before each sensitive action, the token sent once in `X-Reauth-Token` (ADR-0028).
+5. Account deletion on the device: re-auth, `DELETE /v1/me`, local removal; other devices on
+   `auth_account_deactivated`.
+6. A minimal **Settings** screen with **Account** (the emails say "Settings, then Account" / "سیٹنگز، پھر اکاؤنٹ"),
+   reached from More until 2D's onboarding; the language and crash-report switches move there.
+   `PATCH /v1/me {locale}` when the language changes while signed in.
+7. The database error screen's recovery (item 14): the key-record rebuild from the stored `db.key.*` entries,
+   the set-aside manager (restore as current, or delete with its key entry), "Sign in to restore" (the resync is
+   Phase 3).
+8. The scrubbing guarantees: no token, password, email, Google ID token, reauth token, link token, link or device
+   name in logs or Sentry, proven by a test.
+
+**Left to**: **2D** onboarding steps 1–4 and 7 (step 4 opens 2C's screens), guest mode, consent, the PostHog
+client and **`sign_up_completed` / `sign_in_completed`** wired into 2C's success points, entitlements cache,
+overlays · **2E** app lock and Forgot PIN (reuses 2C's sign-in and re-auth) · **2F** obfuscation, Sentry symbols,
+the website's five link pages (the `verify_requires_sign_in` text agreed here) and `assetlinks.json` ·
+**Phase 3** sync before sign-out, the resync after "Sign in to restore", guest upgrade, removing books on
+`auth_account_deactivated`, the real app ID · **Phase 4** App Links on the phone, the staging Google client ·
+**Phase 6** "Download my data first" in the delete flow (PLAN §19 Phase 6 item 9).
+
+**Items taken from "Later" and "Unverified items"**: the key-record rebuild; deleting a set-aside file with its
+key entry; restore reachable from `unexpected`; **remote config and the forced update against a real API on the
+phone**; start fresh on the phone; `azp` from Credential Manager; the memory budget re-measured on the phone.
+
+**Flows** (every `code` maps to `error.<code>` in en and ur; an unknown code shows the generic message with the
+correlation ID; 429 counts down from `Retry-After`; 426 shows the forced update):
+- **Sign in** `POST /v1/auth/login`: 401 `auth_invalid_credentials` (nothing more), 401 `auth_account_deactivated`
+  (the deleted-account screen), 409 `auth_sign_in_conflict`, 429. The link reads exactly **"Forgot password"** /
+  **"پاس ورڈ بھول گئے"**, as the emails name it (a test pins it against both template files).
+- **Create account** `POST /v1/auth/register` → 202, then an automatic sign-in; on 401 the "Check your email"
+  screen, whose text never says whether the address had an account (PLAN §10.2, "Register, then sign in"). The
+  password codes `password_too_short|too_long|common|breached|invalid`.
+- **Verify banner** (Home and Settings › Account while unverified): until the address is confirmed, anyone with
+  access to that inbox can reset the password and take the account (PLAN §10.2 accepted risk). Resend
+  `POST /v1/auth/email/resend`.
+- **Forgot password** `POST /v1/auth/password/forgot` → 202 (also resends "Keep my account" for a deleted account).
+- **Re-auth sheet** `POST /v1/auth/reauth` (password, or Google where allowed; `link_google` password only): 401
+  `auth_invalid_credentials`; the fifth → 401 `auth_session_revoked`, signed out on this device. The token lives
+  in a local variable for one call, is sent once and never stored; a 403 `auth_reauth_required` means one new
+  re-auth.
+- **Change or add password** `POST /v1/me/password`: **before**, when a Google link isn't inbox-proven (B1), a
+  warning that the change removes Google sign-in for `<displayName>`, which can be added again; **after**,
+  `removedSignInMethods` is shown with an Add Google button, and "other devices were signed out".
+- **Change email** `POST /v1/me/email` → 202. After the confirm, every link is unproven (PLAN §10.2), so the next
+  password change shows the same warning; Settings › Account says so until then.
+- **Add Google** (verified): pick the Google account, re-auth `link_google`, `POST /v1/me/google`: 409
+  `auth_provider_conflict`, `auth_link_requires_verification`; 401 `auth_social_token_invalid`. **Remove Google**:
+  re-auth `unlink_google`, `DELETE /v1/me/google`: 409 `auth_last_sign_in_method` ("add a password first").
+- **Continue with Google** `POST /v1/auth/google`: **409 `auth_link_requires_sign_in`** → "To use Google with this
+  email, sign in another way first, then add Google in Settings › Account. If you can't sign in, use Forgot
+  password" (nothing about the account's state); 409 `auth_link_requires_verification`, `auth_provider_conflict`,
+  `auth_sign_in_conflict`; 401 `auth_account_deactivated`, `auth_social_token_invalid`; 503
+  `auth_provider_unavailable`. Cancel shows nothing.
+- **Sessions** `GET /v1/sessions`, `DELETE /v1/sessions/{id}`, `DELETE /v1/sessions`; device names in a
+  directional isolate. **Sign out** `POST /v1/auth/logout`, best effort offline.
+- **Delete account** (wireframe 10 without the export button): re-auth `delete_account`, `DELETE /v1/me` → 202,
+  local removal, "removed for good in 30 days; to keep it, use 'Keep my account' in the email".
+- **Any 401 `auth_account_deactivated`** (refresh, any request, login, Google): local removal first, then "This
+  account was deleted. If that wasn't you, open 'Keep my account' in the email, or use Forgot password to get a
+  new link".
+
+**Email links before App Links** (`{LinkBaseUrl}/<page>#u=<userId>&t=<token>`; compose's base is
+`http://localhost:8080`): dev-flavor intent filters for `http://localhost:8080` and the five paths (unverified:
+turned on once in App info → Open by default; Phase 4 replaces them), **"Paste the link"** (the path that stays),
+and `adb shell am start` for testing. Per page: **verify** refreshes first when the access token expires within
+60 s, then sends `Authorization` (clears `password_unconfirmed`); **`verify_requires_sign_in`** → "Open this link
+in the app while signed in to that account. Or use Forgot password: it confirms the address but removes the
+Google sign-in that wasn't confirmed; you can add Google again in Settings › Account" (the owner's words, review
+of 2b item 2; the website uses the same); **reset** and **restore** take a new password; **confirm** sends
+`Authorization` when `u` is the signed-in user; **revert** and **reset** sign this device out when `u` matches.
+
+**Link tokens are secrets** (owner's addition a): the router's top-level redirect moves `u` and `t` into an
+in-memory holder and replaces the location with the path only, before any page is built, so no stack,
+`GoRouterState`, history or restoration data holds the fragment; no `Restorable*` holds a token. A small Kotlin
+method clears the launching intent's data after Flutter reads it, and a launch from Recents is ignored. The paste
+field turns off suggestions, autocorrect, the keyboard's learning and autofill. **The clipboard is cleared**
+(owner's addition b) after a pasted link succeeds: `clearPrimaryClip()` on API 28+, empty text on 24–27; a
+failed link leaves it.
+
+**Input rules**: the password field counts code points after NFKC (10–128, live), trims nothing, sends the raw
+text; Dart runs the `auth.password_policy` vectors except `password_common`. The device name strips Cc, Cf
+(ZWJ, ZWNJ included), Zl, Zp and lone surrogates, collapses whitespace, trims, cuts to 100 UTF-16 units at a
+grapheme boundary, falls back to the model, and retries once with the ASCII model on `device_name_invalid`. A
+new shared suite `auth.device_name` (Dart strips; C# checks each result passes `IsValidDeviceName`), with the
+Dart Cf table checked against .NET's.
+
+**Tokens on the device**: `flutter_secure_storage` with the database key's options. `auth.device_id` (a random
+UUID per install) lives there, not in the database, because the refresh token is bound to it. `auth.session`
+holds the refresh token and expiries; **the access token stays in memory**. `/v1/me` is cached in `kv_settings`.
+One refresh at a time (a single in-flight `Future`), 60 s before expiry and after a 401 `auth_token_expired`
+or `auth_token_invalid` (one retry); **the new pair is saved before it's used**, and the old token is kept until
+then, so a lost response is retried within the 60 s grace. Reuse, `auth_refresh_invalid`, `auth_session_revoked`
+or the 365-day end sign the device out (local data kept); `auth_account_deactivated` also removes the account's
+data. Network errors, 5xx and 429 keep the tokens. No Dio logging in any build; the auth layer throws only
+`ErrorWithCode` types.
+
+**The phone and the API**: compose on the PC with `--profile api`; `adb reverse tcp:8080 tcp:8080` (and 8025 for
+Mailpit) through a new `tool/dev_phone.ps1`; `config/dev.json`'s `API_BASE_URL` becomes `http://localhost:8080`
+(no emulators); a new key `GOOGLE_SERVER_CLIENT_ID` (the web client ID; empty hides the Google button).
+
+**Google OAuth clients** (owner; neither ID is a secret): a Google Cloud project; Google Auth Platform →
+Branding, Audience External in Testing with the phone's Google account as a test user, default scopes; a **Web
+application** client (no origins or redirects; its secret unused) and an **Android** client for
+`com.example.kitaab.dev` with the new debug SHA-1. The IDs go into `infra/.env` (`GOOGLE_WEB_CLIENT_ID`,
+`GOOGLE_ANDROID_CLIENT_ID`) and `mobile/config/dev.json` (`GOOGLE_SERVER_CLIENT_ID`).
+
+**Backend changes**: **B1** `GET /v1/me`'s `providers[]` gains `inboxProven` (additive), in its own commit with
+tests, `openapi.json` and the mobile DTOs. **B2** only if the phone shows Credential Manager's `azp` differs:
+that rule alone changes. Nothing else.
+
+**Dependencies**: `google_sign_in` 7.2.0 (BSD-3-Clause, flutter.dev; Android through Credential Manager,
+`google_sign_in_android` 7.2.20). Its ID-token API, exception codes and minSdk are read in the source before use
+(ADR-0014 review in push 5). `characters` only if Flutter's re-export isn't usable. No deep-link package: Flutter's
+built-in deep linking feeds go_router.
+
+**Tests**: unit (token store, single flight, grace retry, every outcome, re-auth once, error mapping, link
+parsing, the vectors, the recovery steps with the kill hook); widget (every screen and outcome, RTL); goldens
+(the new screens in en and ur × light and dark × text scale 1.0 and 2.0); **`api`-tagged tests against compose**
+with Mailpit (register → verify → second device → rotation and grace → reuse → sessions → re-auth ×5 → password
+change → email change → delete → the other session's `auth_account_deactivated`); a **scrubbing test** (needles:
+password, access, refresh and reauth tokens, Google ID token, email, device name, user ID, **the link token and
+the full link** opened as a deep link and as a pasted link) over logs, Sentry events and breadcrumbs, the route
+stack and restoration data; the clipboard rule. **CI**: a new `mobile.yml` job "App against the API" (the API
+image, compose with `--profile api`, `flutter test --tags api`), selected by a new `app_api` output of
+`ci_changes.sh` (true for `mobile/`, `backend/`, `contracts/`, `infra/` or the workflows), required by "CI result"
+when selected and skipped otherwise, with `ci_changes_test.sh` cases for each area.
+
+**Pushes** (each after the local checks: format, analyze, generated code, `flutter test` and `--tags api` when the
+auth layer changed, the coverage gate, the golden dry run, the invisible-character check after every `git add`,
+both script suites; backend changes add the .NET checks and the Docker checks in order; the MCR digest read at
+the start; CI read with `gh`, reported, then the owner's review):
+1. This plan and the records.
+   - **STOP A**: the owner's setup; Claude builds once, sends the debug SHA-1 and records it below (owner's
+     addition d); the owner makes the Google clients.
+2. The auth core, the vectors, the scrubbing test, `dev.json`, `tool/dev_phone.ps1`, the `api` tag and the CI job.
+3. The email and password screens, the five link screens (with the token rules and the clipboard), minimal
+   Settings › Account, Sessions, Sign out, the locale `PATCH`.
+4. B1 in its own commit, then re-auth, password and email changes, deletion, `auth_account_deactivated`.
+   - **STOP B**: the Google client IDs.
+5. Google: sign in and up, link, unlink, Google re-auth.
+6. The database error recovery.
+   - **STOP C**: the phone session with the owner (the email flow through Mailpit; intent filters, paste, back,
+     rotate and Recents; the clipboard; Google with `azp`; `auth_link_requires_sign_in`; password and email
+     changes; delete with a second session; Airplane-mode refresh; Urdu RTL; the forced update against the real
+     API; start fresh, the set-aside manager, "Sign in to restore"; `tool/memory_check.ps1`). Fixes in 6b, 6c…
+7. Close-out docs, CLAUDE.md Commands, the resume point; the owner's review and merge.
+
+**Risks**: R1 the image scan stays red until Microsoft's rebuild (backend pushes); R2 `azp`/`aud` unproven until the
+phone; R3 Google's "canceled" also hides misconfiguration; R4 a process killed between a refresh response and its
+write, then more than 60 s → signed out (Phase 3's background isolate must share the single flight: under
+"Later"); R5 HyperOS may not offer "Add links" for `localhost` (paste and `adb` remain); R6 Unicode drift (the
+vector and the one retry); R7 scope; R8 the new CI job's time; R9 Flutter reading the intent before it's cleared
+(checked on the phone; in-memory fallback; single use on the server); R10 losing the debug keystore again.
+
+**Owner's answers** (2026-12-12): 1. B1 yes, its own commit. 2. All five link screens in the app. 3. The "App
+against the API" job, in "CI result" and the area detection. 4. Automatic sign-in after sign-up. 5. The minimal
+Settings screen. 6. Delete without "Download my data first" until Phase 6, with the PLAN note. 7. The two events
+in 2D. **Additions**: a. link tokens are secrets (route, intent, restoration, scrubbing test); b. the clipboard
+cleared after a pasted link succeeds; c. PLAN §10.2's register-then-sign-in note (done in push 1); d. the debug
+SHA-1 in PROGRESS, the keystore copied outside the repo.
+
+### 2B2 close-out (2026-12-12)
+
+- **PR #11 was merged into `main` by the owner as `2d5accb`** (a merge commit). The owner bypassed the required
+  "CI result" once, because its only failure was the image scan (CVE-2026-136270 in `libc6`; see "CI #30 on push
+  2c"), and removed the bypass right after. The branch `phase-2-backend-deletion` is deleted on GitHub.
+- **CI #36** on the PR (`423ff30`, push 6): failed only in "Scan the image" (`libc6` 2.39-0ubuntu8.12, fixed in
+  8.13); unit 613, architecture 10, integration 342, none failed or skipped; compose and the bundle check green;
+  the OpenAPI check and the three mobile jobs green. **Security #54 green.**
+- **CI #37** on `main` (`2d5accb`): the same: failed only in "Scan the image"; unit 613, architecture 10,
+  integration 342, none failed or skipped; everything else green. **Security #55 green.**
+- `main`'s CI stays red in the scan until Microsoft rebuilds `aspnet:10.0.16-noble-chiseled-extra`; the standing
+  digest check continues (2026-12-12, start of 2C: unchanged, `ec3eec86…` and `aff8e563…`).
 
 ### 2B2 progress (branch `phase-2-backend-deletion`)
 
@@ -47,7 +530,7 @@
 | 3b | CI #32's two fixes: `ListDueAsync` selects `id, purge_after` (EF maps the row type's properties to snake_case column names); the scan test's wait for the Hangfire job casts `invocationdata::text` (Hangfire.PostgreSql stores it as jsonb). MCR digests unchanged at the start | backend: build, format, 954 tests (841 passed, 113 skipped: Docker); the invisible-character check and both script suites | PR #11 (`09e2106`): **security #51 green; CI #33 failed only in "Scan the image"** (the known `libc6`); unit 607, architecture 10, **integration 337, none failed or skipped**; compose and the bundle check green; the five mobile jobs and the OpenAPI check green. The leftover scan: every required needle found before the purge, none after; the user ID's `N` form stored nowhere (`purge-leftover-scan.txt` in the "emails" artifact). **Approved by the owner**, with one finding (push 4) |
 | 4 | The owner's finding on push 3, **the late-write guard**: register and forgot (when the address has an account) and every failed login lock the account's row `FOR KEY SHARE` (`IAccountStore.LockExistingForKeyShareAsync`) in the transaction that writes, and write nothing if it's gone; an email-change request tells only an active holder. Then the plan's push 4: the restore in the email-link refusal test (`DELETE /v1/me` was already in the full matrix since push 2); the 2B2 whole-flow scrubbing test ending with the Sentry probe on a restore; the docs (PLAN §7, §10.2, §10.3, §10.4; ADR-0029; ADR-0020 with the guard; the backup pointer to ADR-0013). MCR digests unchanged at the start | backend: build, format, 965 tests (847 passed, 118 skipped: Docker), the coverage gate (613 unit); the invisible-character check and both script suites; `openapi.json` unchanged | PR #11 (`7202b37`): **security #52 green; CI #34 failed only in "Scan the image"** (CVE-2026-136270, `libc6` 2.39-0ubuntu8.12); unit 613, architecture 10, **integration 342** (the five new tests: the late-write guard for register, forgot and login, the restore refusals, 2B2's whole-flow scrubbing with its Sentry probe), none failed or skipped; compose and the bundle check green; the five mobile jobs and the OpenAPI check green. **Approved by the owner: no findings; 2B2's code is done** |
 | 5 | The last docs and the deletion email's wording (owner): `account_deletion_scheduled` (en/ur) says the account can be kept until `{{until}}` and is removed for good after that (the purge runs daily at 03:30 UTC, so removal can come up to a day later; only the link stops exactly then), the link is to be opened before `{{until}}`, and a new paragraph, shown with and without the device line, tells someone who never made an account (item 7's resend reaches them) that they can ignore it and sign up once it's removed, or keep it with their own password; the resent-email test checks that paragraph in both languages. PLAN §10.2: a deactivated holder isn't told of an email-change request, and the caller's side is unchanged. The resume point: all 2B2 pushes done. MCR digests unchanged at the start | backend: build, format, 965 tests (847 passed, 118 skipped: Docker); the invisible-character check and both script suites | PR #11 (`bd18678`): **security #53 green; CI #35 failed only in "Scan the image"** (only `libc6`, CVE-2026-136270); unit 613, architecture 10, **integration 342, none failed or skipped**; compose and the bundle check green; the three mobile jobs and the OpenAPI check green |
-| 6 | NuGet's three new advisories (see "NuGet advisories of 2026-12-12"): every Microsoft package at 10.0.15 moves to 10.0.16 (`build(deps)`); `Microsoft.Bcl.Cryptography` 10.0.16 referenced directly from `Kitaab.Infrastructure`. The Urdu `new_sign_in` and `account_deletion_scheduled` put straight quotes around the device name, as the other Urdu strings do (curly quotes aren't mirrored in right-to-left text; `fix(email)`). The Docker rule changed (owner): the Docker checks run locally before every push that changes backend code. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | **the first full local Docker run**: restore without NU19xx, `--vulnerable` empty, the license gate; Release build (0 warnings, 53 s), format (83 s), unit 613 with the coverage gate (34 s), architecture 10 (40 s); the API image (88 s); **integration 342 passed, 0 failed, 0 skipped** with `CI=true` and `KITAAB_API_IMAGE` (12 min 38 s); compose: ready in 5 s, postgres, seaweedfs and mailpit healthy, `minSupportedVersion` 0.1.0, the bundle applied the four migrations and its second run none, 155 currencies; `down` left no containers; the invisible-character check and both script suites; `openapi.json` unchanged | see the next report |
+| 6 | NuGet's three new advisories (see "NuGet advisories of 2026-12-12"): every Microsoft package at 10.0.15 moves to 10.0.16 (`build(deps)`); `Microsoft.Bcl.Cryptography` 10.0.16 referenced directly from `Kitaab.Infrastructure`. The Urdu `new_sign_in` and `account_deletion_scheduled` put straight quotes around the device name, as the other Urdu strings do (curly quotes aren't mirrored in right-to-left text; `fix(email)`). The Docker rule changed (owner): the Docker checks run locally before every push that changes backend code. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | **the first full local Docker run**: restore without NU19xx, `--vulnerable` empty, the license gate; Release build (0 warnings, 53 s), format (83 s), unit 613 with the coverage gate (34 s), architecture 10 (40 s); the API image (88 s); **integration 342 passed, 0 failed, 0 skipped** with `CI=true` and `KITAAB_API_IMAGE` (12 min 38 s); compose: ready in 5 s, postgres, seaweedfs and mailpit healthy, `minSupportedVersion` 0.1.0, the bundle applied the four migrations and its second run none, 155 currencies; `down` left no containers; the invisible-character check and both script suites; `openapi.json` unchanged | PR #11 (`423ff30`): **security #54 green; CI #36 failed only in "Scan the image"** (CVE-2026-136270, `libc6`); unit 613, architecture 10, integration 342, none failed or skipped; compose and the bundle check green; the three mobile jobs and the OpenAPI check green. **Merged** by the owner as `2d5accb` (see "2B2 close-out") |
 
 **The first local Docker check** (2026-12-12, at `bd18678`, a check only): Docker Desktop 4.102.0 with the WSL 2
 backend and memory capped at 6 GB (the engine reports about 5.8 GiB and 4 CPUs). It wasn't running at first
@@ -588,7 +1071,8 @@ Found while building push 2 (recorded in PLAN §10.2):
   does exactly what the plan says. The behaviour is as approved; only the mechanism changed.
 - **`azp`**: Google's pages (read 2026-12-07) don't say what `azp` holds in the Credential Manager flow.
   The approved strict rule stays (`azp` required and one of our Android clients), and is checked on the
-  phone in 2C.
+  phone in 2C. **Checked on 2026-12-14** (2C stop B): Credential Manager's token passed it (no "rejected"
+  line), so the rule stays as it is.
 - **The startup message** when Google's client IDs are missing is information in Development and
   Testing (expected until 2C) and a warning elsewhere. As a warning everywhere, it broke
   `ClientDisconnectTests`, which rightly expects no warnings from a normal host.
@@ -1078,7 +1562,7 @@ stop points per PR, was presented in plan mode; the summary:
 |---|---|---|---|
 | 2A | `phase-2-backend-identity` | Hangfire and the outbox; email/password auth; ES256 tokens; refresh rotation and grace; sessions; rate limits and progressive delays; security emails (en/ur, checked in Mailpit in CI); the 426 check; `X-Device-Id`; `DomainRuleException` → 4xx; the 2 MB body test on Kestrel | none |
 | 2B | `phase-2-backend-account` | Google sign-in (server), re-auth, `/v1/me`, password and email changes, entitlements, account deletion and the 30-day purge, the full authorization matrix. **Split by the owner on 2026-12-07** into 2B1 (`phase-2-backend-account`) and 2B2 (`phase-2-backend-deletion`); see "2B plan" | none |
-| 2C | `phase-2-app-auth` | App sign-in and sign-up, tokens and refresh, sessions, account settings, Google sign-in, sign-out and deactivation, the database error screen's recovery (PLAN §19 Phase 2 item 14) | domain and app name; PostgreSQL and Mailpit installed natively; Google web and Android dev clients |
+| 2C | `phase-2-app-auth` | App sign-in and sign-up, tokens and refresh, sessions, account settings, Google sign-in, sign-out and deactivation, the database error screen's recovery (PLAN §19 Phase 2 item 14) | Google web and Android dev clients for the placeholder `com.example.kitaab.dev` (changed 2026-12-12: the domain, app name and real app ID move to before Phase 3's first Play upload, ADR-0016 amendment; PostgreSQL and Mailpit run in docker compose with SeaweedFS, not natively, PLAN §20) |
 | 2D | `phase-2-app-onboarding` | Onboarding steps 1–4 and 7, guest mode, local user settings and consent, the one `MoneyFormatOptions` provider, entitlements cache, maintenance and notice overlays, the consent-gated PostHog client with `forced_update_shown` | PostHog EU project key |
 | 2E | `phase-2-app-lock` | PIN, biometrics, timeout, switcher hiding, screenshot blocking, ADR-0024 and the Forgot-PIN branches | none |
 | 2F | `phase-2-release-and-website` | `--obfuscate` and `--split-debug-info` with Sentry symbol upload; the website built and checked in CI | Sentry DSN; `SENTRY_AUTH_TOKEN` Actions secret |
@@ -1100,7 +1584,7 @@ stop points per PR, was presented in plan mode; the summary:
    verification on the phone moves with it.
 7. The staging Google OAuth client moves to Phase 4.
 8. `identity.login_throttle`, keyed by the normalized email's HMAC, is added (PLAN §7).
-The domain and app name come before 2C; until then the placeholder app ID stays.
+The domain and app name come before 2C; until then the placeholder app ID stays. **Changed** (owner, 2026-12-12; ADR-0016 amendment): they come before Phase 3's first Play upload, a hard deadline; 2C keeps the placeholder.
 
 **Pushing** (owner, 2026-12-06): Claude pushes each Phase 2 branch and says so; the owner opens it as a
 draft pull request, after which every push runs CI. Claude may push work in progress for CI. Never push
@@ -1209,17 +1693,21 @@ No dependency changed. Not verified here: see
 on a phone).
 
 **Later** (recorded for the phases that need them):
+- **Phase 4, the production connection strings** (recorded only; owner, 2026-12-16): the "Cannot load library
+  libgssapi_krb5.so.2" line at the API's start is harmless. Npgsql 10 tries Kerberos encryption first by default
+  (`GSS Encryption Mode=Prefer`), the chiseled image has no Kerberos library, and it goes on with TLS or the
+  password; once per process. `GSS Encryption Mode=Disable` in the connection string would remove it (untested).
 - Map `DomainRuleException` to a 4xx when the first endpoint needs it.
 - When the deploy spec is written: App Platform's health check uses `/health/live`; uptime checks keep
   `/health/ready`.
 - Validate `remote_config` on write in the Phase 7 admin CLI.
-- Phase 2's restore or discard of a set-aside database: deleting a set-aside file also deletes its key
-  entry (from the key record), so keys don't pile up.
-- **Phase 2**: a damaged key record could be rebuilt by trying the stored `db.key.*` entries on
-  `kitaab.db` before offering start fresh.
+- ~~Phase 2's restore or discard of a set-aside database, deleting its key entry too~~: **done in 2C push 6**
+  (ADR-0002, "Recovery on the device").
+- ~~**Phase 2**: a damaged key record rebuilt from the stored `db.key.*` entries~~: **done in 2C push 6**.
 - **Phase 2**: with Retry only for `unexpected`, a user whose problem an update doesn't fix stays on the
-  error screen (data untouched) until restore arrives. Phase 2's restore and resync must be reachable
-  from that screen.
+  error screen (data untouched) until restore arrives. **2C push 6** makes "Sign in to restore" and the
+  set-aside data reachable from that screen; **the resync is Phase 3** (until then the account brings no
+  books back).
 - When `--obfuscate` arrives (Phase 2, carried forward below): the `unexpected` startup codes end in the
   error's runtime type, which obfuscation turns into a short meaningless name. The expected types
   (platform, file system, format, SQLite) are mapped explicitly and stay readable; decide then whether
@@ -1669,13 +2157,16 @@ proposals, including D1–D19 and the six Section 4 proposals.
 |---|---|---|
 | Status line, §2.2, §11 Android, §15 Memory and Size, §18 D15 | Device reach: 1–4 GB typical, designed for 1–2 GB; minSdk 24 kept; three ABIs checked in CI; no required hardware; memory budget; download size is per device; 16 KB check on 64-bit libraries | 0026 |
 
-### CLAUDE.md changes (owner-approved in review; nothing else changed)
+### CLAUDE.md changes (owner-approved in review, or asked for by the owner)
 
 - Project: "ships to the Play Store in v1 and the App Store in v1.1" (ADR-0001).
 - Commands: the local services line names PostgreSQL, SeaweedFS (local S3) and Mailpit (ADR-0018).
 - Phase 2: Google sign-in only. Apple moves with iOS (ADR-0001).
 - v1.1: the iOS release is its own sub-phase, starting once the owner has an iPhone, with its position
   chosen then. Team books stay first.
+- Commands, 2C push 7 (owner, 2026-12-16): every script command as `powershell -NoProfile -ExecutionPolicy Bypass
+  -File …` (`memory_check.ps1`, its parser test, `update_goldens.ps1`); new lines for `tool/dev_phone.ps1` and for the
+  tests against the real API (`KITAAB_API_URL`, tag `api`).
 
 ## Dependencies added
 
@@ -1758,6 +2249,62 @@ small class of ours (`GoogleSigningKeys`), not by IdentityModel's `Configuration
 `RequestRefresh` only refreshes in the background in 8.19.2 (PLAN §10.2). The entitlements cache uses
 `IMemoryCache` from the ASP.NET Core shared framework.
 
+**2C push 5 adds `google_sign_in`** (owner's approval for its Android libraries: ADR-0030, amending ADR-0014).
+Dart packages, each BSD-3-Clause (pubspec and `LICENSE`, "The Flutter Authors"), checked by CI's Dart licence
+gate:
+
+| Package | Version | License | Reason | Phase |
+|---|---|---|---|---|
+| google_sign_in | 7.2.0 | BSD-3-Clause | Google sign-in on the device: the ID token the API checks (SPEC F2, PLAN §10.2). Direct | 2 (2C) |
+| google_sign_in_android | 7.2.20 | BSD-3-Clause | Its Android implementation, through Credential Manager (minSdk 24, no `.so`) | 2 (2C) |
+| google_sign_in_platform_interface | 3.1.0 | BSD-3-Clause | Its shared interface | 2 (2C) |
+| google_sign_in_ios | 6.4.1 | BSD-3-Clause | Its iOS implementation (comes with the plugin; iOS is v1.1) | 2 (2C) |
+| google_sign_in_web | 1.1.3 | BSD-3-Clause | Its web implementation (comes with the plugin; not built) | 2 (2C) |
+| google_identity_services_web | 0.3.3+1 | BSD-3-Clause | Used by the web implementation (not built) | 2 (2C) |
+
+Android (Gradle) libraries that `google_sign_in_android` brings in, read on 2026-12-14 from `./gradlew
+:app:dependencies --configuration devReleaseRuntimeClasspath` with each licence from its POM in the Gradle
+cache. Under a PLAN §4.1 licence: `androidx.credentials:credentials` 1.6.0 and
+`androidx.credentials:credentials-play-services-auth` 1.6.0 (Apache-2.0). **Not under a PLAN §4.1 licence,
+allowed only through this plugin, unmodified, from Google's Maven repository (ADR-0030):**
+
+| Library | Version | License |
+|---|---|---|
+| com.google.android.libraries.identity.googleid:googleid | 1.2.0 | Android Software Development Kit License |
+| com.google.android.gms:play-services-auth | 22.0.0 | Android Software Development Kit License |
+| com.google.android.gms:play-services-auth-api-phone | 18.0.2 | Android Software Development Kit License |
+| com.google.android.gms:play-services-auth-base | 18.0.10 | Android Software Development Kit License |
+| com.google.android.gms:play-services-auth-blockstore | 16.4.0 | Android Software Development Kit License |
+| com.google.android.gms:play-services-base | 18.5.0 | Android Software Development Kit License |
+| com.google.android.gms:play-services-basement | 18.9.0 | Android Software Development Kit License |
+| com.google.android.gms:play-services-fido | 21.0.0 | Android Software Development Kit License |
+| com.google.android.gms:play-services-identity-credentials | 16.0.0-alpha08 | Android Software Development Kit License |
+| com.google.android.gms:play-services-tasks | 18.2.0 | Android Software Development Kit License |
+
+A newer version of these libraries is covered only while its licence stays the Android Software Development
+Kit License; record it in this table. Any other Android library outside PLAN §4.1 needs the owner's approval
+first. **CI doesn't check Android libraries' licences** (open item under the resume point): check by hand with
+the two steps above after any plugin update. The four `io.flutter` artifacts (the pinned engine) have no
+licence in their POMs; they're Flutter's engine (BSD-3-Clause) and were in the build before this push.
+None of the ten ships native code: each AAR, listed from the Gradle cache with `jar tf` (Android Studio's JBR),
+holds a `classes.jar` and no `.so` or `jni/` folder (checked on 2026-12-14 after the owner's push 5 review; the
+first check used `unzip -l`, which Git Bash on this PC lacks, and read nothing).
+
+**2C push 4 adds no package.** The re-auth sheet, the account actions and the deleted-account screen use
+what's already here (Riverpod, go_router, Dio through the existing `ApiClient`, `flutter_lucide`'s `trash`,
+`mail_pen` and `key_round`). No connectivity package was added, so Delete account isn't disabled offline: the
+re-auth answers with the offline message and nothing is sent (row 4's deviation).
+
+**2C push 3 adds no package.** The clipboard is read with Flutter's own `Clipboard` and emptied through the
+app's `kitaab/platform` channel (`MainActivity.kt`); deep links come through Flutter's built-in deep linking,
+so `app_links` isn't needed (PLAN 2C §8).
+
+**2C push 2 adds no package.** The device name's grapheme-safe cut uses `characters` through Flutter's own
+re-export (`package:flutter/widgets.dart` shows `StringCharacters`), so it isn't a direct dependency (PLAN 2C
+§8). `device_info_plus` 13.3.0 (already here) gives Android's user-set device name (`AndroidDeviceInfo.name`),
+the manufacturer and the model; `flutter_secure_storage` 11.2.0 (already here) holds the device ID and the
+session with the database key's options.
+
 **Rejected in Phase 1:** JsonSchema.Net 9.7.1. Its nuspec license is the Open Source Maintenance Fee EULA
 (`OSMFEULA.txt`), which isn't permissive. The catalog test checks the schema rules itself instead.
 
@@ -1785,6 +2332,105 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
   `account_deletion_scheduled` ("آپ کے پاس {{until}} تک کا وقت ہے", the link to open "{{until}} سے پہلے") and
   added the paragraph for someone who never made an account.
 
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 2): the 29 `error*` texts for the API's codes (offline, rate
+  limited, service unavailable, update required, the generic error with and without its reference, the
+  sign-in, session, Google, re-auth, email, password and link codes). "Settings, then Account" and "Forgot
+  password" use the email templates' own Urdu (`ur.json`) word for word; a test checks both against the
+  template file.
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 3): **the replaced `errorAuthLinkRequiresVerification`** (owner's
+  fix 2 on push 2), now "اپنی ای میل دیکھیں: ہمارے بھیجے گئے لنک سے ایک گھنٹے کے اندر اپنا پاس ورڈ بنائیں، پھر
+  Google سے دوبارہ کوشش کریں۔" (English: "Check your email: choose your password with the link we sent (it
+  lasts 1 hour), then try Google again."). And the 77 new texts of the push 3 screens: the buttons (سائن اِن
+  کریں، اکاؤنٹ بنائیں، سائن آؤٹ کریں، لنک پیسٹ کریں، دوبارہ بھیجیں and the rest, `action*`), the fields and the
+  live password hint (`field*`, `passwordRuleHelper`, `errorFieldRequired`), Create account, Forgot password
+  and Check your email (`createAccount*`, `forgotPasswordBody`, `checkEmail*`: they never say whether an
+  account exists, nor how long a link lasts), the verify banner (`verifyBanner*`, `verifyLinkSent`), Paste the
+  link (`pasteLink*`), the five link screens (`link*`), Settings and Account (`settingsTitle` "سیٹنگز" and
+  `settingsAccount` "اکاؤنٹ", as the emails write them, checked by a test against `ur.json`; `account*`),
+  Sessions and Sign out (`session*`, `signOut*`, `signedOut`). "Google" stays in Latin letters in these
+  texts, as in the emails (but five push 2 texts wrote گوگل until push 4: see the next entry).
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 4): **"Google" in Latin letters, in place of گوگل**, in
+  `errorVerifyRequiresSignIn` (the owner's request on push 3's review) and in the four other push 2 texts that
+  also wrote it (`errorAuthSocialTokenInvalid`, `errorAuthLinkRequiresSignIn`, `errorAuthProviderConflict`,
+  `errorAuthProviderUnavailable`; seven places in all). Push 3's report and log said only
+  `errorVerifyRequiresSignIn` did; that was wrong. A test now checks that no Urdu text in `app_ur.arb` or
+  `ur.json` writes گوگل. And the 29 new texts of the push 4 screens: the buttons and a field (`actionConfirm`,
+  `actionDone`, `actionDeleteAccount`, `actionWhatNow`, `fieldNewEmail`), Settings › Account's new rows and
+  notice (`accountChangeEmail`, `accountChangePassword`, `accountAddPassword`, `accountDelete`,
+  `accountGoogleUnproven`), the re-auth sheet (`reauthTitle`, `reauthBody`, `reauthWrongPassword`: it says only
+  that the password is wrong, with no count), change and add password (`changePasswordBody`, `addPasswordBody`,
+  `changePasswordGoogleWarning`, `passwordChangedDone`, `passwordAddedDone`, `passwordGoogleRemoved`), change
+  email (`changeEmailBody`, `changeEmailSent`: the same text whether or not the new address is free), delete
+  account (`deleteAccountWhat`, `deleteAccountNow`, `deleteAccountLater`, `deleteAccountKeep`) and the
+  deleted-account screen (`accountDeletedTitle`, `accountDeletedBody`, `accountDeletedNotYou`,
+  `accountDeletedNoEmail`). The gallery's two destructive samples ("اکاؤنٹ ڈیلیٹ کریں", "میرا اکاؤنٹ ڈیلیٹ
+  کریں") aren't shipped.
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 5): **the changed `changeEmailSent`** (owner's fix on push 4: an
+  email arrives only if the new address is free), now "{newEmail} دیکھیں: اگر ہماری ای میل آئے تو تبدیلی کنفرم
+  کرنے کے لیے اس کے مراحل پر عمل کریں۔ کنفرم ہونے تک آپ کا ای میل {email} ہی رہے گا۔ ہم نے اس درخواست کی اطلاع
+  {email} پر بھی بھیجی ہے۔" (English: "Check {newEmail}: if an email from us arrives, follow its steps to confirm
+  the change. Until it's confirmed, your email stays {email}. We also sent a notice about this request to
+  {email}."). And the 16 new texts of the Google screens, "Google" in Latin letters and "آلات" for devices:
+  `actionContinueWithGoogle` "Google کے ساتھ جاری رکھیں", `orSeparator` "یا", `errorGoogleFailed` "Google سائن
+  اِن مکمل نہیں ہو سکا۔ دیکھیں کہ اس فون پر Google اکاؤنٹ موجود ہے، پھر دوبارہ کوشش کریں۔", `reauthGoogleBody`
+  "آپ کی حفاظت کے لیے، اس Google اکاؤنٹ سے تصدیق کریں جس سے آپ سائن اِن کرتے ہیں۔", `actionConfirmWithGoogle`
+  "Google سے تصدیق کریں", `reauthWrongGoogleAccount` "یہ وہ Google اکاؤنٹ نہیں جو اس اکاؤنٹ میں شامل ہے۔",
+  `googleTitle` "Google سائن اِن", `googleAddBody` "اپنا Google اکاؤنٹ شامل کریں تاکہ آپ پاس ورڈ کے ساتھ ساتھ اس
+  سے بھی سائن اِن کر سکیں۔ پہلے Google اکاؤنٹ منتخب کریں، پھر اپنے پاس ورڈ سے تصدیق کریں۔", `actionAddGoogle`
+  "Google سائن اِن شامل کریں", `googleAdded` "Google سائن اِن شامل ہو گیا۔", `googleLinkedBody` "آپ Google اکاؤنٹ
+  {google} سے سائن اِن کر سکتے ہیں۔", `actionRemoveGoogle` "Google سائن اِن ہٹائیں", `googleRemoveBody` "ہٹانے کے
+  بعد آپ اپنی ای میل اور پاس ورڈ سے سائن اِن کریں گے، اور باقی تمام آلات سائن آؤٹ ہو جائیں گے۔",
+  `googleRemoveNeedsPassword` "اس اکاؤنٹ میں سائن اِن کا واحد طریقہ Google ہے۔ اسے ہٹانے کے لیے پہلے پاس ورڈ
+  شامل کریں۔", `googleRemoved` "Google سائن اِن ہٹا دیا گیا۔ باقی تمام آلات سائن آؤٹ ہو گئے۔",
+  `errorGoogleLinkConflict` "یہ Google اکاؤنٹ شامل نہیں ہو سکتا: یہ پہلے ہی کسی دوسرے اکاؤنٹ میں سائن اِن کے لیے
+  استعمال ہو رہا ہے، یا اس اکاؤنٹ میں Google سائن اِن پہلے سے شامل ہے۔". The gallery's outlined sample ("Google کے
+  ساتھ جاری رکھیں") isn't shipped.
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 6): the 33 new texts of the database recovery, with "الگ رکھیں" for set
+  aside, "بحال" for restore, "حذف" for delete and "کلید" for key (as in Phase 1's start-fresh texts and the
+  2B2 emails): the buttons (`actionRestore`, `actionDelete`, `actionNotNow`), the error screen's two new buttons
+  (`databaseErrorSignInToRestore`, now "الگ رکھیں اور سائن اِن کریں": see push 6c below; `databaseErrorSetAside`
+  "الگ رکھا گیا ڈیٹا"), "Set aside and sign in" and its confirmation (`signInToRestore*`), the screen it opens
+  (`restoreFromAccount*`; four of these texts were reworded in push 6b, see the next entry), the set-aside list (`setAside*`: the title, body, empty, the date and its unknown form, the five reasons,
+  the size, no key, restore and delete with their confirmations, refused, the key unreadable, deleted, the list
+  failing) and the sizes (`sizeKilobytes`, `sizeMegabytes`).
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 6b, the owner's push 6 review): four texts no longer promise books
+  from the account, which can't come back before sync exists; the screens are named by their Urdu titles in
+  the style the app already uses ("سیٹنگز، پھر اکاؤنٹ"): `restoreFromAccountSignedIn` "آپ کا اکاؤنٹ سائن اِن ہے۔
+  کتابیں ابھی آپ کے اکاؤنٹ سے واپس نہیں آ سکتیں: اس کے لیے سنک چاہیے، جو بعد کی کسی اپ ڈیٹ میں آئے گا۔ جو آپ نے
+  الگ رکھا وہ اسی فون پر، سیٹنگز، پھر الگ رکھا گیا ڈیٹا میں موجود ہے۔"; `restoreFromAccountBody` "جو ڈیٹا نہیں
+  کھل سکا وہ اسی فون پر، سیٹنگز، پھر الگ رکھا گیا ڈیٹا میں الگ رکھا ہے۔ آپ اپنے اکاؤنٹ میں سائن اِن کر سکتے ہیں،
+  لیکن کتابیں ابھی اس سے واپس نہیں آ سکتیں: اس کے لیے سنک چاہیے، جو بعد کی کسی اپ ڈیٹ میں آئے گا۔";
+  `signInToRestoreBody` "ایپ خالی شروع ہو گی، اور اس فون کا ڈیٹا الگ رکھا رہے گا، حذف نہیں ہو گا۔ آپ اپنے اکاؤنٹ
+  میں سائن اِن کر سکتے ہیں، لیکن کتابیں ابھی اس سے واپس نہیں آ سکتیں: اس کے لیے سنک چاہیے، جو بعد کی کسی اپ
+  ڈیٹ میں آئے گا۔"; `restoreFromAccountTitle` "آپ کا ڈیٹا الگ رکھ دیا گیا ہے" (was "اپنے اکاؤنٹ سے بحال کریں").
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 6c, the owner's push 6b review): the error screen's button
+  `databaseErrorSignInToRestore` is "الگ رکھیں اور سائن اِن کریں", the same words as its confirmation button
+  `signInToRestoreConfirm` (was "بحال کرنے کے لیے سائن اِن کریں"; English "Set aside and sign in", was "Sign in
+  to restore").
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 6d, the stop C fixes; the owner reads the Urdu screens at stop C2):
+  - **"حذف" for delete and "تصدیق" for confirm** (the owner's words), in place of "ڈیلیٹ" and "کنفرم", in 22 texts,
+    reworded where the noun needs it: `errorAuthAccountDeactivated`, `errorAuthEmailNotVerified`,
+    `errorVerifyRequiresSignIn`, `verifyBannerTitle`, `verifyBannerBody`, `verifyLinkSent`, `linkVerifyTitle`,
+    `linkVerifyDone`, `linkConfirmEmailTitle`, `linkConfirmEmailDone`, `accountEmailConfirmed`,
+    `accountEmailNotConfirmed`, `actionDeleteAccount`, `accountDelete`, `accountGoogleUnproven`,
+    `changePasswordGoogleWarning`, `changeEmailBody`, `changeEmailSent`, `deleteAccountNow`, `accountDeletedTitle`,
+    `accountDeletedBody`, `accountDeletedNotYou`. A test keeps the old words out. The entries above quote some of
+    these texts as they were.
+  - The refused links (F3): `linkVerifyRefused` "یہ لنک ختم ہو چکا ہے یا پہلے استعمال ہو چکا ہے۔ اگر آپ کے ای میل ایڈریس
+    کی تصدیق ابھی باقی ہے تو سائن اِن کریں اور سیٹنگز، پھر اکاؤنٹ سے نیا لنک منگوائیں۔"; `linkVerifyRefusedResend` "… نیا لنک
+    منگوانے کے لیے لنک دوبارہ بھیجیں۔"; `linkResetRefused` "… نیا لنک منگوانے کے لیے پاس ورڈ بھول گئے استعمال کریں۔";
+    `linkConfirmEmailRefused` "… اگر آپ کا ای میل ایڈریس نہیں بدلا تو سیٹنگز، پھر اکاؤنٹ سے دوبارہ شروع کریں۔";
+    `linkRevertRefused` "یہ لنک ختم ہو چکا ہے یا پہلے استعمال ہو چکا ہے، اس لیے اس سے آپ کا پرانا ایڈریس واپس نہیں آ سکتا۔
+    اگر آپ اسے پہلے استعمال کر چکے ہیں تو نیا پاس ورڈ بنانے کا لنک اپنے پرانے ان باکس میں دیکھیں۔"; `linkRestoreRefused` "…
+    اگر آپ اپنا اکاؤنٹ پہلے ہی رکھ چکے ہیں تو سائن اِن کریں۔ ورنہ لنک دوبارہ منگوانے کے لیے پاس ورڈ بھول گئے استعمال
+    کریں۔" ("…" is the first sentence of `linkVerifyRefused`).
+  - `accountPasteLinkDetail` (F6) "ہماری ای میل کے اس لنک کے لیے جو ایپ میں نہیں کھلا", and `setAsideReasonStartFresh`
+    (F9) "جب یہ کھل نہیں سکا".
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 7, the owner's stop C2 review): `actionRetryInMinutes` "{minutes} منٹ بعد
+  دوبارہ کوشش کریں" (منٹ, like سیکنڈ, has one form after a number); `setAsideDeleteBodyNoKey` "یہ اس فون سے حذف ہو
+  جائے گا۔ اس کے بعد یہ بحال نہیں ہو سکے گا۔" (the existing question without the key); `databaseErrorBodyUnexpected` now
+  "… Google Play سے ایپ اپ ڈیٹ کریں، پھر دوبارہ کوشش کریں۔" (was "پلے اسٹور سے"). For screen readers, "بند کریں" is
+  Flutter's own Urdu for "Close". The owner read the rest of 2C's screens at stop C2 ("2C stop C2 results").
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
 - `mobile/l10n/app_ur.arb` (Phase 1, step 13.2): hidden amount, keypad key labels, pending and
@@ -1858,6 +2504,31 @@ set the trend between phases, not the verdict. Read over adb on 2026-12-05:
 | Device runs | **`flutter drive` uninstalls the dev app when it ends**, with its data (its UID changed between runs), so keep nothing in the dev flavor. The font benchmark needs `--no-dds`. On the Redmi, MIUI refuses settings changes over adb (`settings put global stay_on_while_plugged_in`, `wm size`, `wm density`: `WRITE_SECURE_SETTINGS`) unless **"USB debugging (Security settings)"** is on in Developer options, and the toggle takes effect only after `adb kill-server`. The owner turned it on on 2026-12-05 for the 720p runs; Claude finished with the phone the same day, so it can stay off until the next `memory_check.ps1` run. `stay_on_while_plugged_in` was never changed (it reads 0). `wm size` and `wm density` were reset after every run (the script's exit trap) and read 1080x2400 at 440 with no override afterwards. MIUI once switched USB debugging off after a disconnect, and once asked to authorize the PC again |
 | Missing | GitHub CLI, Docker Desktop (WSL 2), WSL status unknown. The Visual Studio C++ workload (Windows desktop builds only; not needed) |
 
+### After the Windows reinstall (checked 2026-12-12, start of 2C)
+
+The owner reinstalled Windows (now Windows 11 Pro, build 26300). Everything on C: went; the repo, the Flutter SDK
+and `infra/.env` are on E: and survived. **The Windows user folder is now `C:\Users\jak78`** (it was
+`C:\Users\Junaid`), so older paths in this file that name `C:\Users\Junaid\…` mean `%USERPROFILE%` now.
+
+| Item | Found (read-only check) | To do |
+|---|---|---|
+| Flutter | 3.50.1 / Dart 3.14.0 at `E:\FLutterSDK\flutter` (the pin) but **not on PATH**; its git repo reads as "dubious ownership" (a new user SID) | owner: `git config --global --add safe.directory E:/FLutterSDK/flutter`, add `E:\FLutterSDK\flutter\bin` to the user PATH, analytics off again. **Done** (owner, 2026-12-13): `flutter` resolves to `E:\FLutterSDK\flutter\bin\flutter.bat`; `flutter doctor -v`: Flutter 3.50.1, the Android toolchain green; only the Visual Studio C++ workload is flagged (Windows desktop builds; not needed) |
+| Android Studio | 2026.2.3, `C:\Program Files\Android\Android Studio`; JBR OpenJDK 25.0.4.1 (as before) | — |
+| Android SDK | `%LOCALAPPDATA%\Android\Sdk`: platform-tools 37.0.3, build-tools 36.0.0, platform android-37.0, emulator. **Missing: platform android-36, NDK 28.2.13676358, cmdline-tools** | owner: SDK Manager, then `flutter doctor --android-licenses`. **Done** (owner, 2026-12-13): platforms **android-35 and android-36** (checked with `ls` on 2026-12-13; android-36 from the setup, android-35 from the automatic download below; **android-37.0, present before the setup, was removed during it**), build-tools 36.0.0, NDK 28.2.13676358, cmdline-tools `latest`, all licenses accepted. The first Gradle build (2026-12-13) again **downloaded Android SDK Platform 35 and CMake 3.22.1 by itself** (AGP's automatic download; both approved by the owner on 2026-12-05) |
+| `mobile/android/local.properties` | still names `C:\Users\Junaid\…\sdk` (git-ignored) | rewritten by the first `flutter` build: **done** (2026-12-13), `sdk.dir` now `C:\Users\jak78\AppData\Local\Android\sdk` |
+| Debug keystore | **none**: the old one was lost, so the old dev build on the phone can't be updated | created by the first debug-signed build; **SHA-1 recorded here** (2C stop A); the owner keeps a copy outside the repo; the phone's old app uninstalled once. **Done** (2026-12-13): created by `flutter build apk --debug --flavor dev` (`assembleDevDebug`, 997 s, the first build after the reinstall) at `%USERPROFILE%\.android\debug.keystore`; the APK's signer (`apksigner verify --print-certs`) matches it; the old dev app was uninstalled by the owner. The keystore isn't copied, moved or committed by Claude: the owner backs it up outside the repo |
+| Phone | adb works by full path, no device attached; the PC's adb key is new | owner: USB debugging and "Install via USB" on, accept the new fingerprint. **Done** (2026-12-13): `adb devices -l` lists `88594fbf` as `device` (`2201117TG`, `spes_global`), Android 13 (API 33) |
+| Docker Desktop | running; engine 29.10.1, about 5.8 GiB (the 6 GB cap holds); `infra/.env` present | — |
+| .NET | SDKs 10.0.405 and 11.0.101 (`global.json` resolves to 10.0.405); **user secrets gone**, local tools cache gone | only for `dotnet run` outside Docker: the three `admin generate-*` commands, `dotnet tool restore` |
+| gh | 2.106.1, signed in (read-only token, keyring) | — |
+| Perl | Git's (`C:\Program Files\Git\usr\bin\perl.exe`), found from Bash | — |
+
+**Debug key** (2C stop A, 2026-12-13; not secrets, read with the JBR's `keytool -list -v`, alias `androiddebugkey`; the Google Android dev client for `com.example.kitaab.dev` uses the SHA-1):
+- **SHA-1** `86:99:64:BA:CE:F5:AB:B8:79:14:6E:7F:EB:F9:56:DE:A4:A5:30:8E`
+- SHA-256 `06:39:11:F1:8B:E1:E4:1A:40:BB:06:C7:AF:D7:A9:24:C6:97:0D:C9:46:29:72:D9:A5:68:C0:49:B7:E8:E8:FA`
+
+If the keystore is lost again, these change and the Android OAuth client needs the new SHA-1 (2C plan, R10).
+
 ## Setup required from the owner
 
 See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under "Resume point" above.
@@ -1866,13 +2537,69 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   the server's `Google:WebClientId` and the app's server client ID) and an Android client for the dev
   package and the debug key's SHA-1 (`Google:AndroidClientIds`). Neither is a secret. Locally they go
   into `infra/.env` (`GOOGLE_WEB_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID`) or user secrets. Until then,
-  Google sign-in answers 503 `auth_provider_unavailable`.
+  Google sign-in answers 503 `auth_provider_unavailable`. **2C** (2026-12-12): for `com.example.kitaab.dev`
+  and the **new** debug key's SHA-1 (ADR-0016 amendment), after the setup in "After the Windows reinstall";
+  the steps are in the 2C plan ("Google OAuth clients"). The app's copy of the web client ID goes into
+  `mobile/config/dev.json` (`GOOGLE_SERVER_CLIENT_ID`). Needed at 2C stop B. **Done** (2026-12-14, stop B).
+- **Before Phase 3's first Play upload**: the app name, the domain and the real application ID (hard
+  deadline, ADR-0016 amendment); the Google clients are then replaced.
 
 ## Unverified items
 
+- **Stop C2, a short phone check** (2C push 6d's fixes, and the integration tests changed there): **done** on 2026-12-16,
+  see "2C stop C2 results". Not noted there: what TalkBack says for each part of the re-auth sheet (the owner passed
+  the check and reported only "Cancel"). Since push 7 a test checks every label on it and on Sign in, in both languages.
+- **Push 7's changes on the phone**: not seen there, only in tests and goldens: the Urdu "AM"/"PM", the countdown in
+  minutes, the delete question without a key, and TalkBack saying "Close" behind a sheet. A look at them fits 2D's
+  phone check.
+- **Email links on the phone** (2C push 3; **done at stop C**, 2026-12-15; "Add links" isn't offered, R5; findings F3, F4 and F6 fixed and checked at stop C2): with compose and
+  `tool/dev_phone.ps1`, a link from Mailpit opens its screen (through "Add links" in App info → Open by default
+  for the dev filters, which may not be offered on HyperOS: risk R5; or `adb shell am start -W -a
+  android.intent.action.VIEW -d '<link>' com.example.kitaab.dev`); then back, rotating, and reopening from
+  Recents don't bring the link back (`MainActivity` drops the intent's data); a pasted link that succeeds
+  leaves the clipboard empty, and one that fails leaves it. Tests cover the router side for both the whole URL
+  and the path-only form, at a cold start and while running; the Kotlin side is checked only on the phone.
+- **Re-auth and the account actions on the phone** (2C push 4; **done at stop C**, 2026-12-15, and stop C2; findings F5 (fixed) and F10 (accepted)): with compose and
+  `tool/dev_phone.ps1`, in English and Urdu: change password with a wrong password (only "isn't right", no
+  count), then five wrong ones (this phone signs out); a password change on an account with a Google sign-in
+  for another address (the warning before, the removal after; needs push 5's Google); change email, then the
+  link from Mailpit and the revert; delete account (the deleted-account screen, then Sign in refused as
+  deleted, then Forgot password resends "Keep my account"); Delete account in Airplane mode (the offline
+  message, nothing sent). Widget tests and the `api` test against compose cover each, but not the real
+  keyboard, the sheet over the system bars, or TalkBack.
+- **Google on the phone** (2C push 5; **done**: in English at stop C, in Urdu at stop C2). **Verified on 2026-12-14** (stop B): a real
+  Continue with Google on the phone `88594fbf` (dev app, Create account) made the account and signed in, and
+  Credential Manager's token passed the server's `azp` check: the API log shows two Google sign-ins (10:20:47
+  and 10:23:33 UTC, both 200) and one sign-out (10:21:38, 204), with no "Google ID token rejected" line; the
+  other `/v1/auth/google` line in the log is the signing-key fetch inside the first request. Sign-out reaching
+  Google isn't a phone check (owner, push 5 review): `google_sign_in_android` 7.2.20's `authenticate()` always
+  uses the button flow (`useButtonFlow: true`, `lib/google_sign_in_android.dart` lines 84–94;
+  `GetSignInWithGoogleOption` in `GoogleSignInPlugin.kt` line 175), so Google's sheet appears on every
+  sign-in anyway; a unit test checks instead that sign-out sets the plugin up when this run hasn't (a Google
+  sign-in from before the app started) and calls its `signOut()` (`clearCredentialState`). Still to check, in
+  English and Urdu: Add Google and Remove Google from Settings › Account; Confirm with Google in the re-auth sheet (and another Google account
+  refused); Google with an address that already has a password account (`auth_link_requires_sign_in`); the
+  password change with the Google warning and the removal text (push 4's item above). **Without Google Play
+  services, or with an unusable version** (not testable on this phone): read from `google_sign_in_android`
+  7.2.20's source, Credential Manager reports a provider-configuration or "unsupported" failure, which the
+  plugin maps to `providerConfigurationError`; the app shows "Google sign-in isn't available right now. Please
+  try again later." under the Google button, and email and password stay on the screen (ADR-0030).
+- **The database recovery on the phone** (2C push 6; **done at stop C**, 2026-12-15, with Phase 1's start-fresh item below; finding F9),
+  in English and Urdu, on the dev app with throwaway data, through `adb shell run-as com.example.kitaab.dev`
+  (a normal phone can't make the key unreadable): (1) with the app stopped, copy `files/db/kitaab.db` aside, then overwrite its first
+  bytes; the next start shows the error screen (`keyMismatch`: a damaged header looks like a wrong key).
+  (2) "Set aside and sign in": the confirmation, then the screen "Your data is set aside" (an archive icon),
+  Sign in, Home on an empty database; the button's longer label fits on the error screen in both languages.
+  (3) Settings shows "Set-aside data"; restoring the damaged file is refused (its key doesn't open it). (4) Copy
+  the healthy copy over the set-aside file's name; Restore now restarts the app on it (the language saved in
+  it comes back), and the empty database is set aside as "replaced". (5) Delete that one: gone from the list,
+  and `database-keys.json` no longer names it or its key. (6) Overwrite `database-keys.json`; the next start
+  rebuilds it and leaves a `database-keys.json.damaged-*` copy. Host tests cover every step and kill point;
+  the renames on the phone's f2fs, the Keystore listing (`readAll`) and the restart with real plugins are
+  checked only there.
 - **Golden images** (step 13.3): made by the Update goldens workflow on PR #3 and committed by the bot
   (`da4e9ae`, 128 images); the owner pulled them. Still to see: `goldens` passing against them on the
-  next `mobile` run. The local route, `tool/update_goldens.ps1`, still waits for Docker Desktop.
+  next `mobile` run. The local route, `tool/update_goldens.ps1`, has been the usual one since 2C (Docker Desktop, 2026-12-12).
   Claude's look at a sample (2026-12-04; data error, forced update, Home and More in Urdu RTL 2× and
   dark, the transaction row, AmountText, the keypad): Inter and Nastaliq render with no empty boxes,
   RTL mirrors, nothing overflows. At 2× the long Urdu screens run past the fold and scroll as
@@ -1900,8 +2627,8 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
     throws instead of skipping when `KITAAB_API_IMAGE` is missing, and the compose step fails the job
     (bash `-e`) unless every service is healthy and `/v1/config` answers. Both pull request #6 and the
     push of `eb54c6e` touched `backend/`, so "Changed areas" ran Backend (`ci_changes.sh` on
-    `450ed31..eb54c6e` gives `backend=true mobile=true`), and "CI result" passed on CI #3. Still not
-    run on this PC: Docker isn't installed.
+    `450ed31..eb54c6e` gives `backend=true mobile=true`), and "CI result" passed on CI #3. They
+    also run on this PC since Docker Desktop was installed (2026-12-12).
   - **Verified in CI** (2026-12-06): the goldens. The bot's commit `7a1f26a` added exactly the 40 new
     images (five screen sets of 8) and changed no existing one, so the 8 `data_error` images are
     unchanged; "Mobile / Goldens (Linux only)" passed against them on CI #3.
@@ -1913,23 +2640,23 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
     `main` both run to the end. Not seen yet.
   - Start fresh on the development phone: new Keystore entries under the new names, the read-back,
     the renames on the phone's file system, and `database-keys.json` in `db/` (the backup rules test
-    already covers the folder). Don't try it with real data in the dev flavor (`flutter drive` wipes it
-    anyway).
+    already covers the folder). **Done at 2C stop C** (2026-12-15), with
+    "The database recovery on the phone" above.
 - **A real Keystore failure** (owner, after step 12): the unreadable-key path is tested with a mocked
   plugin only. **A normal start reads the key on the phone** (checked 2026-12-05: the owner switched to
   Urdu, restarted, and it stayed Urdu; the spike reads the Keystore in 0.9 ms). Still open: if a device
   that loses its Keystore key after an OS update can be found, that it shows the data error screen and
   keeps the file.
-- **Remote config and the forced update against a real API on a phone** (stop point 2): no Docker on
-  this PC, so the API can't run here (`/v1/config` needs PostgreSQL), and nothing was tried over
-  `adb reverse`. The app was checked offline only: it opens normally in Airplane mode. To check once
-  Docker is installed: `docker compose --profile api up`, `adb reverse tcp:8080 tcp:8080`, run with
-  `--dart-define=API_BASE_URL=http://localhost:8080` after the dev file, and see `/v1/config` arrive
-  and a forced update show when `minSupportedVersion` in the Android versions entry of
-  `admin.remote_config` is raised above 0.1.0.
+- **Remote config and the forced update against a real API on a phone** (stop point 2; taken by 2C, **done
+  at stop C and stop C2**, the offline block included: F1): the app was checked offline only: it opens normally in Airplane mode. **Since 2C push 2 the phone
+  reaches the API** (2026-12-13: `tool/dev_phone.ps1` set up `adb reverse` and `/health/ready` answered 200
+  through the phone `88594fbf`), and `config/dev.json` points at `http://localhost:8080`. Still to do: compose
+  with `--profile api`, `tool/dev_phone.ps1`, `flutter run --flavor dev --dart-define-from-file=config/dev.json`,
+  see `/v1/config` arrive, and a forced update show when `minSupportedVersion` in the Android versions entry of
+  `admin.remote_config` is raised above 0.1.0, then lift when it's lowered.
 
 - **The memory budget on a device** (Phase 1 step 11.5, ADR-0026, ADR-0027): **verified on the
-  development phone** (2026-12-05) with the accepted method: Home 92.8 MiB (budget 110), scenario
+  development phone** (2026-12-05, at 2C stop C: 99, 200.2, 246 and 24.5 MiB, and at stop C2: 104, 196.5, 251 and 25.2 MiB) with the accepted method: Home 92.8 MiB (budget 110), scenario
   194.8 MiB PSS and 242 MiB RSS (alarms 210 and 265), Dart heap 22.9 MiB (budget 40, measured through
   the VM service, no DevTools needed). These numbers are optimistic (6 GB phone); the real check is the
   before-release item below.
@@ -1962,6 +2689,240 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-16** (2C push 7: the owner's stop C2 review, seven fixes, and the 2C close-out)
+  - MCR digests at the start: aspnet `d423e62c…` and SDK `8e275ae1…`, both as pinned. `main` at `7a697cf` (PR #21,
+    merged by the owner): CI #58 and security #77 green. `main` merged into this branch (`8d1952e`, no conflicts).
+  - The fixes, the checks and the goldens are in row 7 of "2C progress"; exit code 139 is under "2C close-out".
+  - **A commit went in with a failing test**: `ae38431` (F11). Its countdown test didn't wait for the fake server's
+    answer; the button was right. Fixed in `f1f24b3`, a new commit, before anything was pushed.
+  - **Existing tests changed**, each because its rule changed: `urdu_style_test.dart` (AM/PM in full, two places),
+    `app_startup_test.dart` and `database_error_screen_test.dart` ("from Google Play"; the latter also checks that the
+    question names the key when there is one). `component_app.dart` and `components_golden_test.dart` use the app's own
+    localization delegates. `ApiFactory.cs` gives hosts without a database the fake job client.
+  - CLAUDE.md, Commands only: the scripts' commands with `-NoProfile -ExecutionPolicy Bypass`, `tool/dev_phone.ps1`, and the
+    `api` tag. PLAN §10.2 and §21.2: `azp` was checked on the phone.
+  - No new dependency. `contracts/` unchanged. The Dependabot PRs (#13–#20) untouched.
+
+- **2026-12-16** (2C stop C2 done)
+  - Every check ran; one failure (F11) and a short list for push 7, under "2C stop C2 results". Docs commits only.
+  - Before the push: the aspnet digest changed, `ec3eec86…` → `d423e62c…`, with the fixed `libc6`; the SDK's
+    `8e275ae1…` didn't. Nothing pinned.
+
+- **2026-12-15** (2C stop C2 started)
+  - MCR digests at the start: aspnet `ec3eec86…` and SDK `8e275ae1…`, both unchanged. Nothing pinned.
+  - Owner's answers on push 6d recorded under the resume point ("For push 7" and the open item).
+
+- **2026-12-15** (2C push 6d: the owner's stop C review, ten fixes in new commits on top of `7b9004e`)
+  - MCR digests at the start: aspnet `ec3eec86…` and SDK `8e275ae1…`, both unchanged since stop C. Nothing pinned.
+  - **Owner's answers**: Q1 yes (no "New sign-in" email for an account's first sign-in ever); Urdu "حذف" for delete
+    and "تصدیق" for confirm; the Urdu screens are read once, at stop C2; F10 accepted (push 4's deviation); N1 is
+    PLAN §10.4's Phase 4 review; the refused new password is dropped.
+  - Commits: `921ad70` (F1), `2026650` (F4, F5), `f6ae131` (F3), `cf7bc40` (F6), `98443e5` (F2), `4379c23` (F7),
+    `73448f2` (F8), `a9d8196` (F9), `5a4ca24` (generated code), `cafee9e` (Q1), `176e83b` (goldens), then the docs.
+  - **Found on the way**: light mode had F2's fault too. The verify link's retry (`verify_requires_sign_in`) didn't
+    work after Create account, only after Sign in; it does now. The generated files of F1 and F4 had been left
+    behind (`5a4ca24`).
+  - **Existing tests changed**, each because its rule or place changed: `email_link_screens_test.dart` (the
+    expired link's new text), `app_test.dart` and `crash_reporting_test.dart` (Language and crash reports are in
+    Settings), `database_error_screen_test.dart` (the new reason text), `integration_test/memory_scenario_test.dart`
+    (the Language steps); on the server `LoginHandlerTests` and `GoogleSignInTests` (the new rule), and the email
+    counts in `IdentityFlowTests`, `AccountFlowTests` and `EmailChangeFlowTests` (one fewer each). The reset test in
+    `IdentityFlowTests` had counted one email too many before this push and waited out its 30 s; it's exact now.
+  - **A test that depends on the PC**: `IdentityPipelineTests.A_rate_limit_answers_429…` needs nothing listening on
+    `localhost:5432`. With compose's PostgreSQL up, its first request spends about 68 s on database retries, the
+    one-minute limit resets, and the test fails. With compose down it passes, but the whole run takes 58 s, close
+    to the minute. Run the integration tests with compose down. Not changed in this push.
+  - No new dependency. `contracts/` unchanged.
+
+- **2026-12-14** (2C push 6c: the owner's push 6b review, "fine", with two changes)
+  - MCR digests at the start: aspnet unchanged (`ec3eec86…`); SDK still `90e7fd8e…`. **Owner's answer**: leave
+    the SDK digest unpinned on this branch; when the aspnet digest changes, both go into a `build(deps)` change on
+    `build/aspnet-rebuild` from `main` (recorded in the resume point, which before said "its own `build(deps)`
+    commit" without naming the branch).
+  - **Owner's answer**: ADR-0002's note on the normal open (a wrong recorded key with a hot journal reads as
+    `fileDamaged`) is accepted as it is; the ADR says so.
+  - **"Sign in to restore" is renamed "Set aside and sign in"** ("الگ رکھیں اور سائن اِن کریں"), the button's text
+    only; the owner's choice from push 6b's suggestion. The confirmation dialog's button already had these words.
+  - **The restore screen's icon** is `LucideIcons.archive` (flutter_lucide 1.84.0), instead of `cloud_download`.
+  - **The longer label at 2x text**: the committed goldens show the error screen from the top, where the button
+    is below the fold at 2x (except `data_error_unexpected` in RTL, where only its edge shows). A temporary golden
+    test scrolled to the button in Docker: the Urdu label wraps onto two lines and nothing is clipped; English
+    fits on one line. The test and its images were deleted, not committed.
+  - PLAN §19's "Sign in to restore from your account" (2C and Phase 3) is the plan's own wording and wasn't
+    changed.
+  - No new dependency.
+  - Commits: `fb16900` (the rename and the icon), `59a6e50` (goldens), then the docs.
+
+- **2026-12-14** (2C push 6b: the owner's push 6 review, two fixes in new commits on top of `cf72476`)
+  - MCR digests at the start: aspnet unchanged (`ec3eec86…`), so no `build(deps)` commit. **The SDK image's
+    digest changed** (`aff8e563…` → `90e7fd8e…`); it isn't pinned on its own (the rule pins it when the aspnet
+    digest changes), and the owner is asked in the report.
+  - **What the source showed** (SQLite3 Multiple Ciphers 2.7.1 with SQLite 3.54.1, downloaded for reading only):
+    the cipher is a VFS and decrypts journal records with the connection's key during a hot-journal rollback; a
+    failed MAC is `SQLITE_NOTADB` on page 1 and `SQLITE_CORRUPT` on any other page; playback truncates the
+    file to the journal header's size before reading any record, stops at the first record that fails, writes
+    no page and keeps the journal. So push 6's rebuild could record a wrong key (it counted `SQLITE_CORRUPT`
+    as a match), and the wrong key's open cut the uncommitted pages off the real file (no committed data lost).
+    Measured on the real library: the journal's first record was page 2; the wrong key gave `SQLITE_CORRUPT`
+    and cut the file from 311,296 to 12,288 bytes (its committed size), with the journal unchanged; the right
+    key still rolled back.
+  - **The fix**: keys are tried on copies only (ADR-0002). Two problems found while building it: a kill at the
+    new copy step was swallowed by the quiet lookups' `on Object` catches (they now catch only
+    `SqliteException`, `FileSystemException` and `DatabaseUnavailable`), and a failed copy during the rebuild
+    was reported as `unexpected` (`databaseFailureOf` now reports its cause, `diskFull:fs:28`).
+  - **The normal open is unchanged**: it opens the real files with the recorded key. With a wrong recorded key
+    (`keyMismatch`) and a hot journal, the screen says `fileDamaged` instead, and the uncommitted pages are cut
+    off as the right key's rollback would; nothing committed is lost and both reasons offer the same actions.
+    Recorded in ADR-0002's consequences and raised in the report.
+  - **The texts** (before → after, en and ur, in the report): `restoreFromAccountSignedIn`,
+    `restoreFromAccountBody`, `signInToRestoreBody`, and `restoreFromAccountTitle`, found by checking the
+    flow's other texts for the same promise. The rest of the flow (the set-aside list, its confirmations, start
+    fresh, the error screen) promises nothing from the account. A name for the "Sign in to restore" button is
+    suggested in the report, not applied.
+  - No new dependency.
+  - Commits: `4f4b893` (the key check), `c4314cf` (the texts), `e6e9690` (goldens), then the docs.
+
+- **2026-12-14** (2C push 6: the database error screen's recovery)
+  - MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`), so no `build(deps)` commit. No backend
+    change, so no backend Docker checks; the auth layer is unchanged, so no `--tags api` run.
+  - **A test changed on purpose**: `encrypted_database_test.dart`'s "a damaged key record is kept aside, and the
+    database is set aside with no key" now gives its legacy entry another database's key, so no stored entry
+    opens `kitaab.db` (renamed "a damaged key record no stored key can replace…"). With the rebuild, a damaged
+    record next to an entry that opens the file is repaired at open, and a start fresh then sets the file aside
+    with that key; both have their own tests in `set_aside_data_test.dart`.
+  - **Start fresh with a damaged record had a kill gap** (found while writing the rebuild): it moved the record
+    aside before writing `pending`, so a kill between the two left no record, and the next start would adopt
+    `db.key.v1` and could set `kitaab.db` aside as `keyAbsent` under the wrong key. It now copies the record,
+    and the new record replaces it atomically (ADR-0002 amendment).
+  - **Found and fixed while testing the restart**: the work after the first frame (crash reporting, the
+    session load, the remote config, which writes its cache to the database) kept running when a restore from
+    Settings replaced the app, then used the disposed container (`UnmountedRefException`) and the closed
+    database. It now checks after each step that its app is still the running one, and doesn't report an
+    error the shutdown caused. The startup test "a restore from the running app…" restarts while that work
+    runs.
+  - `StartupServices` gains `overrides` (`@visibleForTesting`, added last to the app's providers), so the
+    startup tests can launch the real app with a test configuration and a fake API client; production passes
+    none.
+  - The texts: `restoreFromAccountSignedIn` is the plan's wording ("Your account is signed in. Books come back
+    when sync arrives in an update."), for the owner to confirm. 33 new texts in all, Urdu listed under
+    "Machine-drafted Urdu".
+  - No new dependency.
+  - **Golden images**: the first run of the set-aside list at 2x text tapped the error screen's button below
+    the fold (a missed tap, so the images would have shown the error screen); the test now scrolls to it
+    first, and those 8 images were made again before the commit. The existing error-screen images changed
+    only where the new "Sign in to restore" button is on screen.
+  - Commits: `6d506dc` (feature), `acf14dd` (goldens), then the docs.
+
+- **2026-12-14** (the owner's push 5 review: "fine", with three fixes, in their own commits before push 6)
+  - **Sign-out after a restart didn't reach Google**: `PluginGoogleIdTokens.signOut()` returned early when this
+    run hadn't set the plugin up, so a Google sign-in from before the app started was never forgotten. It now
+    runs the same once-only `initialize` first, then the plugin's `signOut()`; best effort, never throws. The
+    test "sign-out tells the plugin only once it was set up" was changed on purpose (the owner's request), and
+    new tests check that a later pick doesn't set the plugin up again and that a failing set-up during sign-out
+    doesn't throw. Because this now runs on every sign-out, `AuthService.signOut()` waits at most 5 s for the
+    Google step (`googleSignOutTimeout`, like `logoutTimeout`), after this device is already signed out; a test
+    with a plugin that never answers checks both.
+  - **The stop C item "whether sign-out clears Google's chosen account" is replaced** by that unit test: read
+    in the pub cache, `google_sign_in_android` 7.2.20's `authenticate()` always passes `useButtonFlow: true`
+    (`lib/google_sign_in_android.dart` lines 84–94), and the Kotlin side then builds
+    `GetSignInWithGoogleOption` (`GoogleSignInPlugin.kt` lines 174–175), so Google's sheet appears on every
+    sign-in and the phone can't show the difference. The plugin's `signOut()` is `clearCredentialState()`.
+  - **ADR-0030's "no `.so`" was unchecked**: the first check used `unzip -l`, which Git Bash here lacks, with
+    its errors hidden, so every count was 0 without reading anything. Re-checked with `jar tf` from Android
+    Studio's JBR: each of the ten AARs holds `classes.jar` (5–130 entries in all) and no `.so` or `jni/`; the
+    stop B debug APK's native libraries are `libflutter`, `libdartjni`, `libsentry`, `libsentry-android`,
+    `libsqlite3mc` and Flutter's debug-only Vulkan validation layer. ADR-0030 and the dependencies note say so.
+
+- **2026-12-14** (2C stop B and push 5)
+  - The owner reviewed push 4 ("fine") with one wording fix (`changeEmailSent`, done in push 5) and sent the
+    Google dev clients. MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`), so no `build(deps)`
+    commit. Push 4's CI read with `gh`: every job green except "Scan the image" (the known `libc6`
+    CVE-2026-136270), so "CI result" red; security green.
+  - **The client IDs** came pasted with an `http://` prefix and a trailing `/`; both were stripped, and both IDs
+    end in `.apps.googleusercontent.com`. The web one is in `infra/.env` (`GOOGLE_WEB_CLIENT_ID`, git-ignored,
+    checked with `git check-ignore`) and `mobile/config/dev.json`; the Android one in `infra/.env`
+    (`GOOGLE_ANDROID_CLIENT_ID`). The owner checked the Android client (package `com.example.kitaab.dev`, the
+    debug key's full SHA-1 from "After the Windows reinstall"); the consent screen is in Testing and the
+    phone's account is a test user. With them, the API no longer logs "Google sign-in is off".
+  - **The phone** (`88594fbf`): `assembleDevDebug` (330 s), then the install, which MIUI refused
+    (`INSTALL_FAILED_USER_RESTRICTED`) until its "Install via USB" prompt was accepted on the phone. The owner
+    tapped Continue with Google on Create account and Agree on Google's consent prompt; Settings › Account then
+    showed the confirmed address, "Add a password / Not set" and Google linked.
+  - **`azp` verified**: the API log shows **two Google sign-ins** (10:20:47 and 10:23:33 UTC, both 200) and
+    **one sign-out** (10:21:38, 204), and no "Google ID token rejected" line. The other `/v1/auth/google` line
+    (10:20:46) is the signing-key fetch inside the first request, not a third sign-in (owner's correction to
+    the report). No address appeared in the log. So **B2 isn't needed**. Whether sign-out clears Google's chosen
+    account is left for stop C (owner's correction: it wasn't clear that Google's account list appeared on the
+    second sign-in).
+  - **The licence of the Android libraries** (owner, 2026-12-14): `google_sign_in_android` brings in Google
+    libraries under the Android Software Development Kit License. The owner approved them on conditions, all
+    met: the full list from the dependency tree with each POM's licence (10 libraries, none under another
+    licence, so no stop); only through the plugin, unmodified, from Google's Maven; none used by our own Dart
+    or Kotlin. ADR-0030 records it, with an amendment to ADR-0014; the gap in CI's licence gate is an open item
+    under the resume point.
+  - `app_config_test.dart`'s dev config test expected no Google client ID; it now expects the dev web client's
+    form (the committed value changed at stop B), and staging and prod still none.
+  - **Golden images that changed** (made in local Docker): the outlined `ProgressButton` sample; Change email's
+    answer (the new wording); the Account screen's Google row, which now opens the Google screen and so shows a
+    chevron, wherever that row is on screen (not at RTL 2x, and only at LTR 1x for the unverified account).
+
+- **2026-12-14** (2C push 4)
+  - The owner reviewed push 3 ("fine") and asked for push 4 as planned, with B1 first in its own commit. MCR
+    digests unchanged at the start (`ec3eec86…`, `aff8e563…`), so no `build(deps)` commit. Docker Desktop was
+    started by hand after a reboot.
+  - **Correction to push 3's log and report**: they said only `errorVerifyRequiresSignIn` wrote گوگل. Four
+    other push 2 texts did too (`errorAuthSocialTokenInvalid`, `errorAuthLinkRequiresSignIn`,
+    `errorAuthProviderConflict`, `errorAuthProviderUnavailable`). All five now write "Google", and a test checks
+    every Urdu text and email.
+  - `EmailChange.cs` read before wording the app's text after `POST /v1/me/email`: always 202 with a pending
+    row; a free address gets the confirm link, a taken one none (its active holder gets an "address taken"
+    email), one reserved for another account's revert nothing; the current address always gets
+    `email_change_requested`; `email_unchanged` is checked before the re-auth token is spent. So the app's text
+    promises only "an email from us" at the new address, and the same text shows for every address (a test
+    checks a free and a taken one).
+  - The deleted-account screen is opened by the router's listener when the session ends as `accountDeleted`
+    (from any state but signed out), so a refresh, any call or this device's own deletion lead there without
+    each screen navigating; the sign-in screen opens it itself, because a refused sign-in never had a session.
+  - The re-auth sheet is shown on the root navigator: on the shell's navigator the bottom bar showed under it
+    (seen in the first golden).
+  - **Deviation**: the plan's "Offline: the button is disabled with a reason" became "the re-auth answers
+    offline and nothing is sent", because the app has no connectivity package and the plan adds none.
+
+- **2026-12-13** (2C push 3)
+  - The owner reviewed push 2 ("fine") with two fixes (the api test's limit comment, `errorAuthLinkRequiresVerification`),
+    and before the push found that the router refused a path-only link location; all three are in push 3 (row 3
+    of "2C progress"). MCR digests unchanged. Docker Desktop was already running.
+  - Root cause of the forced-update test hang, found while running the suite: `AuthSession`'s change stream
+    is synchronous, so the first session load inside `tester.runAsync` ran the new `AccountProfile` listener in
+    the fake-async zone; its database deletes waited for fake-zone microtasks that `runAsync` doesn't run, and
+    the config refresh's write queued behind them. A sign-out now clears the cache only when one is stored.
+  - Flutter 3.50.1's Android embedding sends a deep link as `intent.getData().toString()` (the whole URL, at a
+    cold start through the initial route and later through `pushRouteInformation`), after its own check that
+    the intent is self-sent or matches a declared filter (`IntentUtils`); embeddings before flutter/engine#41836
+    sent the path, query and fragment only. The router now takes both.
+  - Push 2's Urdu `errorVerifyRequiresSignIn` writes "Google" in Urdu script (گوگل), unlike the emails and the
+    other texts; left as reviewed, raised in the report.
+
+- **2026-12-13** (2C push 2)
+  - PROGRESS's Android SDK row corrected (owner): android-35 and android-36 installed; android-37.0, seen
+    before the setup, was removed during it.
+  - Push 2, the auth core (row 2 of "2C progress"). MCR digests unchanged. Docker Desktop had to be started
+    by hand again. Every local check passed, including the Docker checks in order and the `api` tests against
+    compose.
+
+- **2026-12-13** (2C stop A)
+  - Push 1 on PR #12: CI #38 and security #56 green (docs only; Backend and Mobile skipped).
+  - The owner's setup is done. Claude checked it (`flutter doctor -v` green for Android; the phone `88594fbf`
+    as `device`), built the dev debug APK once (997 s; Gradle again fetched Platform 35 and CMake 3.22.1),
+    which created the new debug keystore, and recorded its SHA-1 and SHA-256 (not the keystore).
+
+- **2026-12-12** (2C start)
+  - `main` at `2d5accb` (PR #11, 2B2, merged by the owner with a merge commit; CI #37 failed only in the image
+    scan, security #55 green; see "2B2 close-out"). The MCR digests were unchanged.
+  - The owner reinstalled Windows; the read-only toolchain check is under "After the Windows reinstall".
+  - The 2C plan was approved with seven answers and four additions (see "2C plan"). Branch `phase-2-app-auth`
+    created from `2d5accb`; push 1 (docs) made.
 
 - **2026-12-07** (2B start)
   - `main` at `f1936d2` (PR #9 merged; CI #14 and security #32 green). The merged branch
@@ -2177,38 +3138,4 @@ checked. Verified during the review (2026-12-02):
       sort could fail to open a temp file. Checked in the SQLite3MultipleCiphers docs
       (https://utelle.github.io/SQLite3MultipleCiphers/docs/architecture/arch_temp_files/): since 2.6.0
       temp files **are** encrypted (ChaCha20, random keys) when the main database is encrypted; they're
-      plaintext only for an unencrypted main database, unless `PRAGMA encrypt_temp_db` is on. The
-      tempDirectory reason stands either way. The settings test now checks `temp_store` is the default
-      and the build has `TEMP_STORE=2`. The step 12 spike runs a large sort on the encrypted database
-      and checks no plaintext temp file appears; the Android build's compile options are checked at
-      stop point 2.
-    - **Sentry native side**: `beforeSend` doesn't run for native Android crashes and ANRs. Checked in
-      the sentry_flutter 10.7.0 source what reaches the Android SDK: `sendDefaultPii` (off) is copied;
-      screenshots and view hierarchy are off by default on Android. Now also off: native automatic
-      breadcrumbs (they bypass `scrubBreadcrumb`), tombstones, thread dumps, tracing and replay. The app
-      never sets a user. All in `configureSentry`, with a test.
-    - Removed a `.fake` line from `.gitignore` that neither the owner nor Claude added (it was never
-      committed).
-  - Step 11.5: memory limits, memory pressure, the memory scenario test and `tool/memory_check.ps1`.
-  - Step 11.4: crash reporting with scrubbing, the setting, global error handlers.
-  - Step 11.3: remote config, forced update, network security config.
-  - Step 11.2: Drift v1 (`kv_settings`), migration test, saved language, memory pragmas.
-  - Step 11.1: skeleton shell. On the way, fixed the API: strict JSON numbers, and open response
-    schemas so the generated DTOs tolerate new server fields.
-  - Owner additions after step 10:
-    - `.github/scripts/check_invisible_chars.pl` fails on raw U+00A0, U+00AD, U+200B–U+200F,
-      U+202A–U+202E, U+2066–U+2069 and U+FEFF (except a BOM at the very start) in tracked .dart .cs .kt
-      .kts .xml .sh .ps1 .yml files, and on files that aren't UTF-8. 18 tests
-      (`.github/scripts/test/check_invisible_chars_test.sh`). The repo passes (113 files). CI wiring in
-      step 14. Why: the Write tool once turned `\u` escapes into raw characters (fixed in step 10), and
-      raw bidi controls can hide code (Trojan Source).
-    - Stripped the BOMs from the three EF migration files. `.editorconfig` already had
-      `charset = utf-8`, which means no BOM. `dotnet ef migrations add` writes a BOM anyway; the
-      check allows one at the start of a file, but strip it from new migrations to keep them
-      consistent.
-    - `text.normalize`: three cases beyond U+FFFF (Deseret capital U+10400 → U+10428, mathematical
-      bold capital U+1D400 → `a`, an emoji). Same frozen behavior, version stays 1. Both stacks pass
-      without code changes (C#: 44 of 44; Dart: 44 of 44).
-  - Owner review of step 9: approved the placeholder name and the lint setting. Fixed a bug the owner
-    found: the main manifest had no `INTERNET` permission, so release builds would have had no network.
-    Added it, and `check_manifest_reach.sh` now fails without it (27 script tests pass).
+      plaintext only for an unencrypted

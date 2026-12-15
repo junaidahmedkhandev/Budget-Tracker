@@ -2,3 +2,7 @@
 tags:
   # Golden image tests: made and compared on Linux only (PLAN §17.1). On other systems they skip.
   golden: {}
+  # Tests against the real API from docker compose (2C plan §9): `KITAAB_API_URL=http://localhost:8080
+  # flutter test --tags api`. Without KITAAB_API_URL they skip (an exclusion here would win over
+  # `--tags api` too). CI's "App against the API" job runs them.
+  api: {}

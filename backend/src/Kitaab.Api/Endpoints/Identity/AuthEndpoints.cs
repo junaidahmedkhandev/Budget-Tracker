@@ -1,10 +1,9 @@
-using System.Globalization;
-using System.Text;
 using Kitaab.Api.Hosting;
 using Kitaab.Api.Problems;
 using Kitaab.Application.Abstractions;
 using Kitaab.Application.Admin.RemoteConfig;
 using Kitaab.Application.Identity;
+using Kitaab.Domain.Identity;
 using Kitaab.Domain.SharedKernel.Errors;
 
 namespace Kitaab.Api.Endpoints.Identity;
@@ -43,7 +42,7 @@ public static class AuthEndpoints
     public const string PlatformInvalid = "platform_invalid";
     public const string AppVersionInvalid = "app_version_invalid";
     public const string DeviceNameInvalid = "device_name_invalid";
-    public const int MaxDeviceNameLength = 100;
+    public const int MaxDeviceNameLength = DeviceNames.MaxLength;
 
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
@@ -218,32 +217,8 @@ public static class AuthEndpoints
         return new DeviceInfo(device.DeviceId!.Value, name, device.Platform, device.AppVersion!);
     }
 
-    /// <summary>
-    /// A device name the user sees in the sessions list and the new-sign-in email: 1–100 characters, with no
-    /// control characters, no format characters (Unicode Cf: zero-width and bidirectional marks, which can
-    /// disguise text) and no line or paragraph separators (owner's 2A review item 5). The app strips these
-    /// before sending (2C), so a phone named with them still signs in.
-    /// </summary>
-    public static bool IsValidDeviceName(string name)
-    {
-        ArgumentNullException.ThrowIfNull(name);
-        if (name.Length == 0 || name.Length > MaxDeviceNameLength)
-        {
-            return false;
-        }
-
-        foreach (var rune in name.EnumerateRunes())
-        {
-            var category = Rune.GetUnicodeCategory(rune);
-            if (category is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator
-                or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.OtherNotAssigned)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    /// <summary>The device-name rule, kept in the domain (<see cref="DeviceNames"/>) so the shared vectors reach it.</summary>
+    public static bool IsValidDeviceName(string name) => DeviceNames.IsValid(name);
 
     internal static void RequireAll(params (string Field, object? Value)[] fields)
     {

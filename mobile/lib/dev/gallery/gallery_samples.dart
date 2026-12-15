@@ -4,6 +4,7 @@ import 'package:kitaab/core/design_system/components/amount_text.dart';
 import 'package:kitaab/core/design_system/components/building_blocks.dart';
 import 'package:kitaab/core/design_system/components/centered_scroll_view.dart';
 import 'package:kitaab/core/design_system/components/empty_state.dart';
+import 'package:kitaab/core/design_system/components/form_parts.dart';
 import 'package:kitaab/core/design_system/components/list_items.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/money/currency.dart';
@@ -216,6 +217,17 @@ abstract final class GallerySamples {
             value: true,
             onChanged: (_) {},
           ),
+          SettingsTile(
+            icon: LucideIcons.log_out,
+            title: urdu ? 'سائن آؤٹ کریں' : 'Sign out',
+            onTap: () {},
+          ),
+          SettingsTile(
+            icon: LucideIcons.trash,
+            title: urdu ? 'اکاؤنٹ حذف کریں' : 'Delete account',
+            destructive: true,
+            onTap: () {},
+          ),
         ],
       ),
     ),
@@ -246,6 +258,91 @@ abstract final class GallerySamples {
           AppTextField(
             label: urdu ? 'نام' : 'Name',
             error: urdu ? 'نام ضروری ہے' : 'A name is needed',
+          ),
+        ],
+      ),
+    ),
+    (
+      'PasswordField',
+      // The sample's controllers live as long as the gallery: it's dev-only.
+      ({required urdu}) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PasswordField(
+            label: urdu ? 'پاس ورڈ' : 'Password',
+            controller: TextEditingController(text: 'sample password'),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          PasswordField(
+            label: urdu ? 'نیا پاس ورڈ' : 'New password',
+            controller: TextEditingController(text: 'short'),
+            newPassword: true,
+            error: urdu
+                ? 'کم از کم 10 حروف ہونے چاہئیں'
+                : 'Use at least 10 characters',
+          ),
+        ],
+      ),
+    ),
+    (
+      'NoticeBanner',
+      ({required urdu}) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NoticeBanner(
+            title: urdu
+                ? 'اپنے ای میل ایڈریس کی تصدیق کریں'
+                : 'Confirm your email',
+            message: urdu ? 'ہم نے ایک لنک بھیجا ہے۔' : 'We sent you a link.',
+            actions: [
+              TextButton(
+                onPressed: () {},
+                child: Text(urdu ? 'دوبارہ بھیجیں' : 'Send again'),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          NoticeBanner(
+            tone: NoticeTone.warning,
+            message: urdu ? 'آپ کا سیشن ختم ہو گیا۔' : 'Your session ended.',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          NoticeBanner(
+            tone: NoticeTone.error,
+            message: urdu
+                ? 'ای میل یا پاس ورڈ درست نہیں۔'
+                : "The email or password isn't right.",
+          ),
+        ],
+      ),
+    ),
+    (
+      'ProgressButton',
+      // The busy state's spinner never settles, so it isn't sampled here.
+      ({required urdu}) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ProgressButton(
+            label: urdu ? 'سائن اِن' : 'Sign in',
+            onPressed: () {},
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ProgressButton(
+            label: urdu ? 'سائن اِن' : 'Sign in',
+            onPressed: () {},
+            waitSeconds: 27,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ProgressButton(
+            label: urdu ? 'میرا اکاؤنٹ حذف کریں' : 'Delete my account',
+            destructive: true,
+            onPressed: () {},
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ProgressButton(
+            label: urdu ? 'Google کے ساتھ جاری رکھیں' : 'Continue with Google',
+            outlined: true,
+            onPressed: () {},
           ),
         ],
       ),
