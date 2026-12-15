@@ -23,13 +23,17 @@ void main() {
   });
 
   group('a day and time', () {
-    Future<String> shown(WidgetTester tester, {required bool urdu}) async {
+    Future<String> shown(
+      WidgetTester tester, {
+      required bool urdu,
+      int hour = 14,
+    }) async {
       late String text;
       await pumpComponent(
         tester,
         Builder(
           builder: (context) {
-            text = dayAndTime(context, DateTime(2026, 12, 15, 14, 5));
+            text = dayAndTime(context, DateTime(2026, 12, 15, hour, 5));
             return const SizedBox();
           },
         ),
@@ -38,10 +42,20 @@ void main() {
       return text;
     }
 
-    testWidgets("in Urdu is intl's own format, with nothing added", (
+    testWidgets("in Urdu is intl's own format, with AM and PM in full", (
       tester,
     ) async {
-      expect(await shown(tester, urdu: true), 'منگل، 15 دسمبر 2:05 p');
+      for (final (hour, time) in [
+        (0, '12:05 AM'),
+        (9, '9:05 AM'),
+        (12, '12:05 PM'),
+        (14, '2:05 PM'),
+      ]) {
+        expect(
+          await shown(tester, urdu: true, hour: hour),
+          'منگل، 15 دسمبر $time',
+        );
+      }
     });
 
     testWidgets('in English is as before', (tester) async {
@@ -94,7 +108,7 @@ void main() {
         if (urdu) {
           // No comma of ours between the month and the time.
           expect(
-            find.textContaining(RegExp(r'دسمبر \d+:\d\d [ap]$')),
+            find.textContaining(RegExp(r'دسمبر \d+:\d\d [AP]M$')),
             findsOneWidget,
           );
         }
