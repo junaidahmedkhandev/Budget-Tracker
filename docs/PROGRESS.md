@@ -100,6 +100,8 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | Five wrong passwords in a row (English) | **Verified** (2026-12-15): the fifth ended the session on the server (`reauth_failed`, 5 failures); the phone said the session ended and asked to sign in again |
 | Sessions (English) | **Verified** (2026-12-15): the list showed the phone ("This device") and the PC's session; signing the PC's out: 204, it left the list, and its next call got `401 auth_session_revoked`; the phone stayed signed in |
 | Change email, the request (English) | **Verified** (2026-12-15): re-auth 200, then 202; the confirm email went to the new address and a notice to the old one; the account keeps the old address until it's confirmed |
+| Confirm the new email by a pasted link (English) | **Verified** (2026-12-15): `POST /v1/me/email/confirm` 204; the app says so and Account shows the new address; signing out and in with it works. The paste screen was opened over adb (F6) |
+| The clipboard after a pasted link worked | **Verified** (2026-12-15): the app's own Paste then says "There's nothing to paste", so Android's clipboard is empty. The owner was still offered a Paste; the likely source is Gboard, which keeps its own clipboard history (its log shows a clipboard suggestion at that time) and which an app can't clear. The link is single-use, so what's left there is useless |
 
 **Failures and findings**
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
