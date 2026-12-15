@@ -35,10 +35,24 @@
   reads "Set aside and sign in", and the restore screen's icon no longer suggests a download. See row 6c of
   "2C progress". The owner reviewed it ("fine").
 - **Stop C (the phone session) is done** (2026-12-15): results, findings F1–F10, N1 and Q1 under "2C stop C
-  results". No app code was changed.
-- **Next step**: the owner reviews the findings, decides Q1 and the Urdu words (F8), and reads the Urdu screens. Then
-  the fixes, in new pushes; then push 7 (close-out docs). After each push Claude reads CI with `gh`, reports and stops for
-  the owner's review. Never merge, never force-push, new commits only (no amend).
+  results". No app code was changed. The owner reviewed it with ten fixes, done in push 6d.
+- **Push 6d (the owner's stop C review) is pushed** (2026-12-15): F1–F9 and Q1, each in its own commit; F10
+  accepted, N1 already planned (PLAN §10.4). See row 6d of "2C progress".
+- **Next step**: the owner reviews push 6d. Then a short phone check, **stop C2**, then push 7 (close-out docs).
+  Stop C2 uses the API in compose (`--profile api`, `tool/dev_phone.ps1`) and needs the dev app rebuilt from this
+  branch. It covers:
+  1. F1: "Update required" while offline after it was seen online (also from the first frame of a start), and the
+     block lifting when the server supports the version again
+  2. F4 and F5, with a second account; and the verify link's retry after a sign-in (`verify_requires_sign_in`)
+  3. F3 (a used link of each kind, at a cold start too), F6, F2 in dark mode, F7 and F8
+  4. the Urdu Google flows not seen at stop C: add, remove, Confirm with Google, the password-change warning
+  5. the refused restore in Urdu (the dev app still has its two set-aside entries)
+  6. a short TalkBack pass over Sign in and the re-auth sheet
+  7. the owner's reading of the Urdu screens (with F8's open point: the time's "p"/"a")
+  8. last, `tool/memory_check.ps1` again (the scenario's Language steps changed), then the dev app reinstalled
+
+  After each push Claude reads CI with `gh`, reports and stops for the owner's review. Never merge, never
+  force-push, new commits only (no amend).
 - **Open item: CI's licence gate doesn't check Android (Gradle) libraries** (ADR-0030, owner 2026-12-14). It
   checks NuGet and Dart packages only. A Gradle licence check is a follow-up, not built in 2C; until then, every
   plugin update that changes the Android dependency tree is checked by hand (ADR-0014 amendment).
@@ -75,6 +89,7 @@
 | 6 | **The database error screen's recovery** (ADR-0002 amendment "Recovery on the device"). **The owner's push 5 fixes first, in their own commits** (`b6b95c2`, `c52ccc3`: see the log). Core (`lib/core/db`): `KeyStore` lists the stored `db.key.*` names (`readAll`, values dropped) and deletes one entry, the only deletion anywhere; **the key-record rebuild** (a damaged record and a stored entry that opens `kitaab.db`, by a read-write check, `SQLITE_CORRUPT` counting as a match, a check push 6b replaced with checks on copies: the damaged record is copied aside, then a new record names that entry and lists the set-aside files in the folder with the entry that opens each); **start fresh with a damaged record now copies it instead of moving it** (closing a kill gap: see the ADR); **restore** (checked first with nothing written, refused as `gone`, `noKey`, `keyUnreadable`, `keyDoesNotOpen` or `damaged`; then `pending` with `restoreFrom`, the current files aside as `replaced`, `restoring`, the file to `kitaab.db`; every open finishes it); **delete** (the files, then the key entry only if nothing else uses it, then the record; interrupted ones swept); the kill hook after every new step. App (`lib/features/app_start`, `lib/features/settings`): **the set-aside data screen** (date, reason, size; Restore and Delete, each confirmed; a file without a key can only be deleted), on the error screen while any file is set aside, and as Settings › Set-aside data while any is (`setAsideFilesProvider`); **"Sign in to restore"** on the error screen for every database reason except `diskFull` (start fresh's steps, then the app opens on a new screen, `/restore-from-account`: signed out it offers Sign in and Not now; signed in it says so; push 6b reworded its texts: books can't come back from the account until sync exists, and the data stays under Settings › Set-aside data); **the restart**: a restore from Settings shows a spinner app, disposes the running app's providers, closes its database, then runs the startup again on the restored data (or the error screen). **Found and fixed while testing**: the work after the first frame (the session load, the remote config, which writes to the database) kept running after a restart had replaced its app, and used the disposed container; it now stops, and drops errors the shutdown caused. 33 new texts (en and ur). **Goldens**: 40 new images (5 sets × 8: the error screen with set-aside data, the set-aside list, Settings with its row, the restore screen signed out and signed in), made in local Docker; existing images changed where "Sign in to restore" is on screen: `data_error`, `data_error_temporary`, `data_error_damaged` and `data_error_unexpected` (the 4 at 1x each, and `data_error_unexpected` at RTL 2x); `data_error_disk_full` and `app_start_error`, which don't offer it, are unchanged. **Deviations from the plan's wording**: "Sign in to restore" isn't offered for `diskFull` (setting the data aside frees nothing, as start fresh); it opens the restore screen rather than Sign in directly (so a user still signed in isn't asked to sign in, and Not now is possible); the rebuild's check opens read-write, not read-only (a read-only open refuses a file with a hot journal; replaced in push 6b). MCR digests unchanged at the start (`ec3eec86…`, `aff8e563…`) | mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **880 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 432 made and compared in local Docker, dry run 432. The auth layer is unchanged, so no `--tags api` run; no backend change, so no Docker checks for the backend. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20, memory parser 5; `check_scripts_test.sh` 52 and `ci_tools_test.sh` 11 in an `ubuntu:24.04` container. The invisible-character check after `git add` | see the log |
 | 6b | **The owner's push 6 review: two fixes.** **1. The key check never touches the real files** (`4f4b893`; ADR-0002 amendment, "A damaged record is rebuilt"). The SQLite and SQLite3 Multiple Ciphers sources (2.7.1, the release the app builds with) show that a wrong key on a file with a hot journal ends in `SQLITE_CORRUPT` whenever the journal's first record isn't page 1, after cutting the file back to the journal's recorded size; push 6 counted `SQLITE_CORRUPT` as a match, so it could record a wrong key. Now every key is tried on copies in a scratch folder `db/key-check-…/` (the file alone, read-only, first; then the file and its journal, read-write, where only a clean open counts). The folder is deleted after the check, and the next open sweeps one a kill left. A copy that fails is reported like any other open failure (`diskFull:fs:28`). Restore's check uses the same copies. The kill hook fires after each copy (`keyCheckCopied`). **Tests** (`set_aside_data_test.dart`, "a hot journal"): a real hot journal is built and shown to be hot first (the file 200 KB+ past its committed size, the journal present, and the right key rolling it back on a copy); the wrong key on the real library gives `SQLITE_CORRUPT`, cuts the file to its committed size and leaves the journal; the rebuild with a damaged record and the wrong key listed first records the right key, rolls back and keeps the last committed data; a kill after every step leaves the real files as they were; a full disk at the copy fails open and start fresh with `diskFull` and changes nothing; a set-aside file with a hot journal is checked without changing it, then restored. With push 6's check put back, the main test fails (`fileDamaged:sqlite:11`). **2. The texts no longer promise books from the account** (`c4314cf`, goldens `e6e9690`): `restoreFromAccountSignedIn`, `restoreFromAccountBody` and `signInToRestoreBody` take the owner's wording; `restoreFromAccountTitle` ("Restore from your account") becomes "Your data is set aside"; the Urdu names the two screens by their Urdu titles (سیٹنگز، پھر الگ رکھا گیا ڈیٹا). A test checks, in both languages, that the three texts say books can't come back yet, that the two screen texts give the path, and that the title doesn't name the account. "Sign in to restore" (`databaseErrorSignInToRestore`) isn't renamed (owner). **MCR digests at the start**: aspnet unchanged (`ec3eec86…`); **the SDK image changed** (`aff8e563…` → `90e7fd8e…`), not pinned (the rule triggers on the aspnet digest; raised in the report) | mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **886 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 432 made and compared in local Docker (only the 16 restore-screen images changed), dry run 432. No auth-layer or backend change, so no `--tags api` run and no backend Docker checks. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20, memory parser 5; `check_scripts_test.sh` 52 and `ci_tools_test.sh` 11 in an `ubuntu:24.04` container. The invisible-character check after `git add` | see the log |
 | 6c | **The owner's push 6b review ("fine"): two changes** (`fb16900`, goldens `59a6e50`). **The button is renamed**: the database error screen's `databaseErrorSignInToRestore` reads **"Set aside and sign in"** / **"الگ رکھیں اور سائن اِن کریں"** (was "Sign in to restore" / "بحال کرنے کے لیے سائن اِن کریں"), the same words as its confirmation button `signInToRestoreConfirm`, since nothing comes back from the account before sync. The key name, the widget key (`databaseError.signInToRestore`), the route (`/restore-from-account`) and the class names stay. Updated where they describe the app as it is now: the arb descriptions, code comments, test names, ADR-0002's current sections and the stop C steps under "Unverified items"; past rows and log entries keep the old name. A test checks the label and the dialog's button in English, and that both languages use the confirmation's words. **The restore screen's icon** is `LucideIcons.archive` (was `cloud_download`, which suggested a download). **The owner's answers recorded**: the SDK digest stays unpinned (resume point); ADR-0002's normal-open note is accepted. **Goldens**: 38 images changed, all checked: the error screen wherever the button shows (`data_error`, `data_error_temporary`, `data_error_damaged`, `data_error_damaged_set_aside` at 1x, and `data_error_unexpected` at 1x and RTL 2x) and the 16 restore-screen images (the icon). At 2x the button is below the fold in the committed images, so a temporary test (not committed) scrolled to it: in Urdu at 2x the label wraps onto two lines, nothing clipped; in English at 2x it fits on one line. MCR digests at the start: aspnet unchanged (`ec3eec86…`), SDK still `90e7fd8e…` | mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **887 passed, 12 skipped** (8 `api` without the URL, 4 `password_common`), the coverage gate 99.7%; goldens: 432 made and compared in local Docker, dry run 432. No auth-layer or backend change, so no `--tags api` run and no backend Docker checks. Scripts: `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20 (no script changed, so the Ubuntu container suites weren't run again). The invisible-character check after `git add` | see the log |
+| 6d | **The owner's stop C review: ten fixes, each in its own commit** (app only, except Q1). **F1** (`921ad70`): `/v1/config` is anonymous (no `Authorization`, never waits for a refresh); a 426 from any call is saved in `kv_settings` with this app version, so "Update required" shows from the first frame, offline too; only `/v1/config` answering that the version is supported (200, or 304 with the cached config) lifts it; a newer version ignores it; a 426 on a refresh doesn't end the session. **F4 and F5** (`2026650`): a sign-in (password or Google, also Create account's own) closes the whole chain (`sign_in_chain.dart`) and returns to the screen that opened it; the verify link's `verify_requires_sign_in` still returns to that link and tries it again, now after Create account too; when the session ends, the screens under Account close with what was typed in them (`AccountGate`, also while hidden behind another tab or a link); the deleted-account screen now opens over Account, not in its place. **F3** (`f6ae131`): every failed link has Continue (Home), with a text and a next step for each kind; a link refused as used or expired loses its form or button (Keep my old email, and the password forms), while an offline or 429 failure keeps it. **F6** (`cf7bc40`): Paste the link in Settings › Account. **F2** (`98443e5`): the selected tab's icon is `onPrimaryContainer`: dark `#CDEBE4` on `#0F4F45` 7.46:1 (was 1.38:1), light `#00201B` on `#CDEBE4` 13.58:1 (was 1.27:1, the same fault); unselected 7.50:1 and 7.16:1, unchanged. **F7** (`4379c23`): Language and Send crash reports are in Settings (`settings.language`, `settings.crashReports`). **F8** (`73448f2`): "حذف" and "تصدیق" in 22 texts; Urdu dates and times from intl's own formats ("منگل، 15 دسمبر 2:05 p": no comma after the month, the time with a Latin "p"/"a"; for the owner to decide), English unchanged; Sign out and Paste icons mirrored (`AppIcon`). **F9** (`a9d8196`): the reason `startFresh` reads "When it couldn't be opened". **Q1** (`cafee9e`): no "New sign-in" email for an account's first session ever, on any device, password or Google; the rule reads the account's sessions, which are deleted only with the account, so no migration; every answer and the contracts unchanged; PLAN §10.2 updated (SPEC doesn't say when the email is sent). Generated code brought up to date (`5a4ca24`). **F10** accepted and **N1** planned (PLAN §10.4): no change. **Goldens** (`176e83b`): 194 images changed and 8 are new (`link_verify_refused`). Changed: every screen with the tab bar (F2), the Urdu words, dates and mirrored icons (F8), Account (F6), Settings and More (F7), `link_verify_requires_sign_in` (its Continue, F3), the set-aside list (F9); all looked at by set. MCR digests unchanged at the start (`ec3eec86…`, `8e275ae1…`) | backend: build (0 warnings), format, unit 671, architecture 10, the coverage gate (passed); the API image, then **integration 343 (none failed or skipped)** with `CI=true` and the image; compose up with the migrations and the API (all healthy, `minSupportedVersion` 0.1.0), the bundle again (no migration, 155 currencies), down, then up again for stop C2. Mobile: format, analyze clean, generated code current (build_runner, gen-l10n), **950 passed, 12 skipped**, the coverage gate 99.7%; goldens: 440 made in local Docker, dry run 440; **`flutter test --tags api` against compose: 8 passed**. The invisible-character check after every `git add`. The phone wasn't used; `integration_test/` changes are analyzed only | see the log |
 
 
 ### 2C stop C results (the phone session, phone `88594fbf`, Android 13, HyperOS/MIUI)
@@ -137,7 +152,7 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | Recovery 6: a damaged `database-keys.json` | **Verified** (2026-12-15): the next start rebuilt it without asking, kept the damaged copy, and the data and the session were intact |
 | Recovery 7: Start fresh (en), and both files damaged (ur) | **Verified** (2026-12-15): Start fresh sets aside, starts empty and keeps the session. With the data and the record both damaged, the screen says the file looks damaged and offers Start fresh at once; the list then shows both files as having no key, with Delete only |
 
-**Failures and findings**
+**Failures and findings** (reviewed by the owner on 2026-12-15; fixed in push 6d, row 6d of "2C progress")
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
   can't reach the API opens the app normally. Two causes, both seen in the API log and the code:
   (a) the server answers `426` to `GET /v1/config` itself when `X-App-Version` is below the minimum
@@ -145,50 +160,63 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
   minimum; (b) signed in, the app doesn't send the call at all: `AuthInterceptor` refreshes the session first,
   the refresh gets `426`, and the config call is dropped (it isn't marked `authSkipExtra`). The saved config
   keeps the old minimum, and `markUnsupported()` lasts only until the app closes.
+  **Fixed** (`921ad70`, app only): the config call is anonymous, and a 426 from any call is saved for this app
+  version until `/v1/config` answers that the version is supported.
 - **F2. The selected tab's icon is hard to see in dark mode**: `#00382F` on `#0F4F45`, about 1.4:1 (WCAG asks for
-  3:1). Measured on a screenshot of Home.
+  3:1). Measured on a screenshot of Home. **Fixed** (`98443e5`): 7.46:1 in dark mode. Light mode had the same
+  fault (1.27:1), now 13.58:1.
 - **F3. An expired or used confirm link is a dead end.** "Confirm your email" shows "This link has expired or was
   already used. Ask for a new one." with no button: no way to ask, and none to Home (the app bar has no arrow at a
   cold start; only Back leaves). In the code the same holds for the confirm-new-email, revert and keep-account
-  links; only the reset link offers Forgot password.
+  links; only the reset link offers Forgot password. **Fixed** (`f6ae131`): Continue on every failed link, and a
+  text and a next step for each kind of link.
 - **F4. After a password reset by a pasted link, Sign in seems not to work.** The first sign-in succeeds (200, and the
   session is live), but the app then shows "Check your email" and the first Sign in screen again, because both are
   still on the stack (Account → Sign in → Check your email → paste → new password → Sign in) and
   `leaveSignedIn` (`sign_in_screen.dart`) goes back one screen only. The owner signed in three times (08:34:55,
   08:35:17, 08:36:10 UTC; the server ended the first two as `replaced`) before Back showed the account signed in.
-  Continue with Google from such a screen would do the same.
+  Continue with Google from such a screen would do the same. **Fixed** (`2026650`): a sign-in closes its whole
+  chain and returns to the screen that opened it.
 - **F5. After the session ends on the Change password screen, the next sign-in comes back to it, with the typed new
   password still in the field**, even when another account signs in (seen 2026-12-15: the fifth wrong password, then
   a sign-in as a different test account). One tap on Save (and that account's password) would change the wrong
   account's password to it. Same navigation as F4: the sign-in goes back one screen instead of leaving the old
-  account's screens.
+  account's screens. **Fixed** (`2026650`): the screens under Account close when the session ends, with what was
+  typed in them.
 - **F6. Signed in with a confirmed address, there is no "Paste the link".** Only the verify banner, Check your email
   and an incomplete link's screen have it, so the links that arrive while signed in (confirm the new address, undo
   the change) can't be used on a phone where "Add links" isn't offered. The 2C plan §2.1 puts it in Settings ›
   Account too. Found when testing the email change; for the test an incomplete link was opened over adb to reach it.
+  **Fixed** (`cf7bc40`): a Paste the link row in Settings › Account, for every signed-in state.
 - **F7. Language and Send crash reports are still on More.** The 2C plan (item 6 below) moves them to Settings;
-  Settings has only Account.
+  Settings has only Account. **Fixed** (`4379c23`).
 - **F8. Urdu, for the owner's wording review.** (a) Two words for "delete": the account-deletion screens say
   "ڈیلیٹ" and the keep-account screen, the set-aside data and every email say "حذف", so one flow uses both.
   (b) Two words for "confirm": the app says "کنفرم" for an email address, the emails say "تصدیق". (c) Dates in
   Sessions and Set-aside data have a Latin comma after the month ("15 دسمبر,"), and the time keeps "PM". (d) The Sign out icon isn't mirrored.
+  **Fixed** (`73448f2`), the owner's words: "حذف" for delete and "تصدیق" for confirm, everywhere. Dates and times
+  are intl's own Urdu formats; the owner decides on the time's "p"/"a" after seeing it (row 6d). The Sign out and
+  Paste icons are mirrored.
 - **F9. The set-aside list says "When you started fresh" for "Set aside and sign in" too** (both write the reason
-  `startFresh`). Small: the user chose a button with another name.
-- **F10. Delete account isn't disabled offline.** The plan's screen table says the button is disabled with a
-  reason; the app asks for the password first and then says it's offline. Nothing is sent or lost.
-- **Not explained: a new password refused once** (400) on the reset and again on the change (08:34:34 and 08:42:39 UTC),
-  typed by the owner. The reason wasn't seen; a common password gives the same 400 with its reason under the field.
+  `startFresh`). Small: the user chose a button with another name. **Fixed** (`a9d8196`): "When it couldn't be
+  opened"; the recorded reason is unchanged.
+- **F10. Delete account isn't disabled offline: accepted, not a finding** (owner, 2026-12-15). It's the deviation
+  recorded in push 4 (row 4: no connectivity package), which the owner accepted then. The app asks for the password
+  first and then says it's offline; nothing is sent or lost.
 - **Not checked in stop C**: TalkBack; in Urdu, the Google flows past the "not added" screen (add, remove, Confirm
   with Google, the password-change warning) and the refused restore; a refresh whose answer is lost after the
   server has already changed the token (host tests and the `api` test cover it). The Urdu wording is for the owner
-  to read; the dev app keeps two test entries in Set-aside data for that.
+  to read; the dev app keeps two test entries in Set-aside data for that. All but the lost answer are in stop C2
+  (the resume point).
 - **Note N1. The account-email limit is shared per network**: register, resend, forgot and change email count
   together, 5 an hour per IP (PLAN §10.4, as designed). Testing hit it (`429`); the local API was restarted to
   clear its in-memory counters, no setting changed. People behind one mobile-network address (CGNAT, common in
-  Pakistan) would share it too: worth a look before launch.
+  Pakistan) would share it too. **Already planned** (owner, 2026-12-15): PLAN §10.4 reviews the per-IP limits
+  against real staging traffic in Phase 4. No change now.
 - **Question Q1. A new password account gets a "New sign-in" email** at once, for the automatic sign-in after
   Create account (2026-12-15, Mailpit). PLAN §10.2 skips that email for a new Google account's first session;
-  for a password account it says nothing. To decide: skip it there too?
+  for a password account it says nothing. To decide: skip it there too? **Decided: yes** (owner, 2026-12-15), for
+  an account's first sign-in ever; **done** (`cafee9e`).
 
 ### 2C plan (approved by the owner on 2026-12-12, with answers and additions)
 
@@ -2260,6 +2288,25 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
   `databaseErrorSignInToRestore` is "الگ رکھیں اور سائن اِن کریں", the same words as its confirmation button
   `signInToRestoreConfirm` (was "بحال کرنے کے لیے سائن اِن کریں"; English "Set aside and sign in", was "Sign in
   to restore").
+- `mobile/l10n/app_ur.arb` (Phase 2, 2C push 6d, the stop C fixes; the owner reads the Urdu screens at stop C2):
+  - **"حذف" for delete and "تصدیق" for confirm** (the owner's words), in place of "ڈیلیٹ" and "کنفرم", in 22 texts,
+    reworded where the noun needs it: `errorAuthAccountDeactivated`, `errorAuthEmailNotVerified`,
+    `errorVerifyRequiresSignIn`, `verifyBannerTitle`, `verifyBannerBody`, `verifyLinkSent`, `linkVerifyTitle`,
+    `linkVerifyDone`, `linkConfirmEmailTitle`, `linkConfirmEmailDone`, `accountEmailConfirmed`,
+    `accountEmailNotConfirmed`, `actionDeleteAccount`, `accountDelete`, `accountGoogleUnproven`,
+    `changePasswordGoogleWarning`, `changeEmailBody`, `changeEmailSent`, `deleteAccountNow`, `accountDeletedTitle`,
+    `accountDeletedBody`, `accountDeletedNotYou`. A test keeps the old words out. The entries above quote some of
+    these texts as they were.
+  - The refused links (F3): `linkVerifyRefused` "یہ لنک ختم ہو چکا ہے یا پہلے استعمال ہو چکا ہے۔ اگر آپ کے ای میل ایڈریس
+    کی تصدیق ابھی باقی ہے تو سائن اِن کریں اور سیٹنگز، پھر اکاؤنٹ سے نیا لنک منگوائیں۔"; `linkVerifyRefusedResend` "… نیا لنک
+    منگوانے کے لیے لنک دوبارہ بھیجیں۔"; `linkResetRefused` "… نیا لنک منگوانے کے لیے پاس ورڈ بھول گئے استعمال کریں۔";
+    `linkConfirmEmailRefused` "… اگر آپ کا ای میل ایڈریس نہیں بدلا تو سیٹنگز، پھر اکاؤنٹ سے دوبارہ شروع کریں۔";
+    `linkRevertRefused` "یہ لنک ختم ہو چکا ہے یا پہلے استعمال ہو چکا ہے، اس لیے اس سے آپ کا پرانا ایڈریس واپس نہیں آ سکتا۔
+    اگر آپ اسے پہلے استعمال کر چکے ہیں تو نیا پاس ورڈ بنانے کا لنک اپنے پرانے ان باکس میں دیکھیں۔"; `linkRestoreRefused` "…
+    اگر آپ اپنا اکاؤنٹ پہلے ہی رکھ چکے ہیں تو سائن اِن کریں۔ ورنہ لنک دوبارہ منگوانے کے لیے پاس ورڈ بھول گئے استعمال
+    کریں۔" ("…" is the first sentence of `linkVerifyRefused`).
+  - `accountPasteLinkDetail` (F6) "ہماری ای میل کے اس لنک کے لیے جو ایپ میں نہیں کھلا", and `setAsideReasonStartFresh`
+    (F9) "جب یہ کھل نہیں سکا".
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
 - `mobile/l10n/app_ur.arb` (Phase 1, step 13.2): hidden amount, keypad key labels, pending and
@@ -2375,6 +2422,11 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
 
 ## Unverified items
 
+- **Stop C2, a short phone check** (2C push 6d's fixes; not run yet): its list is the resume point's next step.
+  Nothing of push 6d has run on a phone.
+- **The integration tests changed in push 6d** (`integration_test/memory_scenario_test.dart`: Language is now under
+  Settings) need the phone. `flutter analyze` passes, and the same taps passed in a throwaway widget test on the
+  PC; the real run is `tool/memory_check.ps1` at stop C2.
 - **Email links on the phone** (2C push 3; **done at stop C**, 2026-12-15; "Add links" isn't offered, R5; findings F3, F4, F6): with compose and
   `tool/dev_phone.ps1`, a link from Mailpit opens its screen (through "Add links" in App info → Open by default
   for the dev filters, which may not be offered on HyperOS: risk R5; or `adb shell am start -W -a
@@ -2512,6 +2564,28 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-15** (2C push 6d: the owner's stop C review, ten fixes in new commits on top of `7b9004e`)
+  - MCR digests at the start: aspnet `ec3eec86…` and SDK `8e275ae1…`, both unchanged since stop C. Nothing pinned.
+  - **Owner's answers**: Q1 yes (no "New sign-in" email for an account's first sign-in ever); Urdu "حذف" for delete
+    and "تصدیق" for confirm; the Urdu screens are read once, at stop C2; F10 accepted (push 4's deviation); N1 is
+    PLAN §10.4's Phase 4 review; the refused new password is dropped.
+  - Commits: `921ad70` (F1), `2026650` (F4, F5), `f6ae131` (F3), `cf7bc40` (F6), `98443e5` (F2), `4379c23` (F7),
+    `73448f2` (F8), `a9d8196` (F9), `5a4ca24` (generated code), `cafee9e` (Q1), `176e83b` (goldens), then the docs.
+  - **Found on the way**: light mode had F2's fault too. The verify link's retry (`verify_requires_sign_in`) didn't
+    work after Create account, only after Sign in; it does now. The generated files of F1 and F4 had been left
+    behind (`5a4ca24`).
+  - **Existing tests changed**, each because its rule or place changed: `email_link_screens_test.dart` (the
+    expired link's new text), `app_test.dart` and `crash_reporting_test.dart` (Language and crash reports are in
+    Settings), `database_error_screen_test.dart` (the new reason text), `integration_test/memory_scenario_test.dart`
+    (the Language steps); on the server `LoginHandlerTests` and `GoogleSignInTests` (the new rule), and the email
+    counts in `IdentityFlowTests`, `AccountFlowTests` and `EmailChangeFlowTests` (one fewer each). The reset test in
+    `IdentityFlowTests` had counted one email too many before this push and waited out its 30 s; it's exact now.
+  - **A test that depends on the PC**: `IdentityPipelineTests.A_rate_limit_answers_429…` needs nothing listening on
+    `localhost:5432`. With compose's PostgreSQL up, its first request spends about 68 s on database retries, the
+    one-minute limit resets, and the test fails. With compose down it passes, but the whole run takes 58 s, close
+    to the minute. Run the integration tests with compose down. Not changed in this push.
+  - No new dependency. `contracts/` unchanged.
 
 - **2026-12-14** (2C push 6c: the owner's push 6b review, "fine", with two changes)
   - MCR digests at the start: aspnet unchanged (`ec3eec86…`); SDK still `90e7fd8e…`. **Owner's answer**: leave
