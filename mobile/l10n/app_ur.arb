@@ -100,6 +100,7 @@
   "actionKeepOldEmail": "میری پرانی ای میل رکھیں",
   "actionSignOutOthers": "باقی تمام آلات سائن آؤٹ کریں",
   "actionRetryIn": "{seconds} سیکنڈ بعد دوبارہ کوشش کریں",
+  "actionRetryInMinutes": "{minutes} منٹ بعد دوبارہ کوشش کریں",
   "fieldEmail": "ای میل",
   "fieldPassword": "پاس ورڈ",
   "fieldNewPassword": "نیا پاس ورڈ",

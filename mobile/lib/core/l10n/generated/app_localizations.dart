@@ -692,11 +692,17 @@ abstract class AppLocalizations {
   /// **'Sign out all other devices'**
   String get actionSignOutOthers;
 
-  /// A form button after a 429, counting down Retry-After.
+  /// A form button after a 429, counting down Retry-After while it is under a minute.
   ///
   /// In en, this message translates to:
   /// **'{seconds, plural, =1{Try again in 1 second} other{Try again in {seconds} seconds}}'**
   String actionRetryIn(int seconds);
+
+  /// The same button while Retry-After is a minute or more: whole minutes, rounded up.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{Try again in 1 minute} other{Try again in {minutes} minutes}}'**
+  String actionRetryInMinutes(int minutes);
 
   /// Field label and section heading: email address.
   ///

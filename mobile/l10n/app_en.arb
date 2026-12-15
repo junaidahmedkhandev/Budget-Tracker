@@ -418,9 +418,18 @@
   },
   "actionRetryIn": "{seconds, plural, =1{Try again in 1 second} other{Try again in {seconds} seconds}}",
   "@actionRetryIn": {
-    "description": "A form button after a 429, counting down Retry-After.",
+    "description": "A form button after a 429, counting down Retry-After while it is under a minute.",
     "placeholders": {
       "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "actionRetryInMinutes": "{minutes, plural, =1{Try again in 1 minute} other{Try again in {minutes} minutes}}",
+  "@actionRetryInMinutes": {
+    "description": "The same button while Retry-After is a minute or more: whole minutes, rounded up.",
+    "placeholders": {
+      "minutes": {
         "type": "int"
       }
     }

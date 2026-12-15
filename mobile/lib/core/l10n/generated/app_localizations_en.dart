@@ -364,6 +364,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String actionRetryInMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Try again in $minutes minutes',
+      one: 'Try again in 1 minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get fieldEmail => 'Email';
 
   @override

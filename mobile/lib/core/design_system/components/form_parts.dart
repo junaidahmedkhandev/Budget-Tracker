@@ -3,6 +3,7 @@ import 'package:kitaab/core/design_system/components/building_blocks.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
 import 'package:kitaab/core/design_system/typography.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
+import 'package:kitaab/core/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A password field with a show/hide button (PLAN §12.4). The keyboard
@@ -158,7 +159,8 @@ class NoticeBanner extends StatelessWidget {
 
 /// A form's main button. While [busy] it shows progress and can't be
 /// pressed again; with [waitSeconds] it counts down a 429's `Retry-After`
-/// instead of its label. A [destructive] one (deleting the account) is in the
+/// instead of its label, in seconds under a minute and in whole minutes,
+/// rounded up, from there. A [destructive] one (deleting the account) is in the
 /// theme's error colors, and its label says what it does (PLAN §12.4). An
 /// [outlined] one is a form's other way on (Continue with Google).
 class ProgressButton extends StatelessWidget {
@@ -185,7 +187,7 @@ class ProgressButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final waiting = waitSeconds != null && waitSeconds! > 0;
-    final text = waiting ? context.l10n.actionRetryIn(waitSeconds!) : label;
+    final text = waiting ? _waitText(context.l10n, waitSeconds!) : label;
     final scheme = Theme.of(context).colorScheme;
     final pressed = busy || waiting ? null : onPressed;
     final child = busy
@@ -211,4 +213,8 @@ class ProgressButton extends StatelessWidget {
       child: child,
     );
   }
+
+  static String _waitText(AppLocalizations l10n, int seconds) => seconds < 60
+      ? l10n.actionRetryIn(seconds)
+      : l10n.actionRetryInMinutes((seconds + 59) ~/ 60);
 }

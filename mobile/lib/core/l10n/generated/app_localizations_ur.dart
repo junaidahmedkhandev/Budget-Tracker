@@ -358,6 +358,11 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String actionRetryInMinutes(int minutes) {
+    return '$minutes منٹ بعد دوبارہ کوشش کریں';
+  }
+
+  @override
   String get fieldEmail => 'ای میل';
 
   @override
