@@ -1078,7 +1078,11 @@
   },
   "setAsideDeleteBody": "It's deleted from this phone, with the key that opens it. It can't be restored afterwards.",
   "@setAsideDeleteBody": {
-    "description": "Delete confirmation."
+    "description": "Delete confirmation for a file whose key is stored."
+  },
+  "setAsideDeleteBodyNoKey": "It's deleted from this phone. It can't be restored afterwards.",
+  "@setAsideDeleteBodyNoKey": {
+    "description": "Delete confirmation for a file with no stored key."
   },
   "setAsideRestoreRefused": "This data can't be restored on this phone.",
   "@setAsideRestoreRefused": {

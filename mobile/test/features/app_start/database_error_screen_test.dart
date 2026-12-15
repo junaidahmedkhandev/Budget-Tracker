@@ -387,6 +387,7 @@ void main() {
 
       await tapAndSettle(tester, find.byKey(const Key('setAside.0.delete')));
       expect(find.text('Delete this data for good?'), findsOneWidget);
+      expect(find.textContaining('with the key that opens it'), findsOneWidget);
       await tapAndSettle(tester, find.byKey(const Key('setAside.cancel')));
       expect(setAside.deletedFiles, isEmpty);
 
@@ -401,6 +402,27 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(button, findsNothing);
+    });
+
+    testWidgets('the delete question names no key when there is none', (
+      tester,
+    ) async {
+      setAside = FakeSetAsideData([keyless]);
+      await pump(tester);
+      await tapAndSettle(tester, button);
+
+      await tapAndSettle(tester, find.byKey(const Key('setAside.0.delete')));
+      expect(
+        find.text(
+          "It's deleted from this phone. It can't be restored afterwards.",
+        ),
+        findsOneWidget,
+      );
+      await tapAndSettle(
+        tester,
+        find.byKey(const Key('setAside.confirmDelete')),
+      );
+      expect(setAside.deletedFiles, [keyless.file]);
     });
 
     testWidgets('a refused restore says why and changes nothing', (

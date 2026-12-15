@@ -1532,11 +1532,17 @@ abstract class AppLocalizations {
   /// **'Delete this data for good?'**
   String get setAsideDeleteTitle;
 
-  /// Delete confirmation.
+  /// Delete confirmation for a file whose key is stored.
   ///
   /// In en, this message translates to:
   /// **'It\'s deleted from this phone, with the key that opens it. It can\'t be restored afterwards.'**
   String get setAsideDeleteBody;
+
+  /// Delete confirmation for a file with no stored key.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s deleted from this phone. It can\'t be restored afterwards.'**
+  String get setAsideDeleteBodyNoKey;
 
   /// A restore refused before anything changed: no key opens it, or it's damaged or gone.
   ///

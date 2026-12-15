@@ -169,7 +169,9 @@ class _SetAsideDataScreenState extends State<SetAsideDataScreen> {
     final l10n = context.l10n;
     final confirmed = await _confirm(
       title: l10n.setAsideDeleteTitle,
-      body: l10n.setAsideDeleteBody,
+      body: file.hasKey
+          ? l10n.setAsideDeleteBody
+          : l10n.setAsideDeleteBodyNoKey,
       action: l10n.actionDelete,
       key: 'setAside.confirmDelete',
     );

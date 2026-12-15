@@ -874,6 +874,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'It\'s deleted from this phone, with the key that opens it. It can\'t be restored afterwards.';
 
   @override
+  String get setAsideDeleteBodyNoKey =>
+      'It\'s deleted from this phone. It can\'t be restored afterwards.';
+
+  @override
   String get setAsideRestoreRefused =>
       'This data can\'t be restored on this phone.';
 

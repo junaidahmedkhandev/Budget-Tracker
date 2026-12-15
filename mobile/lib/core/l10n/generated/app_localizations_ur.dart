@@ -862,6 +862,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'یہ اس فون سے، اسے کھولنے والی کلید سمیت، حذف ہو جائے گا۔ اس کے بعد یہ بحال نہیں ہو سکے گا۔';
 
   @override
+  String get setAsideDeleteBodyNoKey =>
+      'یہ اس فون سے حذف ہو جائے گا۔ اس کے بعد یہ بحال نہیں ہو سکے گا۔';
+
+  @override
   String get setAsideRestoreRefused => 'یہ ڈیٹا اس فون پر بحال نہیں ہو سکتا۔';
 
   @override
