@@ -42,8 +42,11 @@
   "2C stop C2 results". No app code was changed. **Reviewed by the owner: fine** (2026-12-16).
 - **Microsoft rebuilt the aspnet image** (seen 2026-12-16): `aspnet:10.0.16-noble-chiseled-extra` is now `d423e62c…`
   (was `ec3eec86…`; built 2026-12-15), with `libc6` 2.39-0ubuntu8.13, the version that fixes CVE-2026-136270 (read in the
-  image's own package list; Trivy hasn't scanned it yet). The SDK image is still `8e275ae1…`. Nothing is pinned: by the
-  owner's rule both digests go into a `build(deps)` change on `build/aspnet-rebuild` from `main`, for its own PR.
+  image's own package list; Trivy hasn't scanned it yet). The SDK image is still `8e275ae1…`. **Pinned on
+  `build/aspnet-rebuild`** (from `main` at `2d5accb`; commit `f6364f5`, `backend/Dockerfile` only; pushed 2026-12-16).
+  Trivy 0.77.0 with CI's flags: nothing on the new image, the CVE on the old base. Integration 342, 0 failed, 0 skipped;
+  compose and the migration bundle fine. Its CI runs when the owner opens the PR (branches without one don't run CI). Not
+  merged into this branch: that's push 7, after the owner has merged the PR.
 - **For push 7** (the owner's answers, 2026-12-15 and 2026-12-16; not started):
   1. The Urdu time shows "AM"/"PM", not intl's "a"/"p".
   2. The rate-limit test (`A_rate_limit_answers_429…`) must not depend on port 5432 or take nearly 60 s. Why the first
