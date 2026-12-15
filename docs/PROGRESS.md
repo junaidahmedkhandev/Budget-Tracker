@@ -110,6 +110,7 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | Remove Google when it's the only way in (English) | **Verified** (2026-12-15): no Remove button; "Google is the only way to sign in to this account. To remove it, add a password first." with Add a password |
 | Add a password to the Google-only account (English) | **Verified** (2026-12-15): Confirm with Google (re-auth 200), then 200 and "Your password was added"; Google stays, because it's confirmed through the account's email |
 | Remove Google (English) | **Verified** (2026-12-15): confirmed with the password (re-auth 200), `DELETE /v1/me/google` 204, "Google sign-in was removed" |
+| Continue with Google, when the Gmail address has an account with only a password (English) | **Verified** (2026-12-15): the server linked Google and signed in (200). This is PLAN §10.2's rule: Google is authoritative for a Gmail address, and the account was confirmed and its password too. `auth_link_requires_sign_in` needs another case: an address reserved by an email change, or an address Google isn't authoritative for |
 
 **Failures and findings**
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
