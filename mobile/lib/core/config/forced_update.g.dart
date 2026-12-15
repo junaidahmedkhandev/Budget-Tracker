@@ -59,18 +59,21 @@ String _$remoteConfigRepositoryHash() =>
 
 /// Whether this app version must be updated before it can be used
 /// (PLAN §3.4: the first route guard). True when the remote config's minimum
-/// is above this version, or when the server answered 426.
+/// is above this version, or when the server answered 426 to any call
+/// (`/v1/config` included, PLAN §10.4).
 
 @ProviderFor(ForcedUpdate)
 final forcedUpdateProvider = ForcedUpdateProvider._();
 
 /// Whether this app version must be updated before it can be used
 /// (PLAN §3.4: the first route guard). True when the remote config's minimum
-/// is above this version, or when the server answered 426.
+/// is above this version, or when the server answered 426 to any call
+/// (`/v1/config` included, PLAN §10.4).
 final class ForcedUpdateProvider extends $NotifierProvider<ForcedUpdate, bool> {
   /// Whether this app version must be updated before it can be used
   /// (PLAN §3.4: the first route guard). True when the remote config's minimum
-  /// is above this version, or when the server answered 426.
+  /// is above this version, or when the server answered 426 to any call
+  /// (`/v1/config` included, PLAN §10.4).
   ForcedUpdateProvider._()
     : super(
         from: null,
@@ -98,11 +101,12 @@ final class ForcedUpdateProvider extends $NotifierProvider<ForcedUpdate, bool> {
   }
 }
 
-String _$forcedUpdateHash() => r'81f4b51201a01bbce7839facc038bc6458b944c7';
+String _$forcedUpdateHash() => r'285635c6b9bf03ee73b22c1864da1cc99fa313dd';
 
 /// Whether this app version must be updated before it can be used
 /// (PLAN §3.4: the first route guard). True when the remote config's minimum
-/// is above this version, or when the server answered 426.
+/// is above this version, or when the server answered 426 to any call
+/// (`/v1/config` included, PLAN §10.4).
 
 abstract class _$ForcedUpdate extends $Notifier<bool> {
   bool build();
