@@ -76,6 +76,15 @@ ThemeData buildAppTheme({
       backgroundColor: isDark ? colors.surfaceContainer : colors.surface,
       indicatorColor: colors.primaryContainer,
       surfaceTintColor: Colors.transparent,
+      // Material's default pairs the selected icon with secondaryContainer;
+      // the indicator here is primaryContainer, so its icon is too.
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          color: states.contains(WidgetState.selected)
+              ? colors.onPrimaryContainer
+              : colors.onSurfaceVariant,
+        ),
+      ),
       labelTextStyle: WidgetStatePropertyAll(
         text.caption.copyWith(color: colors.onSurface),
       ),
