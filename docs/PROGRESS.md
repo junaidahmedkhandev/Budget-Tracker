@@ -95,6 +95,9 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | A link, reopened from Recents after the process died | **Verified** (2026-12-15): Android sent the old `VIEW` intent again (seen in `dumpsys`); the app opened Home and made no verify call |
 | A link while the app is open, and the icon after a link | **Verified** (2026-12-15): the same activity and engine answer in both orders |
 | Forgot password, Mailpit, a pasted reset link (English) | **Verified except the sign-in after it, F4** (2026-12-15): forgot 202, the email in Mailpit; in Chrome the link opens a `localhost:8080` page that isn't there (expected, no "Add links"); copied and pasted into the app, reset 204, then "every device was signed out". Signing in afterwards looked as if it failed: see F4 |
+| Re-auth with a wrong password (English) | **Verified** (2026-12-15): "That password isn't right.", no count; the sheet sits above the keyboard and the system bar; right password: re-auth 200 |
+| Change password (English) | **Verified** (2026-12-15): re-auth, then 200 ("password changed" email in Mailpit); a second session made from the PC was ended (`password_changed`) and its next call got `401 auth_session_revoked`. A first try with another new password was refused (400) and could be corrected in place |
+| Five wrong passwords in a row (English) | **Verified** (2026-12-15): the fifth ended the session on the server (`reauth_failed`, 5 failures); the phone said the session ended and asked to sign in again |
 
 **Failures and findings**
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
