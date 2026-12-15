@@ -42,7 +42,7 @@
   "2C stop C2 results". No app code was changed. **Reviewed by the owner: fine** (2026-12-16).
 - **Microsoft rebuilt the aspnet image** (seen 2026-12-16): `aspnet:10.0.16-noble-chiseled-extra` is now `d423e62c…`
   (was `ec3eec86…`; built 2026-12-15), with `libc6` 2.39-0ubuntu8.13, the version that fixes CVE-2026-136270 (read in the
-  image's own package list; Trivy hasn't scanned it yet). The SDK image is still `8e275ae1…`. **Pinned on
+  image's own package list). The SDK image is still `8e275ae1…`. **Pinned on
   `build/aspnet-rebuild`** (from `main` at `2d5accb`; commit `f6364f5`, `backend/Dockerfile` only; pushed 2026-12-16).
   Trivy 0.77.0 with CI's flags: nothing on the new image, the CVE on the old base. Integration 342, 0 failed, 0 skipped;
   compose and the migration bundle fine. Its CI runs when the owner opens the PR (branches without one don't run CI). Not
