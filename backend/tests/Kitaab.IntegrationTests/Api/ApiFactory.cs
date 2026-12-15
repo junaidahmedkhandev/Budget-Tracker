@@ -1,4 +1,7 @@
 using System.Xml.Linq;
+using Hangfire;
+using Hangfire.Common;
+using Hangfire.States;
 using Kitaab.Api.Admin.Cli;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
@@ -7,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Kitaab.IntegrationTests.Api;
 
@@ -101,12 +105,25 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             {
                 // No database here: keep the Data Protection keys in memory.
                 services.Configure<KeyManagementOptions>(options => options.XmlRepository = new InMemoryXmlRepository());
+
+                // Nor any job storage: the real client builds it on first use, inside the first request that needs
+                // an outbox, and retries a missing database for 31 s or more before that request goes on.
+                services.Replace(ServiceDescriptor.Singleton<IBackgroundJobClient, NoJobClient>());
             }
 
             _services?.Invoke(services);
         });
 
         _webHost?.Invoke(builder);
+    }
+
+    /// <summary>For a host without a database: no test there may enqueue a job.</summary>
+    private sealed class NoJobClient : IBackgroundJobClient
+    {
+        public string Create(Job job, IState state) => throw new InvalidOperationException("This host has no job storage.");
+
+        public bool ChangeState(string jobId, IState state, string expectedState) =>
+            throw new InvalidOperationException("This host has no job storage.");
     }
 
     private sealed class InMemoryXmlRepository : IXmlRepository
