@@ -87,6 +87,13 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | `/v1/config` from the phone | **Verified** (2026-12-15): fetched on each start (200, then 304 with the cached ETag) |
 | Forced update, online (English) | **Verified** (2026-12-15): `minSupportedVersion` raised to 0.2.0 in `admin.remote_config`; a start with the API reachable shows "Update required" with no bottom bar; lowered to 0.1.0 again, the next start opens Home. The row is back to its original value |
 | Forced update, offline after it was seen online | **Failed, F1** (2026-12-15): the app opened on Home. See F1 |
+| Forced update, Urdu | **Verified** (2026-12-15): with the app open and signed in, changing the language got `426` and "اپ ڈیٹ ضروری ہے" came up, right to left; **Update** opens Play ("Item not found", expected for `com.example`), Back leaves the app and never shows Home. After the block lifted, the app sent the refused language change again by itself (`PATCH /v1/me` 200) |
+| Offline message | **Verified** (2026-12-15, by accident): the USB route dropped during Create account; the screen said "You're offline, or the server can't be reached…" and kept the typed text; the second try worked. `adb reverse` was lost twice, so a small watcher on the PC restores it during the session |
+| Sign up (English) | **Verified** (2026-12-15): a made-up address; register 202, automatic sign-in 200, the verify banner, the confirm email in Mailpit |
+| "Add links" for the dev links | **Not offered** (2026-12-15; risk R5 came true): MIUI's App info shows "Clear defaults" instead of "Open by default"; the system page opened directly shows "0 verified links" and no "Add links" (Android lists no `localhost` domain for the app). Links are opened with `adb shell am start` or pasted; Phase 4's real domain replaces these filters |
+| Confirm-email link, cold start | **Verified** (2026-12-15): opened over adb with the app closed: refresh, then `POST /v1/auth/email/verify` 204; "Your email address is confirmed."; the banner is gone; rotating, Back and reopening from the icon don't bring it back (no second call in the API log) |
+| A link, reopened from Recents after the process died | **Verified** (2026-12-15): Android sent the old `VIEW` intent again (seen in `dumpsys`); the app opened Home and made no verify call |
+| A link while the app is open, and the icon after a link | **Verified** (2026-12-15): the same activity and engine answer in both orders |
 
 **Failures and findings**
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
@@ -98,6 +105,13 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
   keeps the old minimum, and `markUnsupported()` lasts only until the app closes.
 - **F2. The selected tab's icon is hard to see in dark mode**: `#00382F` on `#0F4F45`, about 1.4:1 (WCAG asks for
   3:1). Measured on a screenshot of Home.
+- **F3. An expired or used confirm link is a dead end.** "Confirm your email" shows "This link has expired or was
+  already used. Ask for a new one." with no button: no way to ask, and none to Home (the app bar has no arrow at a
+  cold start; only Back leaves). In the code the same holds for the confirm-new-email, revert and keep-account
+  links; only the reset link offers Forgot password.
+- **Question Q1. A new password account gets a "New sign-in" email** at once, for the automatic sign-in after
+  Create account (2026-12-15, Mailpit). PLAN §10.2 skips that email for a new Google account's first session;
+  for a password account it says nothing. To decide: skip it there too?
 
 ### 2C plan (approved by the owner on 2026-12-12, with answers and additions)
 
