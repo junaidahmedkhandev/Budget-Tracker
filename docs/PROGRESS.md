@@ -98,6 +98,8 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
 | Re-auth with a wrong password (English) | **Verified** (2026-12-15): "That password isn't right.", no count; the sheet sits above the keyboard and the system bar; right password: re-auth 200 |
 | Change password (English) | **Verified** (2026-12-15): re-auth, then 200 ("password changed" email in Mailpit); a second session made from the PC was ended (`password_changed`) and its next call got `401 auth_session_revoked`. A first try with another new password was refused (400) and could be corrected in place |
 | Five wrong passwords in a row (English) | **Verified** (2026-12-15): the fifth ended the session on the server (`reauth_failed`, 5 failures); the phone said the session ended and asked to sign in again |
+| Sessions (English) | **Verified** (2026-12-15): the list showed the phone ("This device") and the PC's session; signing the PC's out: 204, it left the list, and its next call got `401 auth_session_revoked`; the phone stayed signed in |
+| Change email, the request (English) | **Verified** (2026-12-15): re-auth 200, then 202; the confirm email went to the new address and a notice to the old one; the account keeps the old address until it's confirmed |
 
 **Failures and findings**
 - **F1. The forced update isn't remembered offline.** After "Update required" was shown online, a start that
@@ -124,6 +126,10 @@ MCR digests at the start: aspnet unchanged (`ec3eec86…`); the SDK image change
   a sign-in as a different test account). One tap on Save (and that account's password) would change the wrong
   account's password to it. Same navigation as F4: the sign-in goes back one screen instead of leaving the old
   account's screens.
+- **F6. Signed in with a confirmed address, there is no "Paste the link".** Only the verify banner, Check your email
+  and an incomplete link's screen have it, so the links that arrive while signed in (confirm the new address, undo
+  the change) can't be used on a phone where "Add links" isn't offered. The 2C plan §2.1 puts it in Settings ›
+  Account too. Found when testing the email change; for the test an incomplete link was opened over adb to reach it.
 - **Note N1. The account-email limit is shared per network**: register, resend, forgot and change email count
   together, 5 an hour per IP (PLAN §10.4, as designed). Testing hit it (`429`); the local API was restarted to
   clear its in-memory counters, no setting changed. People behind one mobile-network address (CGNAT, common in
