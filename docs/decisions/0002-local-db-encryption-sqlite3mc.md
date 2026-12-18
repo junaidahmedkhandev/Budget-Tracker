@@ -13,6 +13,13 @@ and supported 16 KB pages. Checked in Phase 0 (2026-12-02):
   "is no longer supported with a straightforward setup".
 - Current versions: drift 2.35.4, sqlite3 3.9.2.
   - Note (2026-12-18): drift is now 2.36.0 (Dependabot's #15, branch `build/deps-2026-12`).
+  - Note (2026-12-18): sqlite3 is now 3.9.3 (Dependabot's #18, branch `build/deps-2026-12b`).
+    - **The library**: its hook downloads rebuilt prebuilt libraries. They have the same SQLite, the same
+      SQLite3 Multiple Ciphers 2.7.1, the same compile options and the same six ciphers.
+    - **What's dropped**: exports the app doesn't use (`sqlite3_key`, `sqlite3_rekey`,
+      `sqlite3mc_cipher_count` and others). The app keys with `PRAGMA key`.
+    - **Still to check**: on the development phone, that a database made by 3.9.2 opens with 3.9.3 (2D stop
+      B).
 - The hook documentation lists `SQLITE_ENABLE_FTS5` only for the default (non-encrypted) build. It
   says nothing about 16 KB page alignment.
 
