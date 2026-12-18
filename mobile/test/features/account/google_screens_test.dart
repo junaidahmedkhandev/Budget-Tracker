@@ -9,7 +9,6 @@ import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/auth/auth_session.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
-import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:kitaab/core/text/bidi_isolate.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -45,13 +44,13 @@ void main() {
     bool signedIn = false,
     Map<String, Object?>? me,
     ResponseBody? Function(RequestOptions request)? respond,
-    Map<String, String> settings = const {},
+    String? language,
   }) => pumpAccountApp(
     tester,
     signedIn: signedIn,
     me: me,
     respond: respond,
-    settings: settings,
+    language: language,
     overrides: [googleIdTokensProvider.overrideWithValue(google)],
   );
 
@@ -183,7 +182,7 @@ void main() {
       final app = await pump(
         tester,
         FakeGoogleIdTokens(),
-        settings: {SettingsKeys.language: AppLocales.urdu.languageCode},
+        language: AppLocales.urdu.languageCode,
       );
       await app.push(tester, Routes.createAccount);
 

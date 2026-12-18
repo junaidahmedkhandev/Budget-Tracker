@@ -112,10 +112,7 @@ void main() {
   });
 
   testWidgets('is translated and right to left in Urdu', (tester) async {
-    await pumpApp(
-      tester,
-      settings: {...unsupported, SettingsKeys.language: 'ur'},
-    );
+    await pumpApp(tester, settings: unsupported, language: 'ur');
 
     expect(find.text('اپ ڈیٹ ضروری ہے'), findsOneWidget);
     expect(

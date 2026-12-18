@@ -3,7 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/core/db/app_database.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
-import 'package:kitaab/core/settings/local_settings.dart';
+import 'package:kitaab/core/settings/user_settings_repository.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/test_app.dart';
@@ -118,21 +118,25 @@ void main() {
     await tester.pumpAndSettle();
 
     final saved = await tester.runAsync(
-      () => LocalSettingsStore(database).readAll(),
+      () => UserSettingsRepository(database).read(testLocalOwnerId),
     );
-    expect(saved, {SettingsKeys.language: 'ur'});
+    expect(saved?.language, 'ur');
+    final queued = await tester.runAsync(
+      () => database.select(database.syncQueue).get(),
+    );
+    expect(queued!.single.entity, UserSettingsRepository.entity);
   });
 
   testWidgets('starts in the saved language, whatever the phone uses', (
     tester,
   ) async {
-    await pumpApp(tester, settings: {SettingsKeys.language: 'ur'});
+    await pumpApp(tester, language: 'ur');
 
     expect(find.text('ہوم'), findsWidgets);
   });
 
   testWidgets('ignores a saved value it does not know', (tester) async {
-    await pumpApp(tester, settings: {SettingsKeys.language: 'fr'});
+    await pumpApp(tester, language: 'fr');
 
     expect(find.widgetWithText(AppBar, 'Home'), findsOneWidget);
   });

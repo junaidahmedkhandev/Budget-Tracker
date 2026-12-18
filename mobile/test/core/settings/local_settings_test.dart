@@ -26,16 +26,16 @@ void main() {
     });
 
     test('writes, overwrites and removes values', () async {
-      await store.write(SettingsKeys.language, 'en');
-      await store.write(SettingsKeys.language, 'ur');
+      await store.write(SettingsKeys.accountLocalePending, 'en');
+      await store.write(SettingsKeys.accountLocalePending, 'ur');
       await store.write(SettingsKeys.crashReporting, 'false');
       expect(await store.readAll(), {
-        SettingsKeys.language: 'ur',
+        SettingsKeys.accountLocalePending: 'ur',
         SettingsKeys.crashReporting: 'false',
       });
 
       await store.remove(SettingsKeys.crashReporting);
-      expect(await store.readAll(), {SettingsKeys.language: 'ur'});
+      expect(await store.readAll(), {SettingsKeys.accountLocalePending: 'ur'});
     });
   });
 

@@ -19,7 +19,9 @@ import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/db/database_key.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/platform/memory_policy.dart';
+import 'package:kitaab/core/settings/local_data.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
+import 'package:kitaab/core/settings/user_settings_providers.dart';
 import 'package:kitaab/features/app_start/application/set_aside_data.dart';
 import 'package:kitaab/features/app_start/application/startup_failure.dart';
 import 'package:kitaab/features/app_start/presentation/database_error_screen.dart';
@@ -85,7 +87,8 @@ Future<AppInfo> _packageAppInfo() async {
 }
 
 /// Starts the app (PLAN §3.4). Before the first frame it only opens the
-/// encrypted database, reads the local settings and the app's own version.
+/// encrypted database, prepares and reads the local data (`LocalData`) and
+/// reads the app's own version.
 /// Any failure on the way ends on the error screen (Try again, start fresh
 /// as ADR-0002 says, the set-aside data and "Set aside and sign in", 2C) and in
 /// a crash report with a code only: never an endless splash screen.
@@ -214,10 +217,10 @@ final class _Startup {
       stage = StartupStage.database;
       final opened = await open(filesDirectory: files, keys: services.keys);
       database = AppDatabase(opened.executor);
-      final settings = await LocalSettingsStore(database).readAll();
+      final local = await LocalData(database).prepare();
       stage = StartupStage.appInfo;
       final info = await services.appInfo();
-      _launch(database, settings, info, crash, launchLocation);
+      _launch(database, local, info, crash, launchLocation);
       return null;
     } on Object catch (error, stackTrace) {
       final failure = StartupFailure.of(error, stage);
@@ -254,7 +257,7 @@ final class _Startup {
 
   void _launch(
     AppDatabase database,
-    Map<String, String> settings,
+    LocalDataSnapshot local,
     AppInfo info,
     CrashBackend crash,
     String launchLocation,
@@ -266,7 +269,8 @@ final class _Startup {
           _setAsideData(restartOn: restart),
         ),
         launchLocationProvider.overrideWithValue(launchLocation),
-        initialSettingsProvider.overrideWithValue(settings),
+        initialSettingsProvider.overrideWithValue(local.settings),
+        initialUserSettingsProvider.overrideWithValue(local.userSettings),
         crashBackendProvider.overrideWithValue(crash),
         appInfoProvider.overrideWithValue(info),
         authSecretStoreProvider.overrideWithValue(services.authStore),

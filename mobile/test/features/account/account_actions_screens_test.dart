@@ -580,7 +580,7 @@ void main() {
     final app = await pumpAccountApp(
       tester,
       signedIn: true,
-      settings: {SettingsKeys.language: AppLocales.urdu.languageCode},
+      language: AppLocales.urdu.languageCode,
       me: meJson(providers: [google(proven: false)]),
     );
     for (final route in [

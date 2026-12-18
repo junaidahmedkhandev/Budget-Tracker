@@ -109,6 +109,7 @@ Future<AccountApp> pumpAccountApp(
   Map<String, Object?>? me,
   ResponseBody? Function(RequestOptions request)? respond,
   Map<String, String> settings = const {},
+  String? language,
   SetAsideData? setAside,
   List<Override> overrides = const [],
   Size size = const Size(400, 900),
@@ -145,6 +146,7 @@ Future<AccountApp> pumpAccountApp(
   final clipboard = CountingClipboard();
   final container = createTestContainer(
     settings: settings,
+    language: language,
     authStore: store,
     setAside: setAside,
     overrides: [

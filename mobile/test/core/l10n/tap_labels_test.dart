@@ -4,7 +4,6 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/app/routes.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
-import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/account_app.dart';
@@ -54,7 +53,7 @@ void main() {
     tester,
     signedIn: signedIn,
     size: const Size(400, 1600),
-    settings: {SettingsKeys.language: language},
+    language: language,
     me: meJson(
       locale: language,
       providers: [

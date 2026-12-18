@@ -4,7 +4,6 @@ import 'package:kitaab/app/routes.dart';
 import 'package:kitaab/core/db/database_key_record.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
-import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:kitaab/features/account/presentation/sign_in_screen.dart';
 import 'package:kitaab/features/app_start/presentation/set_aside_data_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -93,7 +92,7 @@ void main() {
       final app = await pumpAccountApp(
         tester,
         setAside: FakeSetAsideData([file]),
-        settings: {SettingsKeys.language: 'ur'},
+        language: 'ur',
       );
       await app.go(tester, Routes.settings);
 
@@ -170,10 +169,7 @@ void main() {
     );
 
     testWidgets('in Urdu, right to left', (tester) async {
-      final app = await pumpAccountApp(
-        tester,
-        settings: {SettingsKeys.language: 'ur'},
-      );
+      final app = await pumpAccountApp(tester, language: 'ur');
       await app.go(tester, Routes.restoreFromAccount);
 
       final body = find.byKey(const Key('restoreFromAccount.signedOut'));

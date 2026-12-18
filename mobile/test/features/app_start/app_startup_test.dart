@@ -375,7 +375,8 @@ void main() {
       expect(done(), isTrue);
     }
 
-    /// A database on disk with the app language saved in it.
+    /// A database on disk with the app language saved as schema 1 saved it
+    /// (startup moves it into `user_settings`).
     Future<void> makeDatabase(WidgetTester tester, String language) async {
       await tester.runAsync(() async {
         final opened = await openEncryptedDatabase(
@@ -384,7 +385,7 @@ void main() {
         );
         final database = AppDatabase(opened.executor);
         await LocalSettingsStore(database)
-            .write(SettingsKeys.language, language);
+            .write(SettingsKeys.legacyLanguage, language);
         await database.close();
       });
     }
@@ -398,7 +399,7 @@ void main() {
         );
         final database = AppDatabase(opened.executor);
         await LocalSettingsStore(database)
-            .write(SettingsKeys.language, language);
+            .write(SettingsKeys.legacyLanguage, language);
         await database.close();
       });
     }

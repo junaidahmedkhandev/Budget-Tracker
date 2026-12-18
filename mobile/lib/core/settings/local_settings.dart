@@ -6,8 +6,21 @@ part 'local_settings.g.dart';
 
 /// Keys of the device-local settings in `kv_settings` (PLAN §8).
 abstract final class SettingsKeys {
-  /// `en` or `ur`. Moves to the synced UserSettings in Phase 3.
-  static const language = 'ui.language';
+  /// Schema 1 kept the language here (`en` or `ur`). From 2D it is in the
+  /// synced `user_settings`; `LocalData.prepare` moves it there and removes
+  /// this key.
+  static const legacyLanguage = 'ui.language';
+
+  /// The install's local owner ID, a random UUIDv4 made at the first start
+  /// (2D plan §2). It owns the user-scope rows (settings, consent) for a
+  /// guest and, in 2D, also after a sign-in; Phase 3 re-keys them to the
+  /// account (PLAN §19 Phase 3 item 5). Never sent anywhere before Phase 3.
+  static const localOwnerId = 'guest.id';
+
+  /// The local date of the first start with 2D or later, `YYYY-MM-DD`, for
+  /// analytics' `days_since_install` (PLAN §14.2). Installs from before 2D
+  /// count from their first start after the update.
+  static const installDate = 'telemetry.install_date';
 
   /// `true` or `false`; crash reporting is on unless turned off (ADR-0003).
   static const crashReporting = 'telemetry.crash_reporting';
