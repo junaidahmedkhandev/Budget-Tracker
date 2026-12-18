@@ -2201,7 +2201,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | material_ui | 1.12.0 | BSD-3-Clause | Material widgets (separate package since Flutter 3.47) | 1 |
 | very_good_analysis (dev) | 11.1.0 | MIT | Strict lints | 1 |
 | flutter_driver (dev, SDK) | SDK (Flutter 3.50.1) | BSD-3-Clause | The memory scenario's driver samples the Dart heap through the VM service (`test_driver/memory_driver.dart`, ADR-0027). Already in the lockfile through integration_test; now direct | 1 |
-| uuid | 4.6.0 | MIT (dependencies: crypto 3.0.8, fixnum 1.1.1, both BSD-3-Clause) | UUIDv5 now (it hashes `utf8.encode(name)`, checked in its source); UUIDv7 from Phase 3 | 1 |
+| uuid | 4.7.0 | MIT (dependencies: crypto 3.0.8, fixnum 1.1.1, both BSD-3-Clause) | UUIDv5 now (it hashes `utf8.encode(name)`, checked in its source); UUIDv7 from Phase 3 | 1 |
 | unorm_dart | 0.3.4 | MIT | NFKC for norm-v1 (Unicode 18 data) | 1 |
 | meta | 1.19.0 | BSD-3-Clause | `@immutable` for pure-Dart value types; the version Flutter pins | 1 |
 | flutter_riverpod / riverpod_annotation | 3.5.0 / 4.0.8 | MIT | State and dependency injection | 1 |

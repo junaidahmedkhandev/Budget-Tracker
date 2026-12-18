@@ -515,7 +515,7 @@ test-vector catalog test checks the `schema.json` rules itself.
 | fl_chart | 1.3.2 | MIT | Charts |
 | table_calendar | 3.3.0 | Apache-2.0 | Month calendar |
 | intl (+ SDK flutter_localizations, gen-l10n) | 0.20.3 | BSD-3-Clause | Localization and number formatting |
-| uuid | 4.6.0 | MIT | UUIDv7 and UUIDv5 |
+| uuid | 4.7.0 | MIT | UUIDv7 and UUIDv5 |
 | decimal | — | — | **Not used** (Phase 1): exact rates and rounding use the SDK's `BigInt`, as C# uses `BigInteger`, so no package is needed |
 | meta | 1.19.0 (the version Flutter pins) | BSD-3-Clause | `@immutable` on the pure-Dart value types in `core/` without importing Flutter (Phase 1) |
 | clock | 1.1.3 | Apache-2.0 | Injected clock |
