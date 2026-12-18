@@ -2175,15 +2175,15 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 
 | Package | Version | License | Reason | Phase |
 |---|---|---|---|---|
-| xunit.v3 | 4.0.3 | Apache-2.0 | Test framework, on the Microsoft Testing Platform | 1 |
+| xunit.v3 | 4.0.4 | Apache-2.0 | Test framework, on the Microsoft Testing Platform | 1 |
 | Shouldly | 4.3.0 | BSD-3-Clause | Test assertions | 1 |
 | coverlet.MTP | 10.1.1 | MIT | Coverage and the ≥ 90% gate on Domain and Application | 1 |
 | Microsoft.AspNetCore.OpenApi | 10.0.16 | MIT | OpenAPI document | 1 |
 | Microsoft.Extensions.ApiDescription.Server | 10.0.16 | MIT | Writes `contracts/openapi.json` on every build | 1 |
-| Scalar.AspNetCore | 3.4.1 | MIT | API reference page, Development only | 1 |
-| Serilog | 4.3.0 | Apache-2.0 | The scrubbing enricher in Infrastructure | 1 |
+| Scalar.AspNetCore | 3.4.3 | MIT | API reference page, Development only | 1 |
+| Serilog | 4.4.2 | Apache-2.0 | The scrubbing enricher in Infrastructure | 1 |
 | Serilog.AspNetCore | 10.0.0 | Apache-2.0 | Logging host integration and request logging | 1 |
-| Serilog.Formatting.Compact | 3.0.0 | Apache-2.0 | Compact JSON logs to stdout | 1 |
+| Serilog.Formatting.Compact | 3.1.0 | Apache-2.0 | Compact JSON logs to stdout | 1 |
 | Serilog.Sinks.OpenTelemetry | 4.3.0 | Apache-2.0 | Logs over OTLP when an endpoint is set | 1 |
 | OpenTelemetry.Extensions.Hosting, .Instrumentation.AspNetCore, .Instrumentation.Http, .Exporter.OpenTelemetryProtocol | 1.21.0 | Apache-2.0 | Traces and metrics; exported only when an endpoint is set | 1 |
 | Sentry, Sentry.AspNetCore | 7.1.0 | MIT | Error reporting, off without a DSN; events scrubbed (ADR-0003) | 1 |
@@ -2194,7 +2194,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | Npgsql.OpenTelemetry | 10.0.4 | PostgreSQL | Database tracing | 1 |
 | EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names | 1 |
 | Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore | 10.0.16 | MIT | Database readiness check | 1 |
-| AWSSDK.S3 | 4.1.3.1 | Apache-2.0 | Object storage (bucket readiness now; attachments in Phase 4) | 1 |
+| AWSSDK.S3 | 4.1.4 | Apache-2.0 | Object storage (bucket readiness now; attachments in Phase 4) | 1 |
 | Testcontainers, Testcontainers.PostgreSql | 4.17.0 | MIT (dependencies: Docker.DotNet.Enhanced, SSH.NET, SharpZipLib, BouncyCastle.Cryptography, all MIT) | PostgreSQL, SeaweedFS and the API image in integration tests | 1 |
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and the migration bundle | 1 |
 | material_ui | 1.12.0 | BSD-3-Clause | Material widgets (separate package since Flutter 3.47) | 1 |
