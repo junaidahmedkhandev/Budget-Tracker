@@ -2208,7 +2208,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | go_router | 18.1.5 | BSD-3-Clause | Routing (no `package:flutter/material.dart` import, so no compatibility bridge; R15) | 1 |
 | flutter_localizations (SDK) / intl | SDK / 0.20.3 | BSD-3-Clause | gen-l10n output (Material's own localizations now come from `material_ui`) | 1 |
 | dio | 5.11.1 | MIT | HTTP (remote config in 11.3) | 1 |
-| drift / sqlite3 | 2.35.4 / 3.9.2 | MIT / MIT | Local database (11.2); sqlite3 with `source: sqlite3mc` (D1) | 1 |
+| drift / sqlite3 | 2.36.0 / 3.9.2 | MIT / MIT | Local database (11.2); sqlite3 with `source: sqlite3mc` (D1) | 1 |
 | path_provider | 2.1.6 | BSD-3-Clause | Database file location | 1 |
 | clock | 1.1.3 | Apache-2.0 | Injected clock | 1 |
 | package_info_plus / device_info_plus | 10.2.2 / 13.3.0 | BSD-3-Clause | App version for forced update; `isLowRamDevice` and total RAM for the memory rules (no Kotlin channel needed) | 1 |
@@ -2217,7 +2217,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | flutter_lucide | 1.84.0 | MIT (Lucide icons: ISC) | The single icon set (PLAN §4.3, §12) | 1 |
 | url_launcher | 6.3.3 | BSD-3-Clause | Opens the store page from the forced-update screen | 1 |
 | sentry_flutter | 10.7.0 | MIT | Crash reporting (11.4; ADR-0003) | 1 |
-| build_runner / riverpod_generator / drift_dev (dev) | 2.17.1 / 4.0.10 / 2.35.3 | BSD-3-Clause / MIT / MIT | Code generation; the set resolves with analyzer 14.7.0, build 5.0.0, source_gen 4.3.1, dart_style 3.1.14, as PLAN §4.3 expects | 1 |
+| build_runner / riverpod_generator / drift_dev (dev) | 2.17.1 / 4.0.10 / 2.36.0 | BSD-3-Clause / MIT / MIT | Code generation; the set resolves with analyzer 14.7.0, build 5.0.0, source_gen 4.3.1, dart_style 3.1.14, as PLAN §4.3 expects | 1 |
 | swagger_parser (dev) | 2.4.0 | MIT | DTOs from `openapi.json` (D6) | 1 |
 | mocktail (dev) | 1.0.5 | MIT | Test doubles | 1 |
 | riverpod_lint (analyzer plugin) | 3.2.0 | MIT | Riverpod lints through `plugins:` in `analysis_options.yaml` | 1 |

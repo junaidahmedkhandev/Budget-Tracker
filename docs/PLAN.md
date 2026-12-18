@@ -500,7 +500,7 @@ test-vector catalog test checks the `schema.json` rules itself.
 | riverpod_generator (dev) / riverpod_lint | 4.0.10 / 3.2.0 | MIT | Code generation and lints. riverpod_lint is an analyzer plugin, enabled under `plugins:` in `analysis_options.yaml`, not a pub dependency (Phase 1) |
 | go_router | 18.1.5 | BSD-3-Clause | Routing, deep links |
 | dio | 5.11.1 | MIT | HTTP |
-| drift / drift_dev (dev) | 2.35.4 / 2.35.3 | MIT | Local database, migrations, FTS5 |
+| drift / drift_dev (dev) | 2.36.0 / 2.36.0 | MIT | Local database, migrations, FTS5 |
 | sqlite3 | 3.9.2 | MIT | SQLite3MultipleCiphers through the build hook (D1); the SQLite3MultipleCiphers license is checked in the Phase 1 spike |
 | freezed (dev) / freezed_annotation | 4.0.3 / 3.1.0 | MIT | Immutable models |
 | json_serializable (dev) / json_annotation | — | — | **Not used** (Phase 1): swagger_parser 2.4.0 generates plain Dart codecs (`serializer: plain`), so DTOs need no serializer package. Hand-written models parse JSON by hand |
