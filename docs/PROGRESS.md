@@ -2180,12 +2180,13 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | coverlet.MTP | 10.1.1 | MIT | Coverage and the ≥ 90% gate on Domain and Application | 1 |
 | Microsoft.AspNetCore.OpenApi | 10.0.16 | MIT | OpenAPI document | 1 |
 | Microsoft.Extensions.ApiDescription.Server | 10.0.16 | MIT | Writes `contracts/openapi.json` on every build | 1 |
-| Scalar.AspNetCore | 3.4.3 | MIT | API reference page, Development only | 1 |
+| Scalar.AspNetCore | 3.5.0 | MIT | API reference page, Development only | 1 |
 | Serilog | 4.4.2 | Apache-2.0 | The scrubbing enricher in Infrastructure | 1 |
 | Serilog.AspNetCore | 10.0.0 | Apache-2.0 | Logging host integration and request logging | 1 |
 | Serilog.Formatting.Compact | 3.1.0 | Apache-2.0 | Compact JSON logs to stdout | 1 |
-| Serilog.Sinks.OpenTelemetry | 4.3.0 | Apache-2.0 | Logs over OTLP when an endpoint is set | 1 |
-| OpenTelemetry.Extensions.Hosting, .Instrumentation.AspNetCore, .Instrumentation.Http, .Exporter.OpenTelemetryProtocol | 1.21.0 | Apache-2.0 | Traces and metrics; exported only when an endpoint is set | 1 |
+| Serilog.Sinks.OpenTelemetry | 4.3.1 | Apache-2.0 | Logs over OTLP when an endpoint is set | 1 |
+| OpenTelemetry.Extensions.Hosting, .Exporter.OpenTelemetryProtocol | 1.22.0 | Apache-2.0 | Traces and metrics; exported only when an endpoint is set | 1 |
+| OpenTelemetry.Instrumentation.AspNetCore, .Instrumentation.Http | 1.21.0 | Apache-2.0 | Traces and metrics; exported only when an endpoint is set | 1 |
 | Sentry, Sentry.AspNetCore | 7.1.0 | MIT | Error reporting, off without a DSN; events scrubbed (ADR-0003) | 1 |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.16 | MIT | In-memory API host for tests | 1 |
 | TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests | 1 |
@@ -2194,7 +2195,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | Npgsql.OpenTelemetry | 10.0.4 | PostgreSQL | Database tracing | 1 |
 | EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names | 1 |
 | Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore | 10.0.16 | MIT | Database readiness check | 1 |
-| AWSSDK.S3 | 4.1.4 | Apache-2.0 | Object storage (bucket readiness now; attachments in Phase 4) | 1 |
+| AWSSDK.S3 | 4.1.4.3 | Apache-2.0 | Object storage (bucket readiness now; attachments in Phase 4) | 1 |
 | Testcontainers, Testcontainers.PostgreSql | 4.17.0 | MIT (dependencies: Docker.DotNet.Enhanced, SSH.NET, SharpZipLib, BouncyCastle.Cryptography, all MIT) | PostgreSQL, SeaweedFS and the API image in integration tests | 1 |
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and the migration bundle | 1 |
 | material_ui | 1.12.0 | BSD-3-Clause | Material widgets (separate package since Flutter 3.47) | 1 |
@@ -2231,7 +2232,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | Hangfire.PostgreSql | 1.21.1 | LGPL-3.0 (ADR-0021) | Hangfire storage in the `hangfire` schema | 2 |
 | Newtonsoft.Json | 13.0.4 | MIT | Hangfire.Core needs it (≥ 11.0.1); referenced directly because 11.0.1 has a high-severity advisory (GHSA-5crp-9r3c-p9vr) | 2 |
 | Microsoft.Bcl.Cryptography | 10.0.16 | MIT | Microsoft.IdentityModel.Tokens 8.19.2 (from JwtBearer) needs it (≥ 10.0.2); referenced directly because 10.0.2 has a high-severity advisory (GHSA-jhxf-6qff-p2jg) | 2 |
-| MailKit (with MimeKit.Core 5.0.0, BouncyCastle.Cryptography 2.7.0) | 5.0.0 | MIT | SMTP to Mailpit and, from Phase 4, Postmark (PLAN §4.2). MailKit 5 sends a `SendRequest` (checked in its XML docs) | 2 |
+| MailKit (with MimeKit.Core 5.1.0, BouncyCastle.Cryptography 2.7.0) | 5.1.0 | MIT | SMTP to Mailpit and, from Phase 4, Postmark (PLAN §4.2). MailKit 5 sends a `SendRequest` (checked in its XML docs) | 2 |
 | Microsoft.AspNetCore.Authentication.JwtBearer (with Microsoft.IdentityModel.* 8.19.2) | 10.0.16 | MIT | ES256 access tokens: issuing (JsonWebTokenHandler) and validating | 2 |
 | Microsoft.AspNetCore.Identity.EntityFrameworkCore (with Microsoft.Extensions.Identity.Core/Stores) | 10.0.16 | MIT | Identity's user model and tables (SPEC F2) and its PBKDF2 hasher | 2 |
 | Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.16 | MIT | Data Protection keys in `identity.data_protection_keys`, encrypted with an X.509 certificate | 2 |

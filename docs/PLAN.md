@@ -448,7 +448,7 @@ PROGRESS.md.
 | .NET SDK / runtime | SDK **10.0.401** (installed); runtime 10.0.x | MIT | `global.json` pins `10.0.401` with `rollForward: latestPatch`, so any newer 10.0.4xx patch also works (owner, Phase 1 plan). It's needed because .NET 11 is also installed on the dev machine |
 | Microsoft.AspNetCore.OpenApi | 10.0.16 | MIT | OpenAPI document |
 | Microsoft.Extensions.ApiDescription.Server | 10.0.16 | MIT | Exports `openapi.json` at build time to `contracts/` |
-| Scalar.AspNetCore | 3.4.3 | MIT | API reference UI, outside production only |
+| Scalar.AspNetCore | 3.5.0 | MIT | API reference UI, outside production only |
 | Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.16 | MIT | ES256 JWT validation; also validates Google ID tokens through its IdentityModel dependency |
 | Microsoft.AspNetCore.Identity.EntityFrameworkCore | 10.0.16 | MIT | Users, password hashing, external logins (`IdentityUserContext`, no roles) |
 | Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.16 | MIT | Data Protection keys in PostgreSQL (email tokens, refresh-token grace payload) |
@@ -460,12 +460,13 @@ PROGRESS.md.
 | Hangfire.PostgreSql | 1.21.1 | LGPL-3.0 | Hangfire storage (approved under the Hangfire exception, ADR-0021) |
 | Serilog.AspNetCore | 10.0.0 | Apache-2.0 | Structured logging (the 10.x line matches .NET 10) |
 | Serilog.Formatting.Compact | 3.1.0 | Apache-2.0 | JSON log format |
-| Serilog.Sinks.OpenTelemetry | 4.3.0 | Apache-2.0 | Logs over OTLP |
-| OpenTelemetry.Extensions.Hosting / .Instrumentation.AspNetCore / .Instrumentation.Http / .Exporter.OpenTelemetryProtocol | 1.21.0 | Apache-2.0 | Traces and metrics |
+| Serilog.Sinks.OpenTelemetry | 4.3.1 | Apache-2.0 | Logs over OTLP |
+| OpenTelemetry.Extensions.Hosting / .Exporter.OpenTelemetryProtocol | 1.22.0 | Apache-2.0 | Traces and metrics |
+| OpenTelemetry.Instrumentation.AspNetCore / .Instrumentation.Http | 1.21.0 | Apache-2.0 | Traces and metrics |
 | Npgsql.OpenTelemetry | 10.0.4 | PostgreSQL | Database tracing |
 | Sentry.AspNetCore | 7.1.0 | MIT | Error reporting (D7) |
-| AWSSDK.S3 | 4.1.4 | Apache-2.0 | S3 API for Spaces and the local S3 store. Checksum settings use "WHEN_REQUIRED" for S3-compatible stores (verify in Phase 4) |
-| MailKit | 5.0.0 | MIT | SMTP to Mailpit locally and Postmark in the cloud |
+| AWSSDK.S3 | 4.1.4.3 | Apache-2.0 | S3 API for Spaces and the local S3 store. Checksum settings use "WHEN_REQUIRED" for S3-compatible stores (verify in Phase 4) |
+| MailKit | 5.1.0 | MIT | SMTP to Mailpit locally and Postmark in the cloud |
 | Microsoft.Extensions.Http.Resilience | — | — | **Not used** (Phase 2, 2A): the HIBP client makes its own two 1-second attempts, so no Polly types appear in our code; JwtBearer caches Google's keys (2B) |
 | Newtonsoft.Json | 13.0.4 | MIT | Referenced directly so Hangfire.Core doesn't resolve the vulnerable 11.0.1 (Phase 2) |
 | Microsoft.Bcl.Cryptography | 10.0.16 | MIT | Referenced directly so Microsoft.IdentityModel.Tokens 8.19.2 (from JwtBearer) doesn't resolve the vulnerable 10.0.2 (GHSA-jhxf-6qff-p2jg; 2B2 push 6) |
