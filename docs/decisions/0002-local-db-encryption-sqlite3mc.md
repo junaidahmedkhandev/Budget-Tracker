@@ -12,6 +12,7 @@ and supported 16 KB pages. Checked in Phase 0 (2026-12-02):
 - Drift's encryption docs recommend SQLite3MultipleCiphers (`source: sqlite3mc`). They say SQLCipher
   "is no longer supported with a straightforward setup".
 - Current versions: drift 2.35.4, sqlite3 3.9.2.
+  - Note (2026-12-18): drift is now 2.36.0 (Dependabot's #15, branch `build/deps-2026-12`).
 - The hook documentation lists `SQLITE_ENABLE_FTS5` only for the default (non-encrypted) build. It
   says nothing about 16 KB page alignment.
 

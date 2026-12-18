@@ -11,6 +11,7 @@ and .NET SDKs (MIT), an EU data region, and release health, which gives the cras
 ## Decision
 - Use Sentry (`sentry_flutter` 10.7.0, `Sentry.AspNetCore` 7.1.0) with an EU-region organization. Start
   on the free Developer plan. Dev, staging and production have separate projects.
+  - Note (2026-12-18): `sentry_flutter` is now 10.8.0 (Dependabot's #19, branch `build/deps-2026-12`).
 - In the app, crash reporting is **on by default**:
   - It's disclosed in the privacy policy, in one line on the onboarding analytics step, and next to the
     Settings toggle.

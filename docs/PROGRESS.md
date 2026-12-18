@@ -2,15 +2,18 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-16): 2C (the app's sign-in) is done** on `phase-2-app-auth`, PR #12 (a draft), and waits
-  for the owner's review and merge. What it delivered, what moved and what stays open is under "2C close-out" below;
-  the history of its pushes is under "2C resume notes" after it.
-- **2A and 2B are merged**: 2B1 as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`). The rebuilt aspnet image is PR #21
+- **Current state (2026-12-18): 2C is merged** (PR #12, `12f0c36`; `main`'s CI #60 and security #79 green). What it
+  delivered and what stays open is under "2C close-out" below; the history of its pushes is under "2C resume notes".
+- **The Dependabot updates are on `build/deps-2026-12`** (from `main` at `12f0c36`), one `build(deps)` commit per
+  PR: #13, #14, #20, #17, #15, #16 (re-applied after Dependabot closed it), #19. **#18 (sqlite3 3.9.3) is left
+  out**: its prebuilt SQLite3 Multiple Ciphers libraries change (log, 2026-12-18), so it waits for the owner's
+  decision and a phone check that files made by 3.9.2 still open. The branch waits for the owner's PR; Claude
+  reads its CI once the owner gives the number. Dependabot's PRs close by themselves once `main` has their versions.
+- **2A, 2B and 2C are merged**: 2B1 as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`), 2C as PR #12 (`12f0c36`). The rebuilt aspnet image is PR #21
   (`7a697cf`).
-- **Next step**: the owner reviews push 7, gives PR #12 its title and description, marks it ready and merges it, then
-  deletes the branch. Claude never merges. After that:
-  1. **The open Dependabot PRs (#13–#20)** are untouched until 2C is merged (owner, 2026-12-16); then they're looked at.
-  2. **2D, onboarding** (`phase-2-app-onboarding`, from `main` after the merge): Claude reads this file, PLAN §19 Phase 2
+- **Next step**: the owner opens the PR for `build/deps-2026-12`, reviews it and merges it; the owner decides on #18.
+  Claude never merges. After that:
+  1. **2D, onboarding** (`phase-2-app-onboarding`, from `main` after the merge): Claude reads this file, PLAN §19 Phase 2
      items 5, 6, 8 and 9, PLAN §11.2 and §14 and the spec's sections, and writes **the 2D plan in plan mode**; the
      owner approves it before any code. Its scope is row 2D of the Phase 2 plan's table, plus what 2C left to it
      ("2C plan", "Left to"): step 4 opens 2C's sign-in screens, and `sign_up_completed` and `sign_in_completed` are
@@ -34,6 +37,7 @@
   PR (the owner opens it). The SDK digest alone changing pins nothing.
   - The SDK digest changed twice during 2C (`aff8e563…` → `90e7fd8e…` → `8e275ae1…`) and was pinned only with the
     aspnet rebuild.
+  - It changed again by 2026-12-18 (`8e275ae1…` → `75e4e163…`; aspnet unchanged at `d423e62c…`), so nothing was pinned.
 - **GitHub CLI**: installed (2.106.1) and signed in with a **read-only token** (owner, 2026-12-12), but not
   on the PATH of Claude's shells. Claude runs it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read
   CI. If it can't read CI, tell the owner, who sends the log zip.
@@ -2175,17 +2179,18 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 
 | Package | Version | License | Reason | Phase |
 |---|---|---|---|---|
-| xunit.v3 | 4.0.3 | Apache-2.0 | Test framework, on the Microsoft Testing Platform | 1 |
+| xunit.v3 | 4.0.4 | Apache-2.0 | Test framework, on the Microsoft Testing Platform | 1 |
 | Shouldly | 4.3.0 | BSD-3-Clause | Test assertions | 1 |
 | coverlet.MTP | 10.1.1 | MIT | Coverage and the ≥ 90% gate on Domain and Application | 1 |
 | Microsoft.AspNetCore.OpenApi | 10.0.16 | MIT | OpenAPI document | 1 |
 | Microsoft.Extensions.ApiDescription.Server | 10.0.16 | MIT | Writes `contracts/openapi.json` on every build | 1 |
-| Scalar.AspNetCore | 3.4.1 | MIT | API reference page, Development only | 1 |
-| Serilog | 4.3.0 | Apache-2.0 | The scrubbing enricher in Infrastructure | 1 |
+| Scalar.AspNetCore | 3.5.0 | MIT | API reference page, Development only | 1 |
+| Serilog | 4.4.2 | Apache-2.0 | The scrubbing enricher in Infrastructure | 1 |
 | Serilog.AspNetCore | 10.0.0 | Apache-2.0 | Logging host integration and request logging | 1 |
-| Serilog.Formatting.Compact | 3.0.0 | Apache-2.0 | Compact JSON logs to stdout | 1 |
-| Serilog.Sinks.OpenTelemetry | 4.3.0 | Apache-2.0 | Logs over OTLP when an endpoint is set | 1 |
-| OpenTelemetry.Extensions.Hosting, .Instrumentation.AspNetCore, .Instrumentation.Http, .Exporter.OpenTelemetryProtocol | 1.21.0 | Apache-2.0 | Traces and metrics; exported only when an endpoint is set | 1 |
+| Serilog.Formatting.Compact | 3.1.0 | Apache-2.0 | Compact JSON logs to stdout | 1 |
+| Serilog.Sinks.OpenTelemetry | 4.3.1 | Apache-2.0 | Logs over OTLP when an endpoint is set | 1 |
+| OpenTelemetry.Extensions.Hosting, .Exporter.OpenTelemetryProtocol | 1.22.0 | Apache-2.0 | Traces and metrics; exported only when an endpoint is set | 1 |
+| OpenTelemetry.Instrumentation.AspNetCore, .Instrumentation.Http | 1.21.0 | Apache-2.0 | Traces and metrics; exported only when an endpoint is set | 1 |
 | Sentry, Sentry.AspNetCore | 7.1.0 | MIT | Error reporting, off without a DSN; events scrubbed (ADR-0003) | 1 |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.16 | MIT | In-memory API host for tests | 1 |
 | TngTech.ArchUnitNET.xUnitV3 | 0.13.5 | Apache-2.0 | Architecture tests | 1 |
@@ -2194,20 +2199,20 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | Npgsql.OpenTelemetry | 10.0.4 | PostgreSQL | Database tracing | 1 |
 | EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case names | 1 |
 | Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore | 10.0.16 | MIT | Database readiness check | 1 |
-| AWSSDK.S3 | 4.1.3.1 | Apache-2.0 | Object storage (bucket readiness now; attachments in Phase 4) | 1 |
+| AWSSDK.S3 | 4.1.4.3 | Apache-2.0 | Object storage (bucket readiness now; attachments in Phase 4) | 1 |
 | Testcontainers, Testcontainers.PostgreSql | 4.17.0 | MIT (dependencies: Docker.DotNet.Enhanced, SSH.NET, SharpZipLib, BouncyCastle.Cryptography, all MIT) | PostgreSQL, SeaweedFS and the API image in integration tests | 1 |
 | dotnet-ef (local tool) | 10.0.15 | MIT | Migrations and the migration bundle | 1 |
 | material_ui | 1.12.0 | BSD-3-Clause | Material widgets (separate package since Flutter 3.47) | 1 |
 | very_good_analysis (dev) | 11.1.0 | MIT | Strict lints | 1 |
 | flutter_driver (dev, SDK) | SDK (Flutter 3.50.1) | BSD-3-Clause | The memory scenario's driver samples the Dart heap through the VM service (`test_driver/memory_driver.dart`, ADR-0027). Already in the lockfile through integration_test; now direct | 1 |
-| uuid | 4.6.0 | MIT (dependencies: crypto 3.0.8, fixnum 1.1.1, both BSD-3-Clause) | UUIDv5 now (it hashes `utf8.encode(name)`, checked in its source); UUIDv7 from Phase 3 | 1 |
+| uuid | 4.7.0 | MIT (dependencies: crypto 3.0.8, fixnum 1.1.1, both BSD-3-Clause) | UUIDv5 now (it hashes `utf8.encode(name)`, checked in its source); UUIDv7 from Phase 3 | 1 |
 | unorm_dart | 0.3.4 | MIT | NFKC for norm-v1 (Unicode 18 data) | 1 |
 | meta | 1.19.0 | BSD-3-Clause | `@immutable` for pure-Dart value types; the version Flutter pins | 1 |
 | flutter_riverpod / riverpod_annotation | 3.5.0 / 4.0.8 | MIT | State and dependency injection | 1 |
-| go_router | 18.1.5 | BSD-3-Clause | Routing (no `package:flutter/material.dart` import, so no compatibility bridge; R15) | 1 |
+| go_router | 18.2.0 | BSD-3-Clause | Routing (no `package:flutter/material.dart` import, so no compatibility bridge; R15) | 1 |
 | flutter_localizations (SDK) / intl | SDK / 0.20.3 | BSD-3-Clause | gen-l10n output (Material's own localizations now come from `material_ui`) | 1 |
 | dio | 5.11.1 | MIT | HTTP (remote config in 11.3) | 1 |
-| drift / sqlite3 | 2.35.4 / 3.9.2 | MIT / MIT | Local database (11.2); sqlite3 with `source: sqlite3mc` (D1) | 1 |
+| drift / sqlite3 | 2.36.0 / 3.9.2 | MIT / MIT | Local database (11.2); sqlite3 with `source: sqlite3mc` (D1) | 1 |
 | path_provider | 2.1.6 | BSD-3-Clause | Database file location | 1 |
 | clock | 1.1.3 | Apache-2.0 | Injected clock | 1 |
 | package_info_plus / device_info_plus | 10.2.2 / 13.3.0 | BSD-3-Clause | App version for forced update; `isLowRamDevice` and total RAM for the memory rules (no Kotlin channel needed) | 1 |
@@ -2215,14 +2220,14 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | Fonts: Inter, Noto Nastaliq Urdu, Noto Naskh Arabic | google/fonts commit `659809e` | OFL-1.1 | Bundled type (PLAN §4.3, §12.2; ADR-0015, ADR-0025); hashes in `mobile/assets/fonts/README.md` | 1 |
 | flutter_lucide | 1.84.0 | MIT (Lucide icons: ISC) | The single icon set (PLAN §4.3, §12) | 1 |
 | url_launcher | 6.3.3 | BSD-3-Clause | Opens the store page from the forced-update screen | 1 |
-| sentry_flutter | 10.7.0 | MIT | Crash reporting (11.4; ADR-0003) | 1 |
-| build_runner / riverpod_generator / drift_dev (dev) | 2.17.1 / 4.0.10 / 2.35.3 | BSD-3-Clause / MIT / MIT | Code generation; the set resolves with analyzer 14.7.0, build 5.0.0, source_gen 4.3.1, dart_style 3.1.14, as PLAN §4.3 expects | 1 |
+| sentry_flutter | 10.8.0 | MIT | Crash reporting (11.4; ADR-0003) | 1 |
+| build_runner / riverpod_generator / drift_dev (dev) | 2.17.1 / 4.0.10 / 2.36.0 | BSD-3-Clause / MIT / MIT | Code generation; the set resolves with analyzer 14.7.0, build 5.0.0, source_gen 4.3.1, dart_style 3.1.14, as PLAN §4.3 expects | 1 |
 | swagger_parser (dev) | 2.4.0 | MIT | DTOs from `openapi.json` (D6) | 1 |
 | mocktail (dev) | 1.0.5 | MIT | Test doubles | 1 |
 | riverpod_lint (analyzer plugin) | 3.2.0 | MIT | Riverpod lints through `plugins:` in `analysis_options.yaml` | 1 |
 | integration_test (SDK, dev) | SDK | BSD-3-Clause | The memory scenario (11.5) | 1 |
 | Android Gradle Plugin / Kotlin Gradle Plugin / Gradle | 9.3.3 / 2.4.20 / 9.5.0 | Apache-2.0 | The Android build (Flutter 3.50.1 template versions, with AGP raised from 9.3.1 for the 9.3.2 and 9.3.3 fixes) | 1 |
-| Images: `postgres:18.7`, `chrislusf/seaweedfs:4.56`, `axllent/mailpit:v1.34.1`, `dotnet/sdk:10.0.405-noble`, `dotnet/aspnet:10.0.16-noble-chiseled-extra` (both moved from 10.0.404 and 10.0.15 in 2B2 push 2c) | by digest | PostgreSQL, Apache-2.0, MIT, MIT, MIT | Local services, tests and the API image (Testcontainers also pulls its `testcontainers/ryuk` cleanup image, MIT) | 1 |
+| Images: `postgres:18.7`, `chrislusf/seaweedfs:4.57`, `axllent/mailpit:v1.35.0`, `dotnet/sdk:10.0.405-noble`, `dotnet/aspnet:10.0.16-noble-chiseled-extra` (both moved from 10.0.404 and 10.0.15 in 2B2 push 2c) | by digest | PostgreSQL, Apache-2.0, MIT, MIT, MIT | Local services, tests and the API image (Testcontainers also pulls its `testcontainers/ryuk` cleanup image, MIT) | 1 |
 | CI: actions/checkout 7.0.1, actions/setup-dotnet 6.1.0 | by SHA | MIT | Workflows | 1 |
 | CI: actions/cache (`restore` and `save`) 6.1.0 | by SHA (`55cc834`) | MIT | Gradle cache in the `android` job, after Maven Central returned HTTP 429 on PR #3. Chosen over gradle/actions/setup-gradle 6.4.1, whose default cache provider (`gradle-actions-caching`) is proprietary | 1 |
 | CI tools: gitleaks 8.30.1, Trivy 0.77.0, oasdiff 1.41.0 | by SHA-256 | MIT, Apache-2.0, Apache-2.0 | Secret scan, image scan, OpenAPI breaking changes. Not updated by Dependabot | 1 |
@@ -2231,7 +2236,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | Hangfire.PostgreSql | 1.21.1 | LGPL-3.0 (ADR-0021) | Hangfire storage in the `hangfire` schema | 2 |
 | Newtonsoft.Json | 13.0.4 | MIT | Hangfire.Core needs it (≥ 11.0.1); referenced directly because 11.0.1 has a high-severity advisory (GHSA-5crp-9r3c-p9vr) | 2 |
 | Microsoft.Bcl.Cryptography | 10.0.16 | MIT | Microsoft.IdentityModel.Tokens 8.19.2 (from JwtBearer) needs it (≥ 10.0.2); referenced directly because 10.0.2 has a high-severity advisory (GHSA-jhxf-6qff-p2jg) | 2 |
-| MailKit (with MimeKit.Core 5.0.0, BouncyCastle.Cryptography 2.7.0) | 5.0.0 | MIT | SMTP to Mailpit and, from Phase 4, Postmark (PLAN §4.2). MailKit 5 sends a `SendRequest` (checked in its XML docs) | 2 |
+| MailKit (with MimeKit.Core 5.1.0, BouncyCastle.Cryptography 2.7.0) | 5.1.0 | MIT | SMTP to Mailpit and, from Phase 4, Postmark (PLAN §4.2). MailKit 5 sends a `SendRequest` (checked in its XML docs) | 2 |
 | Microsoft.AspNetCore.Authentication.JwtBearer (with Microsoft.IdentityModel.* 8.19.2) | 10.0.16 | MIT | ES256 access tokens: issuing (JsonWebTokenHandler) and validating | 2 |
 | Microsoft.AspNetCore.Identity.EntityFrameworkCore (with Microsoft.Extensions.Identity.Core/Stores) | 10.0.16 | MIT | Identity's user model and tables (SPEC F2) and its PBKDF2 hasher | 2 |
 | Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.16 | MIT | Data Protection keys in `identity.data_protection_keys`, encrypted with an X.509 certificate | 2 |
@@ -2690,6 +2695,41 @@ checked. Verified during the review (2026-12-02):
 
 ## Log
 
+- **2026-12-18** (the Dependabot updates, branch `build/deps-2026-12` from `main` at `12f0c36`)
+  - MCR digests at the start and before the push: aspnet `d423e62c…` as pinned; **the SDK changed** to `75e4e163…`
+    (pinned `8e275ae1…`), which pins nothing (resume point).
+  - Commits: `4ddac61` (docs: PLAN §4.2 and PROGRESS's list had fallen behind `main`: Scalar.AspNetCore 3.4.3,
+    Serilog.Formatting.Compact 3.1.0, AWSSDK.S3 4.1.4, xunit.v3 4.0.4, Serilog 4.4.2), then one `build(deps)` commit per
+    PR at its exact versions and digests: #13 Mailpit v1.35.0 (`def78fd`), #14 SeaweedFS 4.57 (`f1bfb54`), #20 the six
+    NuGet updates (`dae897d`), #17 uuid 4.7.0 (`12afcd9`), #15 drift and drift_dev 2.36.0 with sqlparser 0.46.0
+    (`d863103`), #16 go_router 18.2.0 (`f6699c2`), #19 sentry_flutter 10.8.0 with sentry 10.8.0 (`51cc1c8`). Each
+    lock file moved only its PR's packages. PLAN §4 and this file's dependency list follow; ADR-0002, ADR-0003 and
+    ADR-0026 got dated notes, their texts unchanged.
+  - **#16** was closed by Dependabot itself: after PR #12's merge its job saw go_router 18.2.1 (2026-12-14) inside
+    its 3-day cooldown, fell back to 18.1.5 as "latest", and closed the PR as up to date. Nothing was wrong with
+    18.2.0, so it's applied.
+  - **#18 sqlite3 3.9.3 is not applied.** Its hook downloads other prebuilt libraries: `releaseTag` `sqlite3-3.9.3`,
+    and every `libsqlite3mc.*` hash in `lib/src/hook/asset_hashes.dart` changed (arm64 Android: `3ab76d9f…` →
+    `a50c9218…`, 2,151,792 → 2,196,200 bytes). Both arm64 files were downloaded and their hashes checked. Same
+    SQLite (source ID `2026-10-16 14:45:20 555e07ef…`), same SQLite3 Multiple Ciphers 2.7.1, the same 56 compile
+    options and the same six ciphers. What changes: the build ("remove unused functions" and control flow guards,
+    per its changelog), which drops the exports `sqlite3_key`, `sqlite3_rekey`, `sqlite3mc_cipher_count`,
+    `sqlite3mc_cipher_index`, `sqlite3mc_cipher_name_copy`, `sqlite3mc_register_cipher`, `sqlite3mc_vfs_destroy` and
+    `sqlite3mc_vfs_shutdown` (the app keys with `PRAGMA key`, not those). Waits for the owner, and a phone check
+    that a database made by 3.9.2 opens with 3.9.3.
+  - **#19's Android libraries** (devRelease runtime classpath, 81 before and after, none added or removed; all MIT):
+    `io.sentry:sentry`, `sentry-android`, `-core`, `-ndk`, `-replay` and `sentry-bom` 8.66.0 → 8.68.0,
+    `sentry-native-ndk` 0.17.6 → 0.17.7.
+  - Checks: mobile format, analyze clean, generated code unchanged (build_runner, gen-l10n, swagger_parser), **963
+    passed, 12 skipped**, coverage gate 99.7%; goldens 440 in Docker, none changed; dev debug APK builds; the release
+    APK passes `check_apk_abis.sh` (three ABIs, six libraries each), the 16 KB check (12 libraries) and
+    `check_manifest_reach.sh` (minSdk 24); `--tags api` against compose 8 passed. Backend: build 0 warnings, format,
+    unit 671, architecture 10, licences and vulnerabilities clean; the image; Trivy 0.77.0 with CI's flags, 0 in all
+    four targets; integration **343 passed, 0 failed, 0 skipped**; compose up healthy, config `0.1.0`; the migration
+    bundle again (nothing applied, 155 currencies); down. Scripts: `check_scripts_test.sh` 52, `ci_tools_test.sh` 11,
+    `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20.
+  - **A commit went in before its test run was read**: `12afcd9` (uuid). The run had named a path that doesn't exist;
+    the right paths, run after, passed (434, 4 skipped), so the commit stands.
 - **2026-12-16** (2C push 7: the owner's stop C2 review, seven fixes, and the 2C close-out)
   - MCR digests at the start: aspnet `d423e62c…` and SDK `8e275ae1…`, both as pinned. `main` at `7a697cf` (PR #21,
     merged by the owner): CI #58 and security #77 green. `main` merged into this branch (`8d1952e`, no conflicts).

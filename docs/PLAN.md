@@ -448,7 +448,7 @@ PROGRESS.md.
 | .NET SDK / runtime | SDK **10.0.401** (installed); runtime 10.0.x | MIT | `global.json` pins `10.0.401` with `rollForward: latestPatch`, so any newer 10.0.4xx patch also works (owner, Phase 1 plan). It's needed because .NET 11 is also installed on the dev machine |
 | Microsoft.AspNetCore.OpenApi | 10.0.16 | MIT | OpenAPI document |
 | Microsoft.Extensions.ApiDescription.Server | 10.0.16 | MIT | Exports `openapi.json` at build time to `contracts/` |
-| Scalar.AspNetCore | 3.4.1 | MIT | API reference UI, outside production only |
+| Scalar.AspNetCore | 3.5.0 | MIT | API reference UI, outside production only |
 | Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.16 | MIT | ES256 JWT validation; also validates Google ID tokens through its IdentityModel dependency |
 | Microsoft.AspNetCore.Identity.EntityFrameworkCore | 10.0.16 | MIT | Users, password hashing, external logins (`IdentityUserContext`, no roles) |
 | Microsoft.AspNetCore.DataProtection.EntityFrameworkCore | 10.0.16 | MIT | Data Protection keys in PostgreSQL (email tokens, refresh-token grace payload) |
@@ -459,13 +459,14 @@ PROGRESS.md.
 | Hangfire.Core / Hangfire.AspNetCore (+ Hangfire.NetCore) | 1.8.25 | LGPL-3.0-or-later | Background jobs (§10 exception, ADR-0021 amended in Phase 2: NetCore comes with AspNetCore; the licence gate names the four packages by version) |
 | Hangfire.PostgreSql | 1.21.1 | LGPL-3.0 | Hangfire storage (approved under the Hangfire exception, ADR-0021) |
 | Serilog.AspNetCore | 10.0.0 | Apache-2.0 | Structured logging (the 10.x line matches .NET 10) |
-| Serilog.Formatting.Compact | 3.0.0 | Apache-2.0 | JSON log format |
-| Serilog.Sinks.OpenTelemetry | 4.3.0 | Apache-2.0 | Logs over OTLP |
-| OpenTelemetry.Extensions.Hosting / .Instrumentation.AspNetCore / .Instrumentation.Http / .Exporter.OpenTelemetryProtocol | 1.21.0 | Apache-2.0 | Traces and metrics |
+| Serilog.Formatting.Compact | 3.1.0 | Apache-2.0 | JSON log format |
+| Serilog.Sinks.OpenTelemetry | 4.3.1 | Apache-2.0 | Logs over OTLP |
+| OpenTelemetry.Extensions.Hosting / .Exporter.OpenTelemetryProtocol | 1.22.0 | Apache-2.0 | Traces and metrics |
+| OpenTelemetry.Instrumentation.AspNetCore / .Instrumentation.Http | 1.21.0 | Apache-2.0 | Traces and metrics |
 | Npgsql.OpenTelemetry | 10.0.4 | PostgreSQL | Database tracing |
 | Sentry.AspNetCore | 7.1.0 | MIT | Error reporting (D7) |
-| AWSSDK.S3 | 4.1.3.1 | Apache-2.0 | S3 API for Spaces and the local S3 store. Checksum settings use "WHEN_REQUIRED" for S3-compatible stores (verify in Phase 4) |
-| MailKit | 5.0.0 | MIT | SMTP to Mailpit locally and Postmark in the cloud |
+| AWSSDK.S3 | 4.1.4.3 | Apache-2.0 | S3 API for Spaces and the local S3 store. Checksum settings use "WHEN_REQUIRED" for S3-compatible stores (verify in Phase 4) |
+| MailKit | 5.1.0 | MIT | SMTP to Mailpit locally and Postmark in the cloud |
 | Microsoft.Extensions.Http.Resilience | — | — | **Not used** (Phase 2, 2A): the HIBP client makes its own two 1-second attempts, so no Polly types appear in our code; JwtBearer caches Google's keys (2B) |
 | Newtonsoft.Json | 13.0.4 | MIT | Referenced directly so Hangfire.Core doesn't resolve the vulnerable 11.0.1 (Phase 2) |
 | Microsoft.Bcl.Cryptography | 10.0.16 | MIT | Referenced directly so Microsoft.IdentityModel.Tokens 8.19.2 (from JwtBearer) doesn't resolve the vulnerable 10.0.2 (GHSA-jhxf-6qff-p2jg; 2B2 push 6) |
@@ -474,7 +475,7 @@ Test and tooling packages:
 
 | Package | Version | License | Purpose |
 |---|---|---|---|
-| xunit.v3 | 4.0.3 | Apache-2.0 | Test framework. It runs on the Microsoft Testing Platform (`"test": {"runner": "Microsoft.Testing.Platform"}` in `global.json`): the .NET 10 SDK no longer runs it through VSTest, so Microsoft.NET.Test.Sdk and xunit.runner.visualstudio aren't used (Phase 1) |
+| xunit.v3 | 4.0.4 | Apache-2.0 | Test framework. It runs on the Microsoft Testing Platform (`"test": {"runner": "Microsoft.Testing.Platform"}` in `global.json`): the .NET 10 SDK no longer runs it through VSTest, so Microsoft.NET.Test.Sdk and xunit.runner.visualstudio aren't used (Phase 1) |
 | Shouldly | 4.3.0 | BSD-3-Clause | Assertions (chosen over AwesomeAssertions: smaller) |
 | Testcontainers.PostgreSql | 4.17.0 | MIT | Real PostgreSQL 18 in integration tests |
 | Testcontainers | 4.17.0 | MIT | Generic containers in integration tests: SeaweedFS and the built API image |
@@ -497,9 +498,9 @@ test-vector catalog test checks the `schema.json` rules itself.
 | material_ui | 1.12.0 | BSD-3-Clause | Material widgets, now a standalone package (since Flutter 3.47); our design system is built on it |
 | flutter_riverpod / riverpod_annotation | 3.5.0 / 4.0.8 | MIT | State and dependency injection |
 | riverpod_generator (dev) / riverpod_lint | 4.0.10 / 3.2.0 | MIT | Code generation and lints. riverpod_lint is an analyzer plugin, enabled under `plugins:` in `analysis_options.yaml`, not a pub dependency (Phase 1) |
-| go_router | 18.1.5 | BSD-3-Clause | Routing, deep links |
+| go_router | 18.2.0 | BSD-3-Clause | Routing, deep links |
 | dio | 5.11.1 | MIT | HTTP |
-| drift / drift_dev (dev) | 2.35.4 / 2.35.3 | MIT | Local database, migrations, FTS5 |
+| drift / drift_dev (dev) | 2.36.0 / 2.36.0 | MIT | Local database, migrations, FTS5 |
 | sqlite3 | 3.9.2 | MIT | SQLite3MultipleCiphers through the build hook (D1); the SQLite3MultipleCiphers license is checked in the Phase 1 spike |
 | freezed (dev) / freezed_annotation | 4.0.3 / 3.1.0 | MIT | Immutable models |
 | json_serializable (dev) / json_annotation | — | — | **Not used** (Phase 1): swagger_parser 2.4.0 generates plain Dart codecs (`serializer: plain`), so DTOs need no serializer package. Hand-written models parse JSON by hand |
@@ -514,13 +515,13 @@ test-vector catalog test checks the `schema.json` rules itself.
 | fl_chart | 1.3.2 | MIT | Charts |
 | table_calendar | 3.3.0 | Apache-2.0 | Month calendar |
 | intl (+ SDK flutter_localizations, gen-l10n) | 0.20.3 | BSD-3-Clause | Localization and number formatting |
-| uuid | 4.6.0 | MIT | UUIDv7 and UUIDv5 |
+| uuid | 4.7.0 | MIT | UUIDv7 and UUIDv5 |
 | decimal | — | — | **Not used** (Phase 1): exact rates and rounding use the SDK's `BigInt`, as C# uses `BigInteger`, so no package is needed |
 | meta | 1.19.0 (the version Flutter pins) | BSD-3-Clause | `@immutable` on the pure-Dart value types in `core/` without importing Flutter (Phase 1) |
 | clock | 1.1.3 | Apache-2.0 | Injected clock |
 | unorm_dart | 0.3.4 | MIT | Unicode NFKC for text normalization (§6.12); Dart's core library has no normalization |
 | collection | 1.19.1 | BSD-3-Clause | Utilities |
-| sentry_flutter | 10.7.0 | MIT | Crash reporting |
+| sentry_flutter | 10.8.0 | MIT | Crash reporting |
 | posthog_flutter | 6.2.0 | MIT | Analytics (verify in Phase 2 that 6.x is no longer marked experimental; otherwise use the latest 5.x) |
 | google_sign_in | 7.2.0 | BSD-3-Clause | Google sign-in through Credential Manager; its Android libraries are under the Android SDK License (ADR-0030) |
 | package_info_plus / device_info_plus | 10.2.2 / 13.3.0 | BSD-3-Clause | App version (forced update), device name (sessions) |
@@ -562,8 +563,8 @@ go_router and sentry_flutter).
 | Item | Version | License | Use |
 |---|---|---|---|
 | PostgreSQL | 18 (image `postgres:18.7`) | PostgreSQL | Local and Testcontainers; DO Managed PostgreSQL 18 in the cloud |
-| Mailpit | `axllent/mailpit:v1.34.1` | MIT | Local email |
-| SeaweedFS (S3 gateway) | `chrislusf/seaweedfs:4.56`, by digest | Apache-2.0 | Local object storage (ADR-0018). RustFS is the fallback. Runs as `weed mini` (one process); the keys come from `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` and the bucket from `S3_BUCKET`, so no config file holds credentials. `-s3.autoCreateBucket=false`, like Spaces |
+| Mailpit | `axllent/mailpit:v1.35.0` | MIT | Local email |
+| SeaweedFS (S3 gateway) | `chrislusf/seaweedfs:4.57`, by digest | Apache-2.0 | Local object storage (ADR-0018). RustFS is the fallback. Runs as `weed mini` (one process); the keys come from `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` and the bucket from `S3_BUCKET`, so no config file holds credentials. `-s3.autoCreateBucket=false`, like Spaces |
 | ASP.NET runtime image | `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`, by digest (10.0.15 until 2B2 push 2c: CVE-2026-136270 in its libc6) | MIT | API container and migration bundle (`backend/Dockerfile` targets `api` and `migrations`). Must be the **`-extra`** variant, which includes ICU and tzdata. The plain chiseled image runs in invariant-globalization mode, which breaks NFKC (norm-v1, §6.12) |
 | .NET SDK image | `mcr.microsoft.com/dotnet/sdk:10.0.405-noble`, by digest (the SDK of the 10.0.16 release; 10.0.404 until 2B2 push 2c) | MIT | Build stage of `backend/Dockerfile` |
 | Aspire dashboard (optional) | pinned in Phase 1 | MIT | Viewing OpenTelemetry data locally |
