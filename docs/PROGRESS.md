@@ -2,26 +2,23 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-18): 2C is merged** (PR #12, `12f0c36`; `main`'s CI #60 and security #79 green). What it
-  delivered and what stays open is under "2C close-out" below; the history of its pushes is under "2C resume notes".
-- **The Dependabot updates are on `build/deps-2026-12`** (from `main` at `12f0c36`), one `build(deps)` commit per
-  PR: #13, #14, #20, #17, #15, #16 (re-applied after Dependabot closed it), #19. **#18 (sqlite3 3.9.3) is left
-  out**: its prebuilt SQLite3 Multiple Ciphers libraries change (log, 2026-12-18), so it waits for the owner's
-  decision and a phone check that files made by 3.9.2 still open. The branch waits for the owner's PR; Claude
-  reads its CI once the owner gives the number. Dependabot's PRs close by themselves once `main` has their versions.
-- **2A, 2B and 2C are merged**: 2B1 as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`), 2C as PR #12 (`12f0c36`). The rebuilt aspnet image is PR #21
-  (`7a697cf`).
-- **Next step**: the owner opens the PR for `build/deps-2026-12`, reviews it and merges it; the owner decides on #18.
-  Claude never merges. After that:
-  1. **2D, onboarding** (`phase-2-app-onboarding`, from `main` after the merge): Claude reads this file, PLAN §19 Phase 2
-     items 5, 6, 8 and 9, PLAN §11.2 and §14 and the spec's sections, and writes **the 2D plan in plan mode**; the
-     owner approves it before any code. Its scope is row 2D of the Phase 2 plan's table, plus what 2C left to it
-     ("2C plan", "Left to"): step 4 opens 2C's sign-in screens, and `sign_up_completed` and `sign_in_completed` are
-     wired into 2C's success points. The owner's input for it: the PostHog EU project key.
+- **Current state (2026-12-18): 2D (onboarding) has started** on `phase-2-app-onboarding`, created from `main` at
+  `4b35b53` (the merge of PR #22, the Dependabot branch `build/deps-2026-12`; `main`'s CI #62 and security #81 green).
+  **The 2D plan was approved by the owner on 2026-12-18**, with answers and additions: it's under "2D plan" below,
+  and its progress table is "2D progress". **Push 1 is the plan and the records** (docs only).
+- **2A, 2B and 2C are merged**: 2B1 as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`), 2C as PR #12 (`12f0c36`). The
+  rebuilt aspnet image is PR #21 (`7a697cf`), the Dependabot updates PR #22 (`4b35b53`).
+- **Next step**: the owner reviews push 1. After that:
+  1. **`build/deps-2026-12b`** from `main`, one `build(deps)` commit per Dependabot PR: #13 Mailpit v1.35.1, #14
+     SeaweedFS 4.58, #23 Scalar.AspNetCore 3.6.0 + MailKit 5.1.1 + AWSSDK.S3 4.1.100.1, #18 sqlite3 3.9.3. The
+     owner opens its PR. #18's phone check opens 2D's stop B ("2D plan", "The Dependabot branch").
+  2. 2D push 2 (local data). **Stop A** (before push 4): the owner gives the PostHog project key (`phc_…`, public).
 - **Watch: Home's memory**, measured again at the end of 2D with `tool/memory_check.ps1` (owner, 2026-12-16): 92.8 MiB in
   Phase 1, 99 at stop C, 104 at stop C2, of a 110 MiB budget (`Code` +4.1 and `Private Other` +4.0 are most of it).
 - **Open item: the "Transactions" tab label wraps** as "Transaction / s" at 360 dp (English; seen in the goldens,
-  older than push 6d; owner, 2026-12-15).
+  older than push 6d; owner, 2026-12-15). **2D fixes it** (push 3, its own commit; checked at stop B).
+- **Open item (Phase 4): PostHog projects for staging and production.** The Free plan allows one project, "Kitaab
+  dev" (owner, 2026-12-18), so PLAN §14.1's separate projects are decided in Phase 4 (PLAN §19 Phase 4 item 12).
 - **The rules for every push**: after it Claude reads CI with `gh`, reports and stops for the owner's review. Never
   merge, never force-push, new commits only (no amend).
 - **Open item: CI's licence gate doesn't check Android (Gradle) libraries** (ADR-0030, owner 2026-12-14). It
@@ -38,6 +35,7 @@
   - The SDK digest changed twice during 2C (`aff8e563…` → `90e7fd8e…` → `8e275ae1…`) and was pinned only with the
     aspnet rebuild.
   - It changed again by 2026-12-18 (`8e275ae1…` → `75e4e163…`; aspnet unchanged at `d423e62c…`), so nothing was pinned.
+    Read again at the start of 2D (2026-12-18): both unchanged since (aspnet `d423e62c…`, SDK `75e4e163…`).
 - **GitHub CLI**: installed (2.106.1) and signed in with a **read-only token** (owner, 2026-12-12), but not
   on the PATH of Claude's shells. Claude runs it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read
   CI. If it can't read CI, tell the owner, who sends the log zip.
@@ -49,6 +47,209 @@
   recorded 2026-12-07 from PR #9's CI run summary ("Password hashing"), copied exactly by the owner:
   `One PBKDF2-HMAC-SHA512 hash at 210,000 iterations: median 109 ms of 5 (4 processors, Unix)`.
   This is CI's CPU, not staging's: staging measures again in Phase 4 (PLAN §19 Phase 4).
+
+### 2D progress (branch `phase-2-app-onboarding`)
+
+| Push | Contents | Local checks | CI |
+|---|---|---|---|
+| 1 | The approved 2D plan (below) and its records: the PostHog project (fact A), ADR-0004's amendment (our own client on capture v1, legacy `/batch/` as the fallback), PLAN §4.3 (`posthog_flutter` "Not used (2D)"), §14.1 (the project, the transport, the `lib/` scan test as the CI rule), §19 Phase 2 items 6 and 9, Phase 3 item 5 and Phase 4 item 12, §20 and §21.2. MCR digests unchanged at the start (`d423e62c…`, `75e4e163…`) | the invisible-character check, `ci_changes_test.sh` | see the log |
+
+### 2D plan (approved by the owner on 2026-12-18, with answers and additions)
+
+Scope: PLAN §19 Phase 2 items 5, 6, 8 and 9, plus what 2C left ("2C plan", "Left to"). The full plan was presented
+in plan mode; this is what it decided. Where it differs from the Phase 2 plan's 2D row, this plan wins.
+
+**The PostHog project** (fact A; set up by the owner, 2026-12-18):
+- eu.posthog.com, project "Kitaab dev", **Free plan**: one project, 1-year retention, usage capped, no card.
+- "Discard client IP data" on; web autocapture, heatmaps, web vitals and session replay off.
+- Nothing connected: no setup wizard, no GitHub, no data sources.
+- The Free plan allows one project, so the staging and production projects (PLAN §14.1) are a **Phase 4 decision**
+  (resume point, open item).
+
+**What was checked before choosing** (2026-12-18):
+- **`posthog_flutter`**: 6.5.1 (MIT) is the latest, and 6.x isn't marked experimental. But 6.0.0 was 24 days old,
+  with 12 releases since.
+  - **Default properties**: no option strips the default device properties. Only `beforeSend` can, and it doesn't
+    run for events the native SDK starts itself.
+  - **Android libraries**: `com.posthog:posthog-android` comes as a version range `[4.2.8,5.0.0)` (4.3.13 today), with
+    `posthog` 7.4.9 (MIT), okhttp 4.12.1, okio 3.11.0, gson 2.10.1, curtains 1.2.5 and kotlin-stdlib 2.1.21 (Apache-2.0),
+    and androidx lifecycle-process, lifecycle-common-java8 and core.
+  - **Not used** (answer 1).
+- **PostHog capture v1**: `POST https://eu.i.posthog.com/i/v1/analytics/events`.
+  - Authentication: the public token as a Bearer token. Required headers: `PostHog-Sdk-Info`, `PostHog-Request-Id`,
+    `PostHog-Attempt`, `PostHog-Request-Timestamp`.
+  - Body: a `batch` of events with UUIDv7 `uuid`, `distinct_id` and `timestamp`; `options.process_person_profile:
+    false`; gzip.
+  - Answers: 200 with results per event; 408, 429 and 5xx retry.
+  - Fallback: legacy `/batch/`.
+- **AWSSDK.S3 4.1.4.3 → 4.1.100.1** (#23): AWS gives no reason for the number.
+  - It follows AWSSDK.Core 4.1.100.0 (2026-12-15, endpoint providers generated from Smithy's `endpointBdd`; "all
+    service packages updated to require new Core"). 4.1.100.1 needs Core ≥ 4.1.100.1.
+  - Also in that range: retry on a monotonic clock, a SigV4 key-cache fix, and cached credentials kept after a
+    refresh fails.
+  - An `Amazon.S3.IO` fix too, but the backend doesn't use `Amazon.S3.IO` (grep).
+  - Apache-2.0.
+
+**2D delivers**:
+1. **Analytics** (`lib/core/analytics`, our own client):
+   - **Events**: a sealed `AnalyticsEvent` per PLAN §14.3 event, plus §14.2's common properties (`app_version`,
+     `os_major`, `lang`, `is_guest`, `days_since_install` capped at 365).
+   - **Before consent**: `capture()` is a no-op, with no queue and no Dio instance.
+   - **The queue**: a device-only Drift table `analytics_events`, capped at 1,000 (the oldest dropped).
+     - It flushes at 20 events, every 30 s in the foreground (the timer only with consent), and when the app goes
+       to the background.
+     - A batch holds at most 50 events, gzipped. 408, 429, 5xx and network errors keep the batch with backoff;
+       400, 401, 413 and 415 drop it, with only the code logged. Per-event `drop` and `retry` results are followed.
+   - **Privacy**: every event carries `process_person_profile: false` and `$geoip_disable: true`, with no
+     `identify`/`alias`.
+   - **Opt-out**: the install ID and the queue are deleted, the timer stops, and a flush in flight is dropped. Back
+     on, a new UUIDv4.
+   - **Never in crash reports**: the install ID never reaches Sentry (the scrubbing test is extended).
+   - **Enforced by tests**: a test scans `lib/` for `capture(`, the transport and the host outside
+     `lib/core/analytics` (PLAN §14.1's CI rule). A table test pins the allowed properties.
+   - **The key**: `POSTHOG_PROJECT_KEY` in `config/*.json`. dev gets it at stop A; staging and prod stay empty
+     until Phase 4. `AppConfig` accepts `phc_…` or empty.
+   - **No real event from tests or CI**: tests get no key and a fake transport; the device tests answer "No,
+     thanks". The only real event is the owner's at stop B.
+2. **Local data: Drift schema 2**:
+   - **Tables**: `user_settings` (PLAN §7's columns, `number_grouping` default `international`); `consent_records`
+     (append-only, `policy_version` `draft-2026-12`); `sync_queue` (PLAN §8's columns; 2D writes `create`/`update`
+     with §8.1's coalescing for those two); `analytics_events`.
+   - **Migration 1 → 2** with make-migrations: `ui.language` moves into `user_settings`, and existing installs get
+     `telemetry.install_date`.
+   - **The local owner ID** (`guest.id`, a UUIDv4 at first launch) owns the rows: user settings are
+     UUIDv5(ownerId, `user-settings`), consent records UUIDv7, **also after a sign-in** (answer 2).
+     - **At sign-out** the rows stay: they're the install's. The app keeps its language, number format and
+       consent, and becomes a guest.
+     - **At account deletion** (here, or `auth_account_deactivated`) the cached profile and entitlements go as
+       today; these rows stay.
+     - **Phase 3** re-keys them at a guest upgrade and at a sign-in on a fresh install (PLAN §19 Phase 3 item 5).
+   - **`moneyFormatOptionsProvider(currency)`**: grouping, symbol, and decimals from the map, or
+     `defaultShowsDecimals`.
+   - **New `kv_settings` keys**: `onboarding.completed_at`, `onboarding.currency` (Phase 3's first book),
+     `telemetry.analytics`, `telemetry.install_id`, `telemetry.install_date`, `notices.dismissed`,
+     `account.entitlements`.
+3. **Onboarding** (`lib/features/onboarding`): steps 1 Language, 2 Currency, 3 Number format, 4 Account, 7 "Help
+   improve the app" (PLAN §11.2 wireframe 1). There are no permission prompts.
+   - **Skip**: steps 3 and 4 have Skip. **Step 7 has no Skip** (addition 2): "No, thanks" is the skip there, it
+     writes a consent record with `granted: false`, `skipped_steps` never contains the consent step, and a test
+     checks there's no Skip on step 7.
+   - **Currencies**: PKR is preselected, with a searchable list from `currencies.json`. PKR, USD, EUR, GBP, AED,
+     SAR, CNY and INR have Urdu names; the others show code, symbol and English name (answer 7).
+   - **Number format**: international (1,234,567) preselected (answer 6; PLAN §7 and §11.2 unchanged).
+   - **Step 4** opens 2C's chain, which returns to step 7. A sign-in there comes before consent, so its
+     `sign_in_completed` isn't sent; `onboarding_completed.auth_method` carries it.
+   - **Step 7's Yes** starts analytics and sends `onboarding_completed` (`starting_accounts: 0`, `budget_set:
+     false` until Phases 3 and 5).
+   - **The guard** (after forced update): until `onboarding.completed_at`, every route goes to `/onboarding`,
+     except the forced-update screen, the sign-in chain, the email-link screens, "Account deleted" and
+     `/restore-from-account`. A fresh database (after start fresh or "Set aside and sign in") runs onboarding
+     again.
+4. **Guest mode**:
+   - **The indicator**: a persistent "Not backed up" indicator while signed out, whose Back up opens Create
+     account / Sign in.
+   - **Reminders move to Phase 4** (answer 3; PLAN §19 Phase 2 item 6 and Phase 4 item 12).
+   - **The allow-list**: while signed out, only `GET /v1/config` and the auth calls the user starts reach the API,
+     and a test proves a guest's whole run sends only `GET /v1/config`.
+5. **Settings**: a Number format row, and the **"Help improve the app" switch** (addition 1).
+   - **The switch** appends one consent record per change (`analytics`, `granted` true or false, `draft-2026-12`),
+     with step 7's effects. On starts analytics with a new install ID; off deletes the install ID and the queue
+     and stops the timer. A test covers both directions, and that each change adds exactly one record.
+   - **`settings_changed`** for `language`, `number_grouping` and `crash_reporting`.
+6. **Events in 2D**: `onboarding_completed`, `app_opened` (`cold_start`), `sign_up_completed` and
+   `sign_in_completed` at 2C's success points (password, Google, Create account's automatic sign-in),
+   `settings_changed`, and `forced_update_shown` (once per app session).
+7. **Entitlements**: `GET /v1/entitlements` when signed in (at start after the config, and after each sign-in),
+   cached as `account.entitlements` and removed at sign-out and deletion. Guests get the local free plan, never
+   fetched.
+8. **The overlays** (answer 5):
+   - **Maintenance**: a non-blocking banner at the top of the shell and the sign-in screens. It shows the server's
+     message or our default, while `maintenance.active` or after a `503 service_maintenance`, until the config
+     says it's off.
+   - **Notices**: Home banners per `id`. `info`, `warning` and unknown severities are dismissible (IDs in
+     `notices.dismissed`, pruned when gone). **`critical` can't be dismissed**: it stays until the config no
+     longer sends it. Plain text in a directional isolate.
+9. **The "Transactions" label** (fact E): one line, never cut, at 360 dp in both languages.
+   - First the theme's nav label style is tuned. If that isn't legible, `AppBottomNav` gets its own destination
+     with a scale-down `FittedBox` (Material's `NavigationDestination` takes only a `String`).
+   - It gets a golden at 360 dp, and it's its own commit.
+10. **`tool/memory_check.ps1`** (answer 8): it keeps `adb install -r` (the app's data stays), so once onboarding is
+    done on the phone the release build opens on Home.
+    - **The check**: before it measures, the script reads the screen once with `uiautomator dump` (no taps), looking
+      for the Home tab's semantics identifier `nav.home`.
+    - **If it sees onboarding** (`onboarding.step`) or can't tell, it stops: "Onboarding is showing. Finish it once
+      on the phone (choose 'No, thanks') and run the script again." Its parser test covers these cases.
+    - **The memory scenario** marks onboarding done in its own setup.
+
+**Pushes** (each after the local checks: format, analyze, generated code, `flutter test`, the coverage gate, the
+goldens in Docker and the dry run, `--tags api` when the auth layer or entitlements change, the invisible-character
+check after every `git add`, the script suites; no backend change is planned; the MCR digests at the start; CI read
+with `gh`, reported, then the owner's review):
+1. This plan and the records. Then `build/deps-2026-12b` from `main`, one commit per PR (#13 Mailpit v1.35.1, #14
+   SeaweedFS 4.58, #23 Scalar 3.6.0 + MailKit 5.1.1 + AWSSDK.S3 4.1.100.1, #18 sqlite3 3.9.3), with the backend
+   Docker checks, Trivy, the release APK checks and #18's Android classpath; the owner opens its PR (answer 9).
+2. Local data: schema 2, the migration, the owner ID, the queue writer, the settings repository, the money-format
+   provider.
+3. Onboarding, the guard, guest mode, the Settings rows; the Transactions label (its own commit); the goldens.
+   - **STOP A**: the owner gives the `phc_…` key, which goes into `config/dev.json`.
+4. Analytics: the client, the events and their wiring, the scan and table tests, the scrubbing test.
+5. Entitlements and the overlays; `integration_test/onboarding_flow_test.dart` (each step timed); the
+   `memory_check.ps1` change.
+   - **STOP B, the phone session** (`88594fbf`):
+     1. **#18**: the 2C build (3.9.2, schema 1) gets a marker (Urdu, crash reports off). The deps build is installed
+        over it with its data kept. Pass: it opens, `PRAGMA cipher` checks, the marker and the session are intact,
+        and Set-aside data opens. **Afterwards the marker settings are put back** (language and crash reports as
+        before), **and the report says so** (addition 3).
+     2. **The 2D build over it**: Drift 1 → 2 on real data, and onboarding once. If the deps PR is merged by then,
+        `main` is merged into 2D first.
+     3. **Fresh installs**: guest and signed-in onboarding in en and ur (RTL), step timing, Skip and Back.
+     4. **Consent "Yes" and the event in PostHog**, compared property by property against the list in the plan. The
+        owner opens https://eu.posthog.com/events (the docs' "activity tab"), filters by `onboarding_completed`,
+        then `app_opened`, expands the row and reads its raw JSON.
+        - **Expected**: the five common properties, the event's own, `$geoip_disable: true`, and `distinct_id` = a
+          random UUID.
+        - **A finding**: `$ip`, `$geoip_…`, `$device_…`, `$os…`, `$screen_…`, `$locale`, `$timezone`, `$set`, a
+          person with properties, or anything else not listed.
+     5. **Opt-out**: the queue is empty and the ID is new afterwards. Then "No, thanks", and nothing reaches PostHog.
+     6. **The guest allow-list**: seen in the API log.
+     7. **The overlays** through `admin.remote_config`: maintenance, a 503, an info notice dismissed, a critical one
+        that stays.
+     8. **Push 7's unseen changes**: the Urdu "AM"/"PM", "Close" with TalkBack, F11's minutes.
+     9. **The Transactions label** at 360 dp (`wm size`/`density` reset afterwards).
+     10. **`memory_check.ps1`** after onboarding is done with "No, thanks". **If Home is over 110 MiB**: three sets
+         of runs; the breakdown against stop C2 and `libapp.so`'s size; fix what Home loads but doesn't need; if
+         it's still over, stop and ask (no budget or design change without the owner and an ADR; ADR-0026,
+         ADR-0027).
+   - Fixes after the owner's review, in 5b, 5c and so on.
+6. Close-out docs, CLAUDE.md Commands, the resume point; the owner's review and merge.
+
+**Risks**:
+- **R1** capture v1 is newer than the legacy API. A contract test, the phone check, and `/batch/` as the fallback.
+- **R2** whether "Discard client IP data" stops GeoIP; seen at step 4.
+- **R3** scope: five pushes; the overlays could be split off.
+- **R4** every app-building test meets the onboarding guard. Helpers set it done; a test proves the guard.
+- **R5** memory, as above.
+- **R6** machine-drafted Urdu: onboarding, consent, maintenance, the indicator, eight currency names.
+- **R7** the queue's coalescing comes before Phase 3's `sync/*` vectors; Phase 3 reruns it.
+- **R8** HyperOS may hide semantics identifiers from `uiautomator dump`. The script then stops with its message,
+  and Claude reports before changing the check.
+
+**Owner's answers** (2026-12-18):
+1. Our own client on capture v1: ADR-0004 amended (dated, with the old text kept); the PLAN §4.3 row "Not used
+   (2D)"; the scan test is §14.1's CI rule; legacy `/batch/` is the fallback.
+2. The local owner ID owns the rows, also after a sign-in. PLAN §19 Phase 3 re-keys at a sign-in on a fresh
+   install. The rows stay at sign-out and deletion.
+3. Reminders to Phase 4; the indicator stays.
+4. `draft-2026-12`.
+5. A maintenance banner; dismissible notices except `critical`.
+6. International stays the default.
+7. The short Urdu currency list.
+8. No `uiautomator` taps: `install -r` keeps the data; the script checks Home was reached or stops; the scenario
+   marks onboarding done.
+9. `build/deps-2026-12b` right after push 1 is approved.
+
+**Additions** (2026-12-18, then approved): (1) the Settings switch's consent records and effects, tested both ways;
+(2) no Skip on step 7; (3) the marker settings put back after #18's check, said in the report.
 
 ### 2C close-out (2026-12-16)
 
@@ -2102,7 +2303,7 @@ proposals, including D1–D19 and the six Section 4 proposals.
 | 0001 | v1 ships on Android only | Accepted (amended in review: iOS is its own v1.1 sub-phase) |
 | 0002 | Local DB encryption: SQLite3MultipleCiphers | Accepted; configuration final after the Phase 1 spike (host and phone, 2026-12-05) |
 | 0003 | Crash reporting: Sentry, on by default | Accepted |
-| 0004 | Product analytics: PostHog Cloud EU | Accepted |
+| 0004 | Product analytics: PostHog Cloud EU | Accepted; amended 2026-12-18 (our own client on the capture v1 API, not `posthog_flutter`) |
 | 0005 | Hosting: DigitalOcean fra1; staging only during development | Accepted |
 | 0006 | Transactional email: Postmark over SMTP | Accepted (iOS reference updated) |
 | 0007 | Build and release: GitHub Actions only in v1 | Accepted (iOS reference updated) |
@@ -2546,6 +2747,9 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   and the **new** debug key's SHA-1 (ADR-0016 amendment), after the setup in "After the Windows reinstall";
   the steps are in the 2C plan ("Google OAuth clients"). The app's copy of the web client ID goes into
   `mobile/config/dev.json` (`GOOGLE_SERVER_CLIENT_ID`). Needed at 2C stop B. **Done** (2026-12-14, stop B).
+- **2D stop A: the PostHog project key** (`phc_…`; public, it ships in the app). The project is set up (owner,
+  2026-12-18; "2D plan"). The key goes into `mobile/config/dev.json` as `POSTHOG_PROJECT_KEY`; staging and prod
+  stay empty until Phase 4. Never needed: a personal API key (`phx_…`) or anything under "Project secret API keys".
 - **Before Phase 3's first Play upload**: the app name, the domain and the real application ID (hard
   deadline, ADR-0016 amendment); the Google clients are then replaced.
 
@@ -2556,7 +2760,7 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
   the check and reported only "Cancel"). Since push 7 a test checks every label on it and on Sign in, in both languages.
 - **Push 7's changes on the phone**: not seen there, only in tests and goldens: the Urdu "AM"/"PM", the countdown in
   minutes, the delete question without a key, and TalkBack saying "Close" behind a sheet. A look at them fits 2D's
-  phone check.
+  phone check: **planned at 2D stop B**, step 8.
 - **Email links on the phone** (2C push 3; **done at stop C**, 2026-12-15; "Add links" isn't offered, R5; findings F3, F4 and F6 fixed and checked at stop C2): with compose and
   `tool/dev_phone.ps1`, a link from Mailpit opens its screen (through "Add links" in App info → Open by default
   for the dev filters, which may not be offered on HyperOS: risk R5; or `adb shell am start -W -a
@@ -2694,6 +2898,26 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-18** (2D push 1, branch `phase-2-app-onboarding` from `main` at `4b35b53`)
+  - **The start**: `main` was pulled (PR #22 merged; CI #62 and security #81 green). MCR digests at the start:
+    aspnet `d423e62c…` as pinned, SDK `75e4e163…`, both as recorded earlier today, so nothing gets pinned.
+  - **The 2D plan**: written in plan mode and approved by the owner with nine answers and three additions ("2D
+    plan").
+  - **Facts checked before choosing** (pub.dev, posthog.com, Maven Central, NuGet, the AWS SDK's releases):
+    - `posthog_flutter` 6.5.1 and its Android libraries;
+    - PostHog's capture v1 and legacy APIs;
+    - why AWSSDK.S3 jumped to 4.1.100.1.
+
+    The findings are under "2D plan".
+  - **Docs**:
+    - ADR-0004 amendment (the old decision kept as written);
+    - PLAN §4.3 (the `posthog_flutter` row "Not used (2D)");
+    - PLAN §14.1 (the project, the transport and its fallback, the `lib/` scan test as the CI rule, retention
+      verified);
+    - PLAN §19 Phase 2 items 6 and 9, Phase 3 item 5 and Phase 4 item 12;
+    - PLAN §20 (the 2D row, and Phase 4's PostHog projects) and §21.2;
+    - this file: the resume point, "2D plan", "2D progress", setup, the ADR list.
 
 - **2026-12-18** (the Dependabot updates, branch `build/deps-2026-12` from `main` at `12f0c36`)
   - MCR digests at the start and before the push: aspnet `d423e62c…` as pinned; **the SDK changed** to `75e4e163…`
