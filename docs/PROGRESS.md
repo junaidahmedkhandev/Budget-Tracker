@@ -2,15 +2,18 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-16): 2C (the app's sign-in) is done** on `phase-2-app-auth`, PR #12 (a draft), and waits
-  for the owner's review and merge. What it delivered, what moved and what stays open is under "2C close-out" below;
-  the history of its pushes is under "2C resume notes" after it.
-- **2A and 2B are merged**: 2B1 as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`). The rebuilt aspnet image is PR #21
+- **Current state (2026-12-18): 2C is merged** (PR #12, `12f0c36`; `main`'s CI #60 and security #79 green). What it
+  delivered and what stays open is under "2C close-out" below; the history of its pushes is under "2C resume notes".
+- **The Dependabot updates are on `build/deps-2026-12`** (from `main` at `12f0c36`), one `build(deps)` commit per
+  PR: #13, #14, #20, #17, #15, #16 (re-applied after Dependabot closed it), #19. **#18 (sqlite3 3.9.3) is left
+  out**: its prebuilt SQLite3 Multiple Ciphers libraries change (log, 2026-12-18), so it waits for the owner's
+  decision and a phone check that files made by 3.9.2 still open. The branch waits for the owner's PR; Claude
+  reads its CI once the owner gives the number. Dependabot's PRs close by themselves once `main` has their versions.
+- **2A, 2B and 2C are merged**: 2B1 as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`), 2C as PR #12 (`12f0c36`). The rebuilt aspnet image is PR #21
   (`7a697cf`).
-- **Next step**: the owner reviews push 7, gives PR #12 its title and description, marks it ready and merges it, then
-  deletes the branch. Claude never merges. After that:
-  1. **The open Dependabot PRs (#13–#20)** are untouched until 2C is merged (owner, 2026-12-16); then they're looked at.
-  2. **2D, onboarding** (`phase-2-app-onboarding`, from `main` after the merge): Claude reads this file, PLAN §19 Phase 2
+- **Next step**: the owner opens the PR for `build/deps-2026-12`, reviews it and merges it; the owner decides on #18.
+  Claude never merges. After that:
+  1. **2D, onboarding** (`phase-2-app-onboarding`, from `main` after the merge): Claude reads this file, PLAN §19 Phase 2
      items 5, 6, 8 and 9, PLAN §11.2 and §14 and the spec's sections, and writes **the 2D plan in plan mode**; the
      owner approves it before any code. Its scope is row 2D of the Phase 2 plan's table, plus what 2C left to it
      ("2C plan", "Left to"): step 4 opens 2C's sign-in screens, and `sign_up_completed` and `sign_in_completed` are
@@ -34,6 +37,7 @@
   PR (the owner opens it). The SDK digest alone changing pins nothing.
   - The SDK digest changed twice during 2C (`aff8e563…` → `90e7fd8e…` → `8e275ae1…`) and was pinned only with the
     aspnet rebuild.
+  - It changed again by 2026-12-18 (`8e275ae1…` → `75e4e163…`; aspnet unchanged at `d423e62c…`), so nothing was pinned.
 - **GitHub CLI**: installed (2.106.1) and signed in with a **read-only token** (owner, 2026-12-12), but not
   on the PATH of Claude's shells. Claude runs it as `"C:\Program Files\GitHub CLI\gh.exe"`, and only to read
   CI. If it can't read CI, tell the owner, who sends the log zip.
@@ -2691,6 +2695,41 @@ checked. Verified during the review (2026-12-02):
 
 ## Log
 
+- **2026-12-18** (the Dependabot updates, branch `build/deps-2026-12` from `main` at `12f0c36`)
+  - MCR digests at the start and before the push: aspnet `d423e62c…` as pinned; **the SDK changed** to `75e4e163…`
+    (pinned `8e275ae1…`), which pins nothing (resume point).
+  - Commits: `4ddac61` (docs: PLAN §4.2 and PROGRESS's list had fallen behind `main`: Scalar.AspNetCore 3.4.3,
+    Serilog.Formatting.Compact 3.1.0, AWSSDK.S3 4.1.4, xunit.v3 4.0.4, Serilog 4.4.2), then one `build(deps)` commit per
+    PR at its exact versions and digests: #13 Mailpit v1.35.0 (`def78fd`), #14 SeaweedFS 4.57 (`f1bfb54`), #20 the six
+    NuGet updates (`dae897d`), #17 uuid 4.7.0 (`12afcd9`), #15 drift and drift_dev 2.36.0 with sqlparser 0.46.0
+    (`d863103`), #16 go_router 18.2.0 (`f6699c2`), #19 sentry_flutter 10.8.0 with sentry 10.8.0 (`51cc1c8`). Each
+    lock file moved only its PR's packages. PLAN §4 and this file's dependency list follow; ADR-0002, ADR-0003 and
+    ADR-0026 got dated notes, their texts unchanged.
+  - **#16** was closed by Dependabot itself: after PR #12's merge its job saw go_router 18.2.1 (2026-12-14) inside
+    its 3-day cooldown, fell back to 18.1.5 as "latest", and closed the PR as up to date. Nothing was wrong with
+    18.2.0, so it's applied.
+  - **#18 sqlite3 3.9.3 is not applied.** Its hook downloads other prebuilt libraries: `releaseTag` `sqlite3-3.9.3`,
+    and every `libsqlite3mc.*` hash in `lib/src/hook/asset_hashes.dart` changed (arm64 Android: `3ab76d9f…` →
+    `a50c9218…`, 2,151,792 → 2,196,200 bytes). Both arm64 files were downloaded and their hashes checked. Same
+    SQLite (source ID `2026-10-16 14:45:20 555e07ef…`), same SQLite3 Multiple Ciphers 2.7.1, the same 56 compile
+    options and the same six ciphers. What changes: the build ("remove unused functions" and control flow guards,
+    per its changelog), which drops the exports `sqlite3_key`, `sqlite3_rekey`, `sqlite3mc_cipher_count`,
+    `sqlite3mc_cipher_index`, `sqlite3mc_cipher_name_copy`, `sqlite3mc_register_cipher`, `sqlite3mc_vfs_destroy` and
+    `sqlite3mc_vfs_shutdown` (the app keys with `PRAGMA key`, not those). Waits for the owner, and a phone check
+    that a database made by 3.9.2 opens with 3.9.3.
+  - **#19's Android libraries** (devRelease runtime classpath, 81 before and after, none added or removed; all MIT):
+    `io.sentry:sentry`, `sentry-android`, `-core`, `-ndk`, `-replay` and `sentry-bom` 8.66.0 → 8.68.0,
+    `sentry-native-ndk` 0.17.6 → 0.17.7.
+  - Checks: mobile format, analyze clean, generated code unchanged (build_runner, gen-l10n, swagger_parser), **963
+    passed, 12 skipped**, coverage gate 99.7%; goldens 440 in Docker, none changed; dev debug APK builds; the release
+    APK passes `check_apk_abis.sh` (three ABIs, six libraries each), the 16 KB check (12 libraries) and
+    `check_manifest_reach.sh` (minSdk 24); `--tags api` against compose 8 passed. Backend: build 0 warnings, format,
+    unit 671, architecture 10, licences and vulnerabilities clean; the image; Trivy 0.77.0 with CI's flags, 0 in all
+    four targets; integration **343 passed, 0 failed, 0 skipped**; compose up healthy, config `0.1.0`; the migration
+    bundle again (nothing applied, 155 currencies); down. Scripts: `check_scripts_test.sh` 52, `ci_tools_test.sh` 11,
+    `ci_changes_test.sh` 22, `check_invisible_chars_test.sh` 20.
+  - **A commit went in before its test run was read**: `12afcd9` (uuid). The run had named a path that doesn't exist;
+    the right paths, run after, passed (434, 4 skipped), so the commit stands.
 - **2026-12-16** (2C push 7: the owner's stop C2 review, seven fixes, and the 2C close-out)
   - MCR digests at the start: aspnet `d423e62c…` and SDK `8e275ae1…`, both as pinned. `main` at `7a697cf` (PR #21,
     merged by the owner): CI #58 and security #77 green. `main` merged into this branch (`8d1952e`, no conflicts).
