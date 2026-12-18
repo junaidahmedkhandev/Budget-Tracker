@@ -2205,7 +2205,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | unorm_dart | 0.3.4 | MIT | NFKC for norm-v1 (Unicode 18 data) | 1 |
 | meta | 1.19.0 | BSD-3-Clause | `@immutable` for pure-Dart value types; the version Flutter pins | 1 |
 | flutter_riverpod / riverpod_annotation | 3.5.0 / 4.0.8 | MIT | State and dependency injection | 1 |
-| go_router | 18.1.5 | BSD-3-Clause | Routing (no `package:flutter/material.dart` import, so no compatibility bridge; R15) | 1 |
+| go_router | 18.2.0 | BSD-3-Clause | Routing (no `package:flutter/material.dart` import, so no compatibility bridge; R15) | 1 |
 | flutter_localizations (SDK) / intl | SDK / 0.20.3 | BSD-3-Clause | gen-l10n output (Material's own localizations now come from `material_ui`) | 1 |
 | dio | 5.11.1 | MIT | HTTP (remote config in 11.3) | 1 |
 | drift / sqlite3 | 2.36.0 / 3.9.2 | MIT / MIT | Local database (11.2); sqlite3 with `source: sqlite3mc` (D1) | 1 |

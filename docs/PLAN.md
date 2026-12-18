@@ -498,7 +498,7 @@ test-vector catalog test checks the `schema.json` rules itself.
 | material_ui | 1.12.0 | BSD-3-Clause | Material widgets, now a standalone package (since Flutter 3.47); our design system is built on it |
 | flutter_riverpod / riverpod_annotation | 3.5.0 / 4.0.8 | MIT | State and dependency injection |
 | riverpod_generator (dev) / riverpod_lint | 4.0.10 / 3.2.0 | MIT | Code generation and lints. riverpod_lint is an analyzer plugin, enabled under `plugins:` in `analysis_options.yaml`, not a pub dependency (Phase 1) |
-| go_router | 18.1.5 | BSD-3-Clause | Routing, deep links |
+| go_router | 18.2.0 | BSD-3-Clause | Routing, deep links |
 | dio | 5.11.1 | MIT | HTTP |
 | drift / drift_dev (dev) | 2.36.0 / 2.36.0 | MIT | Local database, migrations, FTS5 |
 | sqlite3 | 3.9.2 | MIT | SQLite3MultipleCiphers through the build hook (D1); the SQLite3MultipleCiphers license is checked in the Phase 1 spike |
