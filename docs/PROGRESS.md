@@ -5,14 +5,16 @@
 - **Current state (2026-12-18): 2D (onboarding) has started** on `phase-2-app-onboarding`, created from `main` at
   `4b35b53` (the merge of PR #22, the Dependabot branch `build/deps-2026-12`; `main`'s CI #62 and security #81 green).
   **The 2D plan was approved by the owner on 2026-12-18**, with answers and additions: it's under "2D plan" below,
-  and its progress table is "2D progress". **Push 1 is the plan and the records** (docs only).
+  and its progress table is "2D progress". **Push 1** (the plan and the records, draft PR #24) was approved;
+  **push 2** (local data, Drift schema 2) is pushed and waits for the owner's review.
 - **2A, 2B and 2C are merged**: 2B1 as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`), 2C as PR #12 (`12f0c36`). The
   rebuilt aspnet image is PR #21 (`7a697cf`), the Dependabot updates PR #22 (`4b35b53`).
-- **Next step**: the owner reviews push 1. After that:
-  1. **`build/deps-2026-12b`** from `main`, one `build(deps)` commit per Dependabot PR: #13 Mailpit v1.35.1, #14
-     SeaweedFS 4.58, #23 Scalar.AspNetCore 3.6.0 + MailKit 5.1.1 + AWSSDK.S3 4.1.100.1, #18 sqlite3 3.9.3. The
-     owner opens its PR. #18's phone check opens 2D's stop B ("2D plan", "The Dependabot branch").
-  2. 2D push 2 (local data). **Stop A** (before push 4): the owner gives the PostHog project key (`phc_…`, public).
+- **`build/deps-2026-12b` is PR #25** (Mailpit v1.35.1, SeaweedFS 4.58, Scalar.AspNetCore 3.6.0 + MailKit 5.1.1 +
+  AWSSDK.S3 4.1.100.1, sqlite3 3.9.3), opened by the owner. **It isn't merged before #18's phone check**, which opens
+  2D's stop B ("2D plan", "The Dependabot branch").
+- **Next step**: the owner reviews push 2. Then push 3 (onboarding, the guard, guest mode, the Settings rows, the
+  Transactions label, goldens). **Stop A** (before push 4): the owner gives the PostHog project key (`phc_…`,
+  public).
 - **Watch: Home's memory**, measured again at the end of 2D with `tool/memory_check.ps1` (owner, 2026-12-16): 92.8 MiB in
   Phase 1, 99 at stop C, 104 at stop C2, of a 110 MiB budget (`Code` +4.1 and `Private Other` +4.0 are most of it).
 - **Open item: the "Transactions" tab label wraps** as "Transaction / s" at 360 dp (English; seen in the goldens,
@@ -53,6 +55,25 @@
 | Push | Contents | Local checks | CI |
 |---|---|---|---|
 | 1 | The approved 2D plan (below) and its records: the PostHog project (fact A), ADR-0004's amendment (our own client on capture v1, legacy `/batch/` as the fallback), PLAN §4.3 (`posthog_flutter` "Not used (2D)"), §14.1 (the project, the transport, the `lib/` scan test as the CI rule), §19 Phase 2 items 6 and 9, Phase 3 item 5 and Phase 4 item 12, §20 and §21.2. MCR digests unchanged at the start (`d423e62c…`, `75e4e163…`) | the invisible-character check, `ci_changes_test.sh` | see the log |
+| 2 | Local data, Drift schema 2: `user_settings`, `consent_records`, `sync_queue` (PLAN §8's columns and indexes) and `analytics_events`, with the server's value checks; the 1 → 2 step from `make-migrations`, with a data test. The local owner ID (`guest.id`, UUIDv4) and `telemetry.install_date`, made by `LocalData.prepare` before the first frame, which also moves schema 1's `ui.language` into `user_settings`. `SyncQueueWriter` (create and update, §8.1's coalescing), `UserSettingsRepository` (row and entry in one transaction), `ConsentLog` (`draft-2026-12`), the settings controller, `AppLocale` on it, and `moneyFormatOptionsProvider`. Decisions under "2D push 2". MCR digests unchanged | format, analyze, generated code, `flutter test` (1,015), the coverage gate (99.7%), goldens in Docker (byte-identical) and the dry run, the invisible-character check, the script suites | see the log |
+
+**2D push 2: decisions and what to know**
+- **The language moves at startup, not in the migration.** The plan said the 1 → 2 migration moves `ui.language`
+  into `user_settings`. It's `LocalData.prepare` (every start, before the first frame, one transaction) instead:
+  new and upgraded databases take the same path, and the new row gets its UUIDv5 ID, its timestamps and its
+  `create` entry from the same code as every later change. The migration only creates the tables and indexes.
+- **The install date of an install from before 2D** is the date of its first start after the update (nothing
+  older records it), so `days_since_install` counts from there.
+- **No `user_settings` row until the first change.** The defaults apply until then, and the language falls back to
+  the phone's, as before. The first change (or the language move) creates the row and its `create` entry.
+- **The queue writer** handles what 2D writes: `create` and `update`, with create + update and update + update
+  coalescing. Any other case (an entry in a batch, a queued delete or restore) gets a new entry, which is always
+  correct. Sets (`add`/`remove`), deletes and restores come with the first entities that have them; Phase 3 reruns
+  the writer against its `sync/*` vectors (risk R7).
+- **Value checks** are table constraints (Drift warns on column checks written with the column's own getter).
+- **Tests set the language** with `createTestContainer(language:)` / `pumpApp(language:)`; `testLocalOwnerId` is
+  the owner ID they run as. The startup tests still write `ui.language`, which now covers the move end to end.
+- No new dependencies and no new user-facing strings (nothing for the Urdu review).
 
 ### 2D plan (approved by the owner on 2026-12-18, with answers and additions)
 
@@ -2898,6 +2919,18 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-19** (2D push 2, branch `phase-2-app-onboarding`)
+  - MCR digests at the start: aspnet `d423e62c…` as pinned, SDK `75e4e163…`: unchanged, nothing pinned.
+  - PR #25 (`build/deps-2026-12b`): security and CI read with `gh` and reported; the owner holds it until #18's
+    phone check at stop B.
+  - Drift schema 2 and the local data ("2D progress" row 2, "2D push 2"). `make-migrations` wrote
+    `drift_schema_v2.json`, `app_database.steps.dart` and the generated schema helpers (which now carry row
+    classes, used by the new data test).
+  - Checks: format and analyze clean; `flutter test` 1,015 passed (452 skipped: the Linux-only goldens and the
+    usual 12); coverage gate 99.7% of 354 lines; goldens rendered in Docker came out byte-identical (only the two
+    golden test sources changed); the dry run passed. Invisible characters OK (487 files) and its tests 20/0; `ci_changes` 22/0; `check_scripts_test` 52/0 and `ci_tools_test` 11/0 in an `ubuntu:24.04` container (Git Bash has no `unzip`). No backend change, so no backend Docker checks; the auth layer
+    is unchanged, so no `--tags api` run.
 
 - **2026-12-18** (2D push 1, branch `phase-2-app-onboarding` from `main` at `4b35b53`)
   - **The start**: `main` was pulled (PR #22 merged; CI #62 and security #81 green). MCR digests at the start:
