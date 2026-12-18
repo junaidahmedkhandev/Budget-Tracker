@@ -521,7 +521,7 @@ test-vector catalog test checks the `schema.json` rules itself.
 | clock | 1.1.3 | Apache-2.0 | Injected clock |
 | unorm_dart | 0.3.4 | MIT | Unicode NFKC for text normalization (§6.12); Dart's core library has no normalization |
 | collection | 1.19.1 | BSD-3-Clause | Utilities |
-| sentry_flutter | 10.7.0 | MIT | Crash reporting |
+| sentry_flutter | 10.8.0 | MIT | Crash reporting |
 | posthog_flutter | 6.2.0 | MIT | Analytics (verify in Phase 2 that 6.x is no longer marked experimental; otherwise use the latest 5.x) |
 | google_sign_in | 7.2.0 | BSD-3-Clause | Google sign-in through Credential Manager; its Android libraries are under the Android SDK License (ADR-0030) |
 | package_info_plus / device_info_plus | 10.2.2 / 13.3.0 | BSD-3-Clause | App version (forced update), device name (sessions) |

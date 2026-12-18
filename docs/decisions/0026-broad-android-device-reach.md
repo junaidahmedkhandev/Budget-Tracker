@@ -23,6 +23,8 @@ Checked on 2026-12-02, before deciding:
 - **`sentry_flutter` 10.7.0** uses `io.sentry:sentry-android` 8.66.0, whose `sentry-native-ndk` 0.17.6 AAR
   contains `libsentry.so` and `libsentry-android.so` for armeabi-v7a, arm64-v8a, x86 and x86_64. Its own
   `minSdkVersion` is 24.
+  - Note (2026-12-18): `sentry_flutter` is now 10.8.0, with `sentry-android` 8.68.0 and `sentry-native-ndk` 0.17.7
+    (Dependabot's #19, branch `build/deps-2026-12`).
 - No other pinned package ships native code. The pure Kotlin and Java plugins run on every ABI.
 
 ## Decision

@@ -2216,7 +2216,7 @@ Each dependency is added here when it's introduced. Licenses are read from the p
 | Fonts: Inter, Noto Nastaliq Urdu, Noto Naskh Arabic | google/fonts commit `659809e` | OFL-1.1 | Bundled type (PLAN §4.3, §12.2; ADR-0015, ADR-0025); hashes in `mobile/assets/fonts/README.md` | 1 |
 | flutter_lucide | 1.84.0 | MIT (Lucide icons: ISC) | The single icon set (PLAN §4.3, §12) | 1 |
 | url_launcher | 6.3.3 | BSD-3-Clause | Opens the store page from the forced-update screen | 1 |
-| sentry_flutter | 10.7.0 | MIT | Crash reporting (11.4; ADR-0003) | 1 |
+| sentry_flutter | 10.8.0 | MIT | Crash reporting (11.4; ADR-0003) | 1 |
 | build_runner / riverpod_generator / drift_dev (dev) | 2.17.1 / 4.0.10 / 2.36.0 | BSD-3-Clause / MIT / MIT | Code generation; the set resolves with analyzer 14.7.0, build 5.0.0, source_gen 4.3.1, dart_style 3.1.14, as PLAN §4.3 expects | 1 |
 | swagger_parser (dev) | 2.4.0 | MIT | DTOs from `openapi.json` (D6) | 1 |
 | mocktail (dev) | 1.0.5 | MIT | Test doubles | 1 |
