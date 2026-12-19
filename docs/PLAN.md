@@ -2212,6 +2212,16 @@ The app icon, store screenshots and feature graphic follow the chosen direction 
   CI fails on any `capture(` call outside `core/analytics`. **That rule is a test** (2D): it scans `lib/`
   and fails on `capture(`, the transport or the PostHog host outside `lib/core/analytics`, and CI runs it
   with `flutter test`.
+  - **How it holds** (2D push 4): features report through named methods on `Analytics`
+    (`signedIn`, `languageChanged`, …), so `capture(` appears only in the module. The crash backend's own
+    `capture` was renamed `report`, so the rule needs no exception. The test also fails if one of its patterns
+    stops matching inside the module (it can't pass by matching nothing).
+  - **Only the events a phase wires exist.** 2D has the six it sends (`onboarding_completed`, `app_opened`,
+    `sign_up_completed`, `sign_in_completed`, `settings_changed` for language, number grouping and crash
+    reporting, `forced_update_shown`); each later event arrives with its feature, and its row in the table test.
+  - **The key in the secret scan**: gitleaks' `generic-api-key` reports the dev key by its entropy.
+    `.gitleaks.toml` keeps every default rule and allows only that rule, in `mobile/config/*.json`, for a
+    `phc_…` value; `phx_`, `phs_` and anything else there are still reported.
 - **Never sent**: amounts, balances, notes, payees, custom names (accounts, categories, tags, books),
   notification or SMS text, emails, IDs of rows.
 

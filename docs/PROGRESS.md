@@ -7,14 +7,16 @@
   **The 2D plan was approved by the owner on 2026-12-18**, with answers and additions: it's under "2D plan" below,
   and its progress table is "2D progress". **Pushes 1 and 2** (the plan and the records, draft PR #24; local data,
   Drift schema 2) were approved; **push 3** (onboarding, the guard, guest mode, the Settings rows, the
-  Transactions label, goldens) is pushed and waits for the owner's review.
+  Transactions label, goldens) was approved, and stop A done (the PostHog key in `config/dev.json`). **Push 4**
+  (analytics, and the owner's Urdu fixes) is pushed and waits for the owner's review.
 - **2A, 2B and 2C are merged**: 2B1 as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`), 2C as PR #12 (`12f0c36`). The
   rebuilt aspnet image is PR #21 (`7a697cf`), the Dependabot updates PR #22 (`4b35b53`).
 - **`build/deps-2026-12b` is PR #25** (Mailpit v1.35.1, SeaweedFS 4.58, Scalar.AspNetCore 3.6.0 + MailKit 5.1.1 +
   AWSSDK.S3 4.1.100.1, sqlite3 3.9.3), opened by the owner. **It isn't merged before #18's phone check**, which opens
   2D's stop B ("2D plan", "The Dependabot branch").
-- **Next step**: the owner reviews push 3. Then **stop A** (before push 4): the owner gives the PostHog project key
-  (`phc_…`, public), which goes into `config/dev.json`. Then push 4 (analytics).
+- **Next step**: the owner reviews push 4. Then push 5: entitlements, the maintenance and notice overlays,
+  `integration_test/onboarding_flow_test.dart` and the `memory_check.ps1` change; then **stop B**, the phone session
+  ("2D plan", "Pushes and stops").
 - **Watch: Home's memory**, measured again at the end of 2D with `tool/memory_check.ps1` (owner, 2026-12-16): 92.8 MiB in
   Phase 1, 99 at stop C, 104 at stop C2, of a 110 MiB budget (`Code` +4.1 and `Private Other` +4.0 are most of it).
 - **Open item: the "Transactions" tab label wraps** as "Transaction / s" at 360 dp (English; seen in the goldens,
@@ -58,6 +60,57 @@
 | 1 | The approved 2D plan (below) and its records: the PostHog project (fact A), ADR-0004's amendment (our own client on capture v1, legacy `/batch/` as the fallback), PLAN §4.3 (`posthog_flutter` "Not used (2D)"), §14.1 (the project, the transport, the `lib/` scan test as the CI rule), §19 Phase 2 items 6 and 9, Phase 3 item 5 and Phase 4 item 12, §20 and §21.2. MCR digests unchanged at the start (`d423e62c…`, `75e4e163…`) | the invisible-character check, `ci_changes_test.sh` | see the log |
 | 2 | Local data, Drift schema 2: `user_settings`, `consent_records`, `sync_queue` (PLAN §8's columns and indexes) and `analytics_events`, with the server's value checks; the 1 → 2 step from `make-migrations`, with a data test. The local owner ID (`guest.id`, UUIDv4) and `telemetry.install_date`, made by `LocalData.prepare` before the first frame, which also moves schema 1's `ui.language` into `user_settings`. `SyncQueueWriter` (create and update, §8.1's coalescing), `UserSettingsRepository` (row and entry in one transaction), `ConsentLog` (`draft-2026-12`), the settings controller, `AppLocale` on it, and `moneyFormatOptionsProvider`. Decisions under "2D push 2". MCR digests unchanged | format, analyze, generated code, `flutter test` (1,015), the coverage gate (99.7%), goldens in Docker (byte-identical) and the dry run, the invisible-character check, the script suites | see the log |
 | 3 | Four commits. **`0b85871`**: onboarding steps 1–4 and 7 (`lib/features/onboarding`: language, currency with the searchable list and eight Urdu names, number format with live samples, account, "Help improve the app"); the onboarding guard after forced update (`Routes.beforeOnboarding`); guest mode (the "Not backed up" `HeaderChip` on the four tabs and its sheet; `GuestAllowListInterceptor`, first in the API client, refusing a signed-out call that isn't public as `guest_call_refused`); Settings' Number format row and "Help improve the app" switch (one consent record per change); `AnalyticsConsent`, `ChosenCurrency`, `OnboardingCompleted`, `currencyTableProvider`; `ChoiceTile` and `HeaderChip` in the gallery; 35 new strings. **`0e33534`**: the Transactions label (its own commit). **`317fc44`**: Lucide's X for full-screen dialogs. **`d5394db`**: the goldens. Decisions under "2D push 3". MCR digests unchanged | format, analyze, generated code, `flutter test` (1,082), the coverage gate (99.7%), goldens in Docker (536) and the dry run, **`--tags api` against compose (9)**, the invisible-character check, the script suites | see the log |
+| 4 | Three commits. **`6b0ed1b`**: stop A, the PostHog project key in `config/dev.json` (`POSTHOG_PROJECT_KEY`; staging and prod empty), `AppConfig` accepting only `phc_…` or empty, `.gitleaks.toml`'s narrow exception, and the Google config error's lost interpolations. **`f15d33a`**: the owner's three Urdu fixes and the 14 RTL goldens that show them. **`f7a9c3a`**: the analytics client (`lib/core/analytics`: events, queue, capture v1 transport, `Analytics`, providers), its wiring (startup step 3, sign-ins, Settings, onboarding, forced update), `AnalyticsConsent` moved to `core/analytics`, the crash backend's `capture` renamed `report`, `readOsMajor`, and the tests. Decisions under "2D push 4". MCR digests unchanged | format, analyze, generated code, `flutter test` (1,152), the coverage gate (99.7%), goldens in Docker (536; 14 changed) and the dry run, **`--tags api` against compose (9)**, **gitleaks 8.30.1 over the history (301 commits, none)**, the invisible-character check, the script suites | see the log |
+
+**2D push 4: decisions and what to know**
+- **Stop A** (owner, 2026-12-19): the "Kitaab dev" project key is `POSTHOG_PROJECT_KEY` in `mobile/config/dev.json`;
+  `staging.json` and `prod.json` have it empty until Phase 4. It's public (it ships in the app). `AppConfig` accepts
+  only `phc_…` or empty, and its error never quotes the refused value. Tests and CI pass no defines, so no key, and
+  every test's transport is a fake.
+- **The secret scan**: gitleaks' `generic-api-key` reports the dev key by its entropy (checked locally with
+  gitleaks 8.30.1, CI's version). **`.gitleaks.toml`** keeps every default rule and allows only that rule, only in
+  `mobile/config/*.json`, only for a `phc_…` value. Checked both ways: the real `dev.json` passes; a `phx_…` value in
+  a config and a `phc_…` value in another file are still reported (PLAN §14.1).
+- **The client** (`lib/core/analytics`): our own on capture v1 (ADR-0004 amendment). The body is gzipped and every
+  required header is sent (`PostHog-Request-Id` the same on every retry, `-Attempt` from 1, `-Request-Timestamp`,
+  `-Sdk-Info: kitaab/<version>`). The queue is the `analytics_events` table (1,000 at most, the oldest dropped).
+  It flushes at 20 events, every 30 s in the foreground, and when the app is hidden. A batch holds at most 50 events.
+- **What the answers do**:
+  - **Delivered**: each event's `drop`/`warning`/`ok` removes it. Its `retry`, or an event missing from
+    `results`, keeps it for the next attempt.
+  - **Retry**: 404, 408, 429 (honouring `Retry-After`), 5xx and network errors keep the batch. The backoff is 30 s
+    doubling to 10 min, with up to 25 % jitter.
+  - **Dropped**: any other status drops the batch (only the status is printed, in debug builds). A batch is also
+    dropped after 10 attempts.
+- **Opt-out** bumps a generation: a flush or an event in flight when the user says no is dropped, never re-queued.
+  `launch(consented: false)` at startup also removes an install ID and queue left by an opt-out that didn't finish.
+- **Only 2D's six events exist** in the sealed hierarchy; later ones come with their features (PLAN §14.1). Features
+  report through named methods on `Analytics`, so `capture(` appears only in the module. **The crash backend's
+  `capture` is now `report`**, so the scan rule needs no exception.
+- **`AnalyticsConsent` moved** from `core/settings` to `core/analytics`; choosing yes starts the client, and no stops it.
+- **Event choices**:
+  - **`settings_changed`** comes from the controllers, only when the value changes. Before consent it's a no-op, so
+    onboarding's own choices (language, number format) aren't sent.
+  - **`sign_up_completed`**: Create account's automatic sign-in counts as a sign-up, and so does a Google sign-in
+    that created the account (the server's `isNewAccount`). `from_guest` is true when onboarding was already
+    complete before the sign-up.
+  - **`onboarding_completed.auth_method`** names the sign-in made during onboarding (kept in memory only), and is
+    left out when a signed-in user's method isn't known in this run.
+  - **`forced_update_shown`** is sent once per app session, also when analytics starts after the screen showed.
+  - **`app_opened`**: `cold_start: true` at launch (startup step 3, after the session); `false` when the app comes
+    back from hidden, not from "inactive" (pulling down the notification shade doesn't count).
+- **`os_major`** comes from `device_info_plus` (already a dependency) on Android; it's left out when unknown.
+  `days_since_install` counts from `telemetry.install_date`, capped at 365.
+- **Fixed on the way**: `AppConfig`'s Google client error had lost its interpolations (it now names the expected
+  suffix and the config file); a test covers it.
+- **Tests**: the §14.3 table test; the transport against the documented formats (URL, headers, gunzipped body,
+  results, every status); the client (consent gate, no key, install ID v4 kept, deleted and renewed, common
+  properties, flush, batch, retry with the same request ID, backoff and `Retry-After`, per-event retry, drops,
+  attempts, opt-out in flight, the queue cap); the `lib/` scan; the app-level flows (onboarding yes and no, the
+  Settings switch both ways, settings and sign-in events, forced update); startup step 3 with and without consent;
+  `os_major`; and the install ID never surviving the crash scrubbing.
+- **Urdu**: the owner's three fixes (`onboardingSignedInAs`, `consentNeverIncluded`, the same phrase in
+  `settingsShareUsage`) are in, under "Urdu reviewed by the owner". No new strings and no new dependencies.
 
 **2D push 3: decisions and what to know**
 - **Only step 3 has a Skip button.** Step 4's "Start without an account" is its skip (PLAN §11.2 wireframe 1), and
@@ -2702,14 +2755,14 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
     کرنسی میں رکھی جائیں گی۔", `onboardingChangeCurrency` "کرنسی تبدیل کریں…", `numberFormatTitle` "نمبروں کا
     انداز", `numberGroupingSouthAsian` "لاکھ اور کروڑ", `numberGroupingInternational` "بین الاقوامی",
     `onboardingAccountTitle` "آپ کا اکاؤنٹ", `onboardingAccountBody` "جب تک آپ بیک اپ نہ کریں، آپ کا ڈیٹا اسی
-    فون پر رہتا ہے۔", `onboardingStartWithoutAccount` "اکاؤنٹ کے بغیر شروع کریں", `onboardingSignedInAs` "{email}
-    سے سائن اِن ہیں";
+    فون پر رہتا ہے۔", `onboardingStartWithoutAccount` "اکاؤنٹ کے بغیر شروع کریں", and `onboardingSignedInAs`
+    (reworded by the owner, under "Urdu reviewed by the owner");
   - consent: `onboardingConsentTitle` "ایپ کو بہتر بنانے میں مدد کریں" (also the Settings row's title),
-    `onboardingConsentQuestion` "کیا آپ استعمال کے گمنام اعداد و شمار شیئر کریں گے؟", `consentNeverIncluded` "رقم،
-    نوٹس، نام یا پیغامات کبھی نہیں۔", `onboardingConsentYes` "ہاں، شیئر کریں", `onboardingConsentNo` "نہیں، شکریہ",
+    `onboardingConsentQuestion` "کیا آپ استعمال کے گمنام اعداد و شمار شیئر کریں گے؟", `consentNeverIncluded`
+    (the owner's wording, below), `onboardingConsentYes` "ہاں، شیئر کریں", `onboardingConsentNo` "نہیں، شکریہ",
     `onboardingCrashReportsOn` "خرابیاں ٹھیک کرنے کے لیے کریش رپورٹس آن ہیں؛ آپ انہیں سیٹنگز میں بند کر سکتے ہیں۔",
     `onboardingCrashReportsOff` "کریش رپورٹس بند ہیں؛ آپ انہیں سیٹنگز میں آن کر سکتے ہیں۔", `settingsShareUsage`
-    "استعمال کے گمنام اعداد و شمار شیئر کریں۔ رقم، نوٹس، نام یا پیغامات کبھی نہیں۔";
+    "استعمال کے گمنام اعداد و شمار شیئر کریں۔" (its second sentence is the owner's, below);
   - the currency list: `currencyPickerTitle` "کرنسی منتخب کریں", `currencyPickerSearch` "نام یا کوڈ سے تلاش کریں",
     `currencyPickerNone` "کوئی کرنسی نہیں ملی", and the eight names (owner's answer 7): `currencyNamePkr` "پاکستانی
     روپیہ", `currencyNameUsd` "امریکی ڈالر", `currencyNameEur` "یورو", `currencyNameGbp` "برطانوی پاؤنڈ",
@@ -2742,6 +2795,10 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
 
 ## Urdu reviewed by the owner
 
+- `mobile/l10n/app_ur.arb` (Phase 2, 2D), **worded by the owner on 2026-12-19** (in 2D push 4):
+  `onboardingSignedInAs` "آپ {email} سے سائن اِن ہیں"; `consentNeverIncluded` "رقم، نوٹ، نام یا پیغامات کبھی
+  شامل نہیں ہوتے۔" ("نوٹس" read as "notices"), and the same sentence after `settingsShareUsage`'s first one. The
+  other 2D strings still wait, under "Machine-drafted Urdu awaiting native review".
 - `backend/src/Kitaab.Infrastructure/Email/Templates/ur.json` (Phase 2, 2A), **reviewed by the owner on
   2026-12-07**: all six account emails (verify, already registered, password-reset link, finish sign-up,
   new sign-in with its "آلے کا نام" label, password was reset), subjects and bodies, including the five
@@ -2831,6 +2888,7 @@ See PLAN §20 for the full timeline with costs. The steps for Phase 1 are under 
 - **2D stop A: the PostHog project key** (`phc_…`; public, it ships in the app). The project is set up (owner,
   2026-12-18; "2D plan"). The key goes into `mobile/config/dev.json` as `POSTHOG_PROJECT_KEY`; staging and prod
   stay empty until Phase 4. Never needed: a personal API key (`phx_…`) or anything under "Project secret API keys".
+  **Done** (2026-12-19, stop A): in `dev.json`; staging and prod empty.
 - **Before Phase 3's first Play upload**: the app name, the domain and the real application ID (hard
   deadline, ADR-0016 amendment); the Google clients are then replaced.
 
@@ -2979,6 +3037,20 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-19** (2D push 4, branch `phase-2-app-onboarding`)
+  - MCR digests at the start: aspnet `d423e62c…` as pinned, SDK `75e4e163…`: unchanged, nothing pinned.
+  - Stop A: the PostHog project key in `config/dev.json` (`6b0ed1b`); the owner's Urdu fixes (`f15d33a`); the
+    analytics client and its wiring (`f7a9c3a`): "2D progress" row 4, "2D push 4".
+  - Checks: format and analyze clean (again after the Docker golden run and `flutter pub get`); build_runner and
+    gen-l10n current; `flutter test --coverage --exclude-tags golden` 1,152 passed (13 skipped); coverage gate 99.7%
+    of 354 lines; goldens rendered in Docker (536; the 14 RTL images with the reworded Urdu changed) and the dry run.
+    **`--tags api` against compose** (`--profile api`, a fresh api container): 9 passed; compose down afterwards.
+    **gitleaks 8.30.1** (CI's version, in its image): it reported the dev key under `generic-api-key` before
+    `.gitleaks.toml`; with it, the history (301 commits) is clean, and a `phx_…` value in a config or a `phc_…` value
+    elsewhere is still reported. Invisible characters OK (520 files) and its tests 20/0; `ci_changes` 22/0;
+    `check_scripts_test` 52/0 and `ci_tools_test` 11/0 in an `ubuntu:24.04` container. No backend change, so no
+    backend Docker checks.
 
 - **2026-12-19** (2D push 3, branch `phase-2-app-onboarding`)
   - MCR digests at the start: aspnet `d423e62c…` as pinned, SDK `75e4e163…`: unchanged, nothing pinned.
