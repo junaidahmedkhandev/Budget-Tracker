@@ -7,6 +7,7 @@ import 'package:kitaab/app/routes.dart';
 import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/design_system/components/building_blocks.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
+import 'package:kitaab/features/account/presentation/guest_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The More tab: Settings, and the component gallery in dev builds.
@@ -17,7 +18,10 @@ class MoreScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.navMore)),
+      appBar: AppBar(
+        title: Text(l10n.navMore),
+        actions: const [GuestIndicator()],
+      ),
       body: ListView(
         children: [
           SettingsTile(

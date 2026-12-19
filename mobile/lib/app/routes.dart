@@ -19,6 +19,7 @@ import 'package:kitaab/features/app_start/presentation/restore_from_account_scre
 import 'package:kitaab/features/app_start/presentation/set_aside_data_screen.dart';
 import 'package:kitaab/features/entry/presentation/add_transaction_screen.dart';
 import 'package:kitaab/features/home/presentation/home_screen.dart';
+import 'package:kitaab/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:kitaab/features/reports/presentation/reports_screen.dart';
 import 'package:kitaab/features/settings/presentation/more_screen.dart';
 import 'package:kitaab/features/settings/presentation/settings_screen.dart';
@@ -62,10 +63,28 @@ abstract final class Routes {
 
   /// Dev flavor only.
   static const gallery = '/dev/gallery';
+
+  /// Onboarding (PLAN §11.2 wireframe 1), until it is finished.
+  static const onboarding = '/onboarding';
+
+  /// The screens that open before onboarding is finished (2D plan §3): the
+  /// sign-in chain (onboarding's account step opens it), the email-link
+  /// screens, "Account deleted", and the screen after "Set aside and sign
+  /// in". The forced-update screen comes before them all (its own guard).
+  static final Set<String> beforeOnboarding = {
+    signIn,
+    createAccount,
+    forgotPassword,
+    checkEmail,
+    pasteLink,
+    accountDeleted,
+    restoreFromAccount,
+    for (final page in EmailLinkPage.values) page.route,
+  };
 }
 
-/// The redirect guards, in order (PLAN §3.4): forced update, then onboarding
-/// (Phase 2), then app lock (Phase 2). Each returns a location to send the
+/// The redirect guards, in order (PLAN §3.4): forced update, then onboarding,
+/// then app lock (Phase 2). Each returns a location to send the
 /// user to, or null to let the navigation through.
 typedef RouteGuard = String? Function(GoRouterState state);
 
@@ -195,6 +214,7 @@ GoRouter buildRouter({
       ),
       for (final page in EmailLinkPage.values)
         _page(rootNavigatorKey, page.route, EmailLinkScreen(page: page)),
+      _page(rootNavigatorKey, Routes.onboarding, const OnboardingScreen()),
       ...extraRoutes,
     ],
   );

@@ -8,21 +8,24 @@ part of 'api_client.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The HTTP client for the API. Timeouts suit slow prepaid connections. It
-/// sends the device headers, then the session's access token
+/// The HTTP client for the API. Timeouts suit slow prepaid connections. A
+/// guest's call that isn't public stops first ([GuestAllowListInterceptor]);
+/// then it sends the device headers, then the session's access token
 /// ([AuthInterceptor]). Nothing logs requests or bodies (2C plan §3).
 
 @ProviderFor(apiClient)
 final apiClientProvider = ApiClientProvider._();
 
-/// The HTTP client for the API. Timeouts suit slow prepaid connections. It
-/// sends the device headers, then the session's access token
+/// The HTTP client for the API. Timeouts suit slow prepaid connections. A
+/// guest's call that isn't public stops first ([GuestAllowListInterceptor]);
+/// then it sends the device headers, then the session's access token
 /// ([AuthInterceptor]). Nothing logs requests or bodies (2C plan §3).
 
 final class ApiClientProvider extends $FunctionalProvider<Dio, Dio, Dio>
     with $Provider<Dio> {
-  /// The HTTP client for the API. Timeouts suit slow prepaid connections. It
-  /// sends the device headers, then the session's access token
+  /// The HTTP client for the API. Timeouts suit slow prepaid connections. A
+  /// guest's call that isn't public stops first ([GuestAllowListInterceptor]);
+  /// then it sends the device headers, then the session's access token
   /// ([AuthInterceptor]). Nothing logs requests or bodies (2C plan §3).
   ApiClientProvider._()
     : super(
@@ -57,4 +60,4 @@ final class ApiClientProvider extends $FunctionalProvider<Dio, Dio, Dio>
   }
 }
 
-String _$apiClientHash() => r'6b364af830be36248ad690727b41b67c0e29f1f1';
+String _$apiClientHash() => r'3161d53484c5d0d543428cfb0aa483719eb914ec';

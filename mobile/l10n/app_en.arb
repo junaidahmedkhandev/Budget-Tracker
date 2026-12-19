@@ -1099,5 +1099,152 @@
   "setAsideFailed": "That didn't work. Try again.",
   "@setAsideFailed": {
     "description": "Set-aside data: listing or deleting failed."
+  },
+  "actionSkip": "Skip",
+  "@actionSkip": {
+    "description": "Button that skips an optional onboarding step."
+  },
+  "onboardingStep": "Step {current} of {total}",
+  "@onboardingStep": {
+    "description": "Onboarding: which step this is.",
+    "placeholders": {
+      "current": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "onboardingLanguageTitle": "Choose your language",
+  "@onboardingLanguageTitle": {
+    "description": "Onboarding step 1: title above English and Urdu."
+  },
+  "onboardingCurrencyTitle": "Your currency",
+  "@onboardingCurrencyTitle": {
+    "description": "Onboarding step 2: title."
+  },
+  "onboardingCurrencyBody": "Your amounts are kept in this currency.",
+  "@onboardingCurrencyBody": {
+    "description": "Onboarding step 2: what the currency is for."
+  },
+  "onboardingChangeCurrency": "Change currency…",
+  "@onboardingChangeCurrency": {
+    "description": "Onboarding step 2: opens the list of currencies."
+  },
+  "currencyPickerTitle": "Choose a currency",
+  "@currencyPickerTitle": {
+    "description": "Title of the searchable list of currencies."
+  },
+  "currencyPickerSearch": "Search by name or code",
+  "@currencyPickerSearch": {
+    "description": "Hint of the currency search field."
+  },
+  "currencyPickerNone": "No currency matches",
+  "@currencyPickerNone": {
+    "description": "The currency search found nothing."
+  },
+  "currencyNamePkr": "Pakistani Rupee",
+  "@currencyNamePkr": {
+    "description": "Currency name for PKR (the English matches the currency table)."
+  },
+  "currencyNameUsd": "US Dollar",
+  "@currencyNameUsd": {
+    "description": "Currency name for USD (the English matches the currency table)."
+  },
+  "currencyNameEur": "Euro",
+  "@currencyNameEur": {
+    "description": "Currency name for EUR (the English matches the currency table)."
+  },
+  "currencyNameGbp": "British Pound",
+  "@currencyNameGbp": {
+    "description": "Currency name for GBP (the English matches the currency table)."
+  },
+  "currencyNameAed": "United Arab Emirates Dirham",
+  "@currencyNameAed": {
+    "description": "Currency name for AED (the English matches the currency table)."
+  },
+  "currencyNameSar": "Saudi Riyal",
+  "@currencyNameSar": {
+    "description": "Currency name for SAR (the English matches the currency table)."
+  },
+  "currencyNameCny": "Chinese Yuan",
+  "@currencyNameCny": {
+    "description": "Currency name for CNY (the English matches the currency table)."
+  },
+  "currencyNameInr": "Indian Rupee",
+  "@currencyNameInr": {
+    "description": "Currency name for INR (the English matches the currency table)."
+  },
+  "numberFormatTitle": "Number format",
+  "@numberFormatTitle": {
+    "description": "Onboarding step 3 title, and the Settings row and dialog for digit grouping."
+  },
+  "numberGroupingSouthAsian": "Lakh and crore",
+  "@numberGroupingSouthAsian": {
+    "description": "Digit grouping 12,34,567 (the sample is shown under it)."
+  },
+  "numberGroupingInternational": "International",
+  "@numberGroupingInternational": {
+    "description": "Digit grouping 1,234,567 (the sample is shown under it)."
+  },
+  "onboardingAccountTitle": "Your account",
+  "@onboardingAccountTitle": {
+    "description": "Onboarding step 4: title."
+  },
+  "onboardingAccountBody": "Your data stays on this phone until you choose to back it up.",
+  "@onboardingAccountBody": {
+    "description": "Onboarding step 4: why an account is optional."
+  },
+  "onboardingStartWithoutAccount": "Start without an account",
+  "@onboardingStartWithoutAccount": {
+    "description": "Onboarding step 4: use the app as a guest."
+  },
+  "onboardingSignedInAs": "Signed in as {email}",
+  "@onboardingSignedInAs": {
+    "description": "Onboarding step 4 when already signed in.",
+    "placeholders": {
+      "email": {"type": "String"}
+    }
+  },
+  "onboardingConsentTitle": "Help improve the app",
+  "@onboardingConsentTitle": {
+    "description": "Onboarding step 7 and the Settings switch: the analytics choice (SPEC §2.6)."
+  },
+  "onboardingConsentQuestion": "Share anonymous usage statistics?",
+  "@onboardingConsentQuestion": {
+    "description": "Onboarding step 7: the question."
+  },
+  "consentNeverIncluded": "Never amounts, notes, names or messages.",
+  "@consentNeverIncluded": {
+    "description": "What usage statistics never contain (onboarding step 7, the Settings switch)."
+  },
+  "onboardingConsentYes": "Yes, share",
+  "@onboardingConsentYes": {
+    "description": "Onboarding step 7: agree to usage statistics."
+  },
+  "onboardingConsentNo": "No, thanks",
+  "@onboardingConsentNo": {
+    "description": "Onboarding step 7: refuse usage statistics."
+  },
+  "onboardingCrashReportsOn": "Crash reports are on to help fix bugs; you can turn them off in Settings.",
+  "@onboardingCrashReportsOn": {
+    "description": "Onboarding step 7, when crash reports are on (ADR-0003)."
+  },
+  "onboardingCrashReportsOff": "Crash reports are off; you can turn them on in Settings.",
+  "@onboardingCrashReportsOff": {
+    "description": "Onboarding step 7, when crash reports were turned off before."
+  },
+  "settingsShareUsage": "Share anonymous usage statistics. Never amounts, notes, names or messages.",
+  "@settingsShareUsage": {
+    "description": "Settings: what the Help improve the app switch does."
+  },
+  "guestNotBackedUp": "Not backed up",
+  "@guestNotBackedUp": {
+    "description": "Header indicator while no one is signed in (guest mode)."
+  },
+  "guestBackupTitle": "Your data is only on this phone",
+  "@guestBackupTitle": {
+    "description": "Guest mode sheet: title."
+  },
+  "guestBackupBody": "If this phone is lost or reset, it's gone. Create an account or sign in to back it up.",
+  "@guestBackupBody": {
+    "description": "Guest mode sheet: why to back up."
   }
 }

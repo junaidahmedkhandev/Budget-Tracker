@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/core/design_system/components/amount_keypad.dart';
 import 'package:kitaab/core/design_system/components/amount_text.dart';
 import 'package:kitaab/core/design_system/components/building_blocks.dart';
+import 'package:kitaab/core/design_system/components/choices.dart';
 import 'package:kitaab/core/design_system/components/empty_state.dart';
 import 'package:kitaab/core/design_system/components/list_items.dart';
 import 'package:kitaab/core/design_system/tokens.dart';
@@ -588,5 +589,81 @@ void main() {
       await tester.tap(find.text('Add'));
       expect(selected, 1);
     });
+  });
+
+  group('choices', () {
+    for (final selected in [true, false]) {
+      testWidgets('ChoiceTile is one option of a group, selected: $selected', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        var taps = 0;
+        await pumpComponent(
+          tester,
+          ChoiceTile(
+            title: 'Lakh and crore',
+            subtitle: 'Rs 12,34,567',
+            selected: selected,
+            onTap: () => taps++,
+          ),
+        );
+
+        expect(
+          tester.getSemantics(find.byType(ChoiceTile)),
+          isSemantics(
+            label: 'Lakh and crore\nRs 12,34,567',
+            isButton: true,
+            isInMutuallyExclusiveGroup: true,
+            hasCheckedState: true,
+            isChecked: selected,
+            hasTapAction: true,
+          ),
+        );
+        expect(
+          find.byIcon(selected ? LucideIcons.circle_dot : LucideIcons.circle),
+          findsOneWidget,
+        );
+        await tester.tap(find.byType(ChoiceTile));
+        expect(taps, 1);
+        semantics.dispose();
+      });
+    }
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('HeaderChip: one button with its label, 48 dp at ${scale}x', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        var taps = 0;
+        await pumpComponent(
+          tester,
+          Align(
+            child: HeaderChip(
+              icon: LucideIcons.cloud_off,
+              label: 'Not backed up',
+              warning: true,
+              onTap: () => taps++,
+            ),
+          ),
+          textScale: scale,
+        );
+
+        expect(
+          tester.getSemantics(find.byType(HeaderChip)),
+          matchesSemantics(
+            label: 'Not backed up',
+            isButton: true,
+            hasTapAction: true,
+          ),
+        );
+        expect(
+          tester.getSize(find.byType(HeaderChip)).height,
+          greaterThanOrEqualTo(48),
+        );
+        await tester.tap(find.byType(HeaderChip));
+        expect(taps, 1);
+        semantics.dispose();
+      });
+    }
   });
 }

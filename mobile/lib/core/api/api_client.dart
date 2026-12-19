@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:kitaab/core/api/guest_allow_list.dart';
 import 'package:kitaab/core/auth/auth_interceptor.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/config/app_config.dart';
@@ -57,8 +58,9 @@ class AppRequestInterceptor extends Interceptor {
   }
 }
 
-/// The HTTP client for the API. Timeouts suit slow prepaid connections. It
-/// sends the device headers, then the session's access token
+/// The HTTP client for the API. Timeouts suit slow prepaid connections. A
+/// guest's call that isn't public stops first ([GuestAllowListInterceptor]);
+/// then it sends the device headers, then the session's access token
 /// ([AuthInterceptor]). Nothing logs requests or bodies (2C plan §3).
 @Riverpod(keepAlive: true)
 Dio apiClient(Ref ref) {
@@ -73,6 +75,7 @@ Dio apiClient(Ref ref) {
     ),
   );
   dio.interceptors.addAll([
+    GuestAllowListInterceptor(session: () => ref.read(authSessionProvider)),
     AppRequestInterceptor(
       deviceId: () async {
         final session = ref.read(authSessionProvider);

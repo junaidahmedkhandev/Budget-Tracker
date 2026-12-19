@@ -22,6 +22,19 @@ abstract final class SettingsKeys {
   /// count from their first start after the update.
   static const installDate = 'telemetry.install_date';
 
+  /// When onboarding was finished (an ISO 8601 UTC instant). Until it is
+  /// set, the onboarding guard sends every screen to onboarding (PLAN §3.4).
+  static const onboardingCompletedAt = 'onboarding.completed_at';
+
+  /// The currency chosen in onboarding (ISO 4217), which Phase 3 reads for
+  /// the first book (2D plan §2).
+  static const onboardingCurrency = 'onboarding.currency';
+
+  /// `true` or `false`: the latest analytics choice (SPEC §2.6). Each choice
+  /// is also a consent record (`ConsentLog`). Missing means not asked yet,
+  /// which is no.
+  static const analytics = 'telemetry.analytics';
+
   /// `true` or `false`; crash reporting is on unless turned off (ADR-0003).
   static const crashReporting = 'telemetry.crash_reporting';
 

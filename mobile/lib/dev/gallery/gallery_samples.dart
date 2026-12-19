@@ -3,6 +3,7 @@ import 'package:kitaab/core/design_system/components/amount_keypad.dart';
 import 'package:kitaab/core/design_system/components/amount_text.dart';
 import 'package:kitaab/core/design_system/components/building_blocks.dart';
 import 'package:kitaab/core/design_system/components/centered_scroll_view.dart';
+import 'package:kitaab/core/design_system/components/choices.dart';
 import 'package:kitaab/core/design_system/components/empty_state.dart';
 import 'package:kitaab/core/design_system/components/form_parts.dart';
 import 'package:kitaab/core/design_system/components/list_items.dart';
@@ -226,6 +227,43 @@ abstract final class GallerySamples {
             icon: LucideIcons.trash,
             title: urdu ? 'اکاؤنٹ حذف کریں' : 'Delete account',
             destructive: true,
+            onTap: () {},
+          ),
+        ],
+      ),
+    ),
+    (
+      'ChoiceTile',
+      ({required urdu}) => Column(
+        children: [
+          ChoiceTile(
+            title: urdu ? 'لاکھ اور کروڑ' : 'Lakh and crore',
+            subtitle: 'Rs 12,34,567',
+            selected: false,
+            onTap: () {},
+          ),
+          ChoiceTile(
+            title: urdu ? 'بین الاقوامی' : 'International',
+            subtitle: 'Rs 1,234,567',
+            selected: true,
+            onTap: () {},
+          ),
+        ],
+      ),
+    ),
+    (
+      'HeaderChip',
+      ({required urdu}) => Wrap(
+        children: [
+          HeaderChip(
+            icon: LucideIcons.cloud_off,
+            label: urdu ? 'بیک اپ نہیں ہوا' : 'Not backed up',
+            warning: true,
+            onTap: () {},
+          ),
+          HeaderChip(
+            icon: LucideIcons.info,
+            label: urdu ? 'معلومات' : 'Information',
             onTap: () {},
           ),
         ],

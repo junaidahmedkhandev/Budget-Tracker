@@ -64,25 +64,22 @@ final class LaunchLocationProvider
 String _$launchLocationHash() => r'e86e7da42580187c971308b014ad4ebaa6ee5056';
 
 /// The app's router: an email link's token is taken out first, then the
-/// redirect guards run in order (PLAN §3.4): forced update first.
-/// Onboarding and app lock join in Phase 2. A deleted account opens its
-/// screen.
+/// redirect guards run in order (PLAN §3.4): forced update, then onboarding
+/// (app lock joins in Phase 2). A deleted account opens its screen.
 
 @ProviderFor(appRouter)
 final appRouterProvider = AppRouterProvider._();
 
 /// The app's router: an email link's token is taken out first, then the
-/// redirect guards run in order (PLAN §3.4): forced update first.
-/// Onboarding and app lock join in Phase 2. A deleted account opens its
-/// screen.
+/// redirect guards run in order (PLAN §3.4): forced update, then onboarding
+/// (app lock joins in Phase 2). A deleted account opens its screen.
 
 final class AppRouterProvider
     extends $FunctionalProvider<GoRouter, GoRouter, GoRouter>
     with $Provider<GoRouter> {
   /// The app's router: an email link's token is taken out first, then the
-  /// redirect guards run in order (PLAN §3.4): forced update first.
-  /// Onboarding and app lock join in Phase 2. A deleted account opens its
-  /// screen.
+  /// redirect guards run in order (PLAN §3.4): forced update, then onboarding
+  /// (app lock joins in Phase 2). A deleted account opens its screen.
   AppRouterProvider._()
     : super(
         from: null,
@@ -116,4 +113,4 @@ final class AppRouterProvider
   }
 }
 
-String _$appRouterHash() => r'180e3e6a7523ad29d018dc173bbcf09842403ee5';
+String _$appRouterHash() => r'1a2eac8b9d624ef94391935922ce571d8fed1d4a';

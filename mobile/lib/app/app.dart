@@ -13,6 +13,7 @@ import 'package:kitaab/core/l10n/app_material_localizations.dart';
 import 'package:kitaab/dev/gallery/component_gallery.dart';
 import 'package:kitaab/features/account/application/email_link.dart';
 import 'package:kitaab/features/app_update/presentation/forced_update_screen.dart';
+import 'package:kitaab/features/onboarding/application/onboarding.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -26,14 +27,14 @@ part 'app.g.dart';
 String launchLocation(Ref ref) => Routes.home;
 
 /// The app's router: an email link's token is taken out first, then the
-/// redirect guards run in order (PLAN §3.4): forced update first.
-/// Onboarding and app lock join in Phase 2. A deleted account opens its
-/// screen.
+/// redirect guards run in order (PLAN §3.4): forced update, then onboarding
+/// (app lock joins in Phase 2). A deleted account opens its screen.
 @Riverpod(keepAlive: true)
 GoRouter appRouter(Ref ref) {
   final refresh = ValueNotifier<int>(0);
   ref
     ..listen(forcedUpdateProvider, (_, _) => refresh.value++)
+    ..listen(onboardingCompletedProvider, (_, _) => refresh.value++)
     ..onDispose(refresh.dispose);
 
   String? forcedUpdateGuard(GoRouterState state) {
@@ -41,6 +42,18 @@ GoRouter appRouter(Ref ref) {
       return Routes.update;
     }
     return state.matchedLocation == Routes.update ? Routes.home : null;
+  }
+
+  // Until onboarding is finished, every screen but [Routes.beforeOnboarding]
+  // goes to it; afterwards it goes Home.
+  String? onboardingGuard(GoRouterState state) {
+    final location = state.matchedLocation;
+    if (ref.read(onboardingCompletedProvider)) {
+      return location == Routes.onboarding ? Routes.home : null;
+    }
+    return Routes.beforeOnboarding.contains(location)
+        ? null
+        : Routes.onboarding;
   }
 
   final pendingLink = ref.read(pendingEmailLinkProvider);
@@ -52,7 +65,7 @@ GoRouter appRouter(Ref ref) {
     // (MaterialApp.router has no restorationScopeId) and logs nothing
     // (debugLogDiagnostics stays off).
     captureLink: (location) => captureEmailLink(location, pendingLink),
-    guards: [forcedUpdateGuard],
+    guards: [forcedUpdateGuard, onboardingGuard],
     refreshListenable: refresh,
     extraRoutes: [
       GoRoute(

@@ -41,12 +41,14 @@ final testAppConfig = AppConfig(
 
 /// A container like the one `main` builds, on an in-memory database, as if
 /// startup had read [settings] (with [testLocalOwnerId]) and, when
-/// [language] is given, a settings row with that language. The set-aside
-/// data is [setAside], or none.
+/// [language] is given, a settings row with that language. Onboarding is
+/// finished unless [onboarded] is false. The set-aside data is [setAside], or
+/// none.
 ProviderContainer createTestContainer({
   AppDatabase? database,
   Map<String, String> settings = const {},
   String? language,
+  bool onboarded = true,
   AppConfig? config,
   AppInfo appInfo = testAppInfo,
   AuthSecretStore? authStore,
@@ -59,6 +61,8 @@ ProviderContainer createTestContainer({
       appDatabaseProvider.overrideWithValue(db),
       initialSettingsProvider.overrideWithValue({
         SettingsKeys.localOwnerId: testLocalOwnerId,
+        if (onboarded)
+          SettingsKeys.onboardingCompletedAt: '2026-12-01T09:00:00.000Z',
         ...settings,
       }),
       initialUserSettingsProvider.overrideWithValue(
@@ -91,6 +95,7 @@ Future<ProviderContainer> pumpApp(
   AppDatabase? database,
   Map<String, String> settings = const {},
   String? language,
+  bool onboarded = true,
   AppConfig? config,
   List<Override> overrides = const [],
 }) async {
@@ -98,6 +103,7 @@ Future<ProviderContainer> pumpApp(
     database: database,
     settings: settings,
     language: language,
+    onboarded: onboarded,
     config: config,
     overrides: overrides,
   );

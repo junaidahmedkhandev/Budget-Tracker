@@ -1567,6 +1567,216 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That didn\'t work. Try again.'**
   String get setAsideFailed;
+
+  /// Button that skips an optional onboarding step.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get actionSkip;
+
+  /// Onboarding: which step this is.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}'**
+  String onboardingStep(int current, int total);
+
+  /// Onboarding step 1: title above English and Urdu.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your language'**
+  String get onboardingLanguageTitle;
+
+  /// Onboarding step 2: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Your currency'**
+  String get onboardingCurrencyTitle;
+
+  /// Onboarding step 2: what the currency is for.
+  ///
+  /// In en, this message translates to:
+  /// **'Your amounts are kept in this currency.'**
+  String get onboardingCurrencyBody;
+
+  /// Onboarding step 2: opens the list of currencies.
+  ///
+  /// In en, this message translates to:
+  /// **'Change currency…'**
+  String get onboardingChangeCurrency;
+
+  /// Title of the searchable list of currencies.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a currency'**
+  String get currencyPickerTitle;
+
+  /// Hint of the currency search field.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name or code'**
+  String get currencyPickerSearch;
+
+  /// The currency search found nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'No currency matches'**
+  String get currencyPickerNone;
+
+  /// Currency name for PKR (the English matches the currency table).
+  ///
+  /// In en, this message translates to:
+  /// **'Pakistani Rupee'**
+  String get currencyNamePkr;
+
+  /// Currency name for USD (the English matches the currency table).
+  ///
+  /// In en, this message translates to:
+  /// **'US Dollar'**
+  String get currencyNameUsd;
+
+  /// Currency name for EUR (the English matches the currency table).
+  ///
+  /// In en, this message translates to:
+  /// **'Euro'**
+  String get currencyNameEur;
+
+  /// Currency name for GBP (the English matches the currency table).
+  ///
+  /// In en, this message translates to:
+  /// **'British Pound'**
+  String get currencyNameGbp;
+
+  /// Currency name for AED (the English matches the currency table).
+  ///
+  /// In en, this message translates to:
+  /// **'United Arab Emirates Dirham'**
+  String get currencyNameAed;
+
+  /// Currency name for SAR (the English matches the currency table).
+  ///
+  /// In en, this message translates to:
+  /// **'Saudi Riyal'**
+  String get currencyNameSar;
+
+  /// Currency name for CNY (the English matches the currency table).
+  ///
+  /// In en, this message translates to:
+  /// **'Chinese Yuan'**
+  String get currencyNameCny;
+
+  /// Currency name for INR (the English matches the currency table).
+  ///
+  /// In en, this message translates to:
+  /// **'Indian Rupee'**
+  String get currencyNameInr;
+
+  /// Onboarding step 3 title, and the Settings row and dialog for digit grouping.
+  ///
+  /// In en, this message translates to:
+  /// **'Number format'**
+  String get numberFormatTitle;
+
+  /// Digit grouping 12,34,567 (the sample is shown under it).
+  ///
+  /// In en, this message translates to:
+  /// **'Lakh and crore'**
+  String get numberGroupingSouthAsian;
+
+  /// Digit grouping 1,234,567 (the sample is shown under it).
+  ///
+  /// In en, this message translates to:
+  /// **'International'**
+  String get numberGroupingInternational;
+
+  /// Onboarding step 4: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account'**
+  String get onboardingAccountTitle;
+
+  /// Onboarding step 4: why an account is optional.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data stays on this phone until you choose to back it up.'**
+  String get onboardingAccountBody;
+
+  /// Onboarding step 4: use the app as a guest.
+  ///
+  /// In en, this message translates to:
+  /// **'Start without an account'**
+  String get onboardingStartWithoutAccount;
+
+  /// Onboarding step 4 when already signed in.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in as {email}'**
+  String onboardingSignedInAs(String email);
+
+  /// Onboarding step 7 and the Settings switch: the analytics choice (SPEC §2.6).
+  ///
+  /// In en, this message translates to:
+  /// **'Help improve the app'**
+  String get onboardingConsentTitle;
+
+  /// Onboarding step 7: the question.
+  ///
+  /// In en, this message translates to:
+  /// **'Share anonymous usage statistics?'**
+  String get onboardingConsentQuestion;
+
+  /// What usage statistics never contain (onboarding step 7, the Settings switch).
+  ///
+  /// In en, this message translates to:
+  /// **'Never amounts, notes, names or messages.'**
+  String get consentNeverIncluded;
+
+  /// Onboarding step 7: agree to usage statistics.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, share'**
+  String get onboardingConsentYes;
+
+  /// Onboarding step 7: refuse usage statistics.
+  ///
+  /// In en, this message translates to:
+  /// **'No, thanks'**
+  String get onboardingConsentNo;
+
+  /// Onboarding step 7, when crash reports are on (ADR-0003).
+  ///
+  /// In en, this message translates to:
+  /// **'Crash reports are on to help fix bugs; you can turn them off in Settings.'**
+  String get onboardingCrashReportsOn;
+
+  /// Onboarding step 7, when crash reports were turned off before.
+  ///
+  /// In en, this message translates to:
+  /// **'Crash reports are off; you can turn them on in Settings.'**
+  String get onboardingCrashReportsOff;
+
+  /// Settings: what the Help improve the app switch does.
+  ///
+  /// In en, this message translates to:
+  /// **'Share anonymous usage statistics. Never amounts, notes, names or messages.'**
+  String get settingsShareUsage;
+
+  /// Header indicator while no one is signed in (guest mode).
+  ///
+  /// In en, this message translates to:
+  /// **'Not backed up'**
+  String get guestNotBackedUp;
+
+  /// Guest mode sheet: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is only on this phone'**
+  String get guestBackupTitle;
+
+  /// Guest mode sheet: why to back up.
+  ///
+  /// In en, this message translates to:
+  /// **'If this phone is lost or reset, it\'s gone. Create an account or sign in to back it up.'**
+  String get guestBackupBody;
 }
 
 class _AppLocalizationsDelegate
