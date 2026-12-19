@@ -59,16 +59,21 @@ class OnboardingScreen extends ConsumerWidget {
               ),
           ],
         ),
-        body: SafeArea(
-          child: KeyedSubtree(
-            key: Key('onboarding.${state.step.name}'),
-            child: switch (state.step) {
-              OnboardingStep.language => const _LanguageStep(),
-              OnboardingStep.currency => _CurrencyStep(state.currency),
-              OnboardingStep.numberFormat => _NumberFormatStep(state),
-              OnboardingStep.account => const _AccountStep(),
-              OnboardingStep.consent => const _ConsentStep(),
-            },
+        // `onboarding.step` tells `tool/memory_check.ps1` that onboarding shows.
+        body: Semantics(
+          container: true,
+          identifier: 'onboarding.step',
+          child: SafeArea(
+            child: KeyedSubtree(
+              key: Key('onboarding.${state.step.name}'),
+              child: switch (state.step) {
+                OnboardingStep.language => const _LanguageStep(),
+                OnboardingStep.currency => _CurrencyStep(state.currency),
+                OnboardingStep.numberFormat => _NumberFormatStep(state),
+                OnboardingStep.account => const _AccountStep(),
+                OnboardingStep.consent => const _ConsentStep(),
+              },
+            ),
           ),
         ),
       ),

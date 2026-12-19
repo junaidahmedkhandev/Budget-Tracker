@@ -275,7 +275,9 @@ class AppNavDestination {
   final IconData icon;
   final String label;
 
-  /// A stable name for tests and tools: the destination gets `Key('nav.<id>')`.
+  /// A stable name for tests and tools: the destination gets `Key('nav.<id>')`
+  /// and the semantics identifier `nav.<id>`, which `tool/memory_check.ps1`
+  /// reads from the screen (Android's resource-id).
   final String? id;
 
   /// The centre Add button: emphasised, and opens a screen instead of a tab.
@@ -308,30 +310,43 @@ class AppBottomNav extends StatelessWidget {
         for (final destination in destinations)
           _OneLineLabel(
             label: destination.label,
-            child: NavigationDestination(
-              key: destination.id == null ? null : Key('nav.${destination.id}'),
-              icon: destination.isAdd
-                  ? DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.primary,
-                        borderRadius: AppRadius.card,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.symmetric(
-                          horizontal: AppSpacing.lg,
-                          vertical: AppSpacing.xs,
+            child: _identified(
+              destination.id,
+              NavigationDestination(
+                key: destination.id == null
+                    ? null
+                    : Key('nav.${destination.id}'),
+                icon: destination.isAdd
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.primary,
+                          borderRadius: AppRadius.card,
                         ),
-                        child: Icon(destination.icon, color: colors.onPrimary),
-                      ),
-                    )
-                  : Icon(destination.icon),
-              label: destination.label,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.symmetric(
+                            horizontal: AppSpacing.lg,
+                            vertical: AppSpacing.xs,
+                          ),
+                          child: Icon(
+                            destination.icon,
+                            color: colors.onPrimary,
+                          ),
+                        ),
+                      )
+                    : Icon(destination.icon),
+                label: destination.label,
+              ),
             ),
           ),
       ],
     );
   }
 }
+
+/// [child] in its own semantics node named `nav.<id>`, when there's an [id].
+Widget _identified(String? id, Widget child) => id == null
+    ? child
+    : Semantics(container: true, identifier: 'nav.$id', child: child);
 
 /// Keeps a [NavigationDestination]'s label on one line, uncut. Material's
 /// label is a plain `String` that wraps when it's wider than its slot, and

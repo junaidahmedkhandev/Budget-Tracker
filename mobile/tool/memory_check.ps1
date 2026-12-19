@@ -6,6 +6,12 @@
 .DESCRIPTION
   1. Builds the release APK of the flavor, installs it and compiles it with
      `cmd package compile -m speed-profile`, as an install from Play would be.
+     `adb install -r` keeps the app's data, so an install that finished onboarding opens on Home. The
+     script checks that once before measuring: it starts the app and reads the screen with
+     `uiautomator dump` (no taps), looking for the Home tab's semantics identifier `nav.home` (Android's
+     resource-id). If it sees onboarding (`onboarding.step`) or can't tell, it stops and says to finish
+     onboarding once on the phone. `flutter drive` uninstalls the app after the scenario, so each run
+     needs that once.
   2. Home: cold starts with `am start -W`, then total PSS from `dumpsys meminfo` 8 s later. One start is
      discarded, then the median of three counts. Measured first at the phone's own screen size (recorded
      for information) and then at the test size, 720x1600 by default (judged against the budget).
@@ -40,7 +46,9 @@ param(
   [int]$TestDensity = 293,
   [string]$SampleFile,
   # With -SampleFile: print the breakdown (KiB) instead of the total, for the parser test.
-  [switch]$Breakdown
+  [switch]$Breakdown,
+  # A `uiautomator dump` file: print what it shows (home, onboarding or unknown), for the parser test.
+  [string]$ScreenFile
 )
 
 $ErrorActionPreference = 'Stop'
@@ -69,6 +77,22 @@ function Get-BreakdownKb([string]$Text) {
 }
 
 function ConvertTo-MiB($Kb) { if ($null -eq $Kb) { return $null } return [math]::Round($Kb / 1024, 1) }
+
+# What a `uiautomator dump` shows: 'home' (the Home tab's `nav.home`), 'onboarding' (`onboarding.step`) or
+# 'unknown' (neither, or nothing readable: the app's semantics may be hidden, risk R8). Flutter gives a
+# semantics identifier to Android as the node's resource-id.
+function Get-ScreenState([string]$Xml) {
+  if ($Xml -match 'resource-id="onboarding\.step"') { return 'onboarding' }
+  if ($Xml -match 'resource-id="nav\.home"') { return 'home' }
+  return 'unknown'
+}
+
+$onboardingMessage = "Onboarding is showing. Finish it once on the phone (choose 'No, thanks') and run the script again."
+
+if ($ScreenFile) {
+  Write-Output (Get-ScreenState (Get-Content -Raw -LiteralPath $ScreenFile))
+  exit 0
+}
 
 if ($SampleFile) {
   $text = Get-Content -Raw -LiteralPath $SampleFile
@@ -107,6 +131,20 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'adb install failed.' }
   Invoke-Adb shell cmd package compile -m speed-profile -f $AppId | Out-Null
   $component = ((Invoke-Adb shell cmd package resolve-activity --brief $AppId) | Select-Object -Last 1).Trim()
+
+  # Home must be showing before anything is measured (no taps: the screen is only read).
+  Invoke-Adb shell am force-stop $AppId | Out-Null
+  Invoke-Adb shell am start -W -n $component | Out-Null
+  Start-Sleep -Seconds 6
+  $dumpPath = '/sdcard/kitaab_memory_check_window.xml'
+  Invoke-Adb shell uiautomator dump $dumpPath | Out-Null
+  $screen = Get-ScreenState ((Invoke-Adb exec-out cat $dumpPath) -join "`n")
+  Invoke-Adb shell rm -f $dumpPath | Out-Null
+  if ($screen -ne 'home') {
+    Write-Output "Home isn't showing (the screen shows: $screen)."
+    Write-Output $onboardingMessage
+    exit 1
+  }
 
   # One cold start: TotalTime from `am start -W`, then the meminfo text 8 s later.
   function Measure-ColdStart {
