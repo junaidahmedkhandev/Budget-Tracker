@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:kitaab/core/analytics/analytics_providers.dart';
 import 'package:kitaab/core/api/api_client.dart';
 import 'package:kitaab/core/api/generated/api.dart';
 import 'package:kitaab/core/auth/auth_api.dart';
@@ -57,6 +58,11 @@ AuthService authService(Ref ref) => AuthService(
   appVersion: ref.watch(appInfoProvider).version.toString(),
   platform: clientPlatformName,
   language: () => ref.read(appLocaleProvider).languageCode,
+  // PLAN §14.3's sign_in_completed and sign_up_completed (sent only with
+  // analytics consent).
+  onSignedIn: ({required method, required created}) => unawaited(
+    ref.read(analyticsProvider).signedIn(method: method, created: created),
+  ),
 );
 
 /// The session's state for the UI.

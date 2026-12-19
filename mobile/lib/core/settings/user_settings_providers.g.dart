@@ -242,7 +242,7 @@ final class UserSettingsControllerProvider
 }
 
 String _$userSettingsControllerHash() =>
-    r'2a685b63c77a83cd60d248374f6516caf0ffbabe';
+    r'8d70526fcad81af44c6466687bd7e88c7e424097';
 
 /// The user's settings. Null until the first change creates the row; readers
 /// use the defaults then (the language falls back to the phone's).

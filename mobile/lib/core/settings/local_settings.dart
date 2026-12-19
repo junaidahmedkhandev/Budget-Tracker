@@ -35,6 +35,11 @@ abstract final class SettingsKeys {
   /// which is no.
   static const analytics = 'telemetry.analytics';
 
+  /// The analytics install ID (PLAN §14.1): a random UUIDv4, PostHog's
+  /// `distinct_id`, made when analytics starts and deleted when it's turned
+  /// off. Never linked to the account, never in crash reports.
+  static const installId = 'telemetry.install_id';
+
   /// `true` or `false`; crash reporting is on unless turned off (ADR-0003).
   static const crashReporting = 'telemetry.crash_reporting';
 

@@ -191,7 +191,7 @@ final class OnboardingFlowProvider
   }
 }
 
-String _$onboardingFlowHash() => r'2a0507e1ee492deb84be35123c9f43cfb94be3aa';
+String _$onboardingFlowHash() => r'0e90c5a59324384e0f870d043271ef6fff402e9f';
 
 /// Onboarding's steps (PLAN §11.2 wireframe 1). The language applies as it
 /// is chosen; the currency and the number format are saved by Continue; the

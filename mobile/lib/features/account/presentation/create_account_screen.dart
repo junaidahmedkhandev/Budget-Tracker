@@ -132,7 +132,11 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen>
     final ok = await submit(() async {
       await service.register(email: email, password: password);
       try {
-        await service.signIn(email: email, password: password);
+        await service.signIn(
+          email: email,
+          password: password,
+          afterSignUp: true,
+        );
         signedIn = true;
       } on ApiProblem {
         // Whatever the reason, the next screen is the same for every

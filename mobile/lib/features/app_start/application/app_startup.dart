@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:kitaab/app/app.dart';
 import 'package:kitaab/app/routes.dart';
+import 'package:kitaab/core/analytics/analytics_consent.dart';
+import 'package:kitaab/core/analytics/analytics_providers.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/auth/auth_secret_store.dart';
 import 'package:kitaab/core/config/app_config.dart';
@@ -249,7 +251,7 @@ final class _Startup {
     }
     try {
       await crash.start();
-      await crash.capture(failure, stackTrace);
+      await crash.report(failure, stackTrace);
     } on Object {
       // Nothing more can be done; the screen still shows.
     }
@@ -324,8 +326,20 @@ Future<void> _afterFirstFrame(
   if (!isCurrent()) {
     return;
   }
-  // 3. Analytics (2D). 4. Remote config: offline keeps the cached
-  // forced-update decision; anything else unexpected is reported.
+  // 3. Analytics, only with consent (PLAN §14.1): `app_opened` is the cold
+  // start. Without it, an install ID left by an unfinished opt-out is deleted.
+  try {
+    await container
+        .read(analyticsProvider)
+        .launch(consented: container.read(analyticsConsentProvider));
+  } on Object catch (error, stackTrace) {
+    await report(error, stackTrace);
+  }
+  if (!isCurrent()) {
+    return;
+  }
+  // 4. Remote config: offline keeps the cached forced-update decision;
+  // anything else unexpected is reported.
   try {
     await container.read(forcedUpdateProvider.notifier).refresh();
   } on DioException {

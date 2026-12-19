@@ -89,7 +89,7 @@ final class CrashReportingProvider
   }
 }
 
-String _$crashReportingHash() => r'7c712bd35296c6013dd70c25bc5c6b5c8e4c813a';
+String _$crashReportingHash() => r'3b973e030aa32b464e7399de1a0421fc035ddb3e';
 
 /// Crash reporting: on by default, can be turned off (ADR-0003). The choice
 /// is a device-local setting (PLAN §8).

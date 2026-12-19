@@ -1,3 +1,4 @@
+import 'package:kitaab/core/analytics/analytics_providers.dart';
 import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/design_system/money_display.dart';
 import 'package:kitaab/core/money/currency.dart';
@@ -38,12 +39,25 @@ class UserSettingsController extends _$UserSettingsController {
   @override
   UserSettings? build() => ref.read(initialUserSettingsProvider);
 
-  /// [code] is `en` or `ur`.
-  Future<void> setLanguage(String code) =>
-      _change((settings) => settings.copyWith(language: code));
+  /// [code] is `en` or `ur`. A change is PLAN §14.3's `settings_changed`
+  /// (sent only with analytics consent).
+  Future<void> setLanguage(String code) async {
+    final before = state?.language;
+    await _change((settings) => settings.copyWith(language: code));
+    if (before != code) {
+      await ref.read(analyticsProvider).languageChanged(code);
+    }
+  }
 
-  Future<void> setNumberGrouping(DigitGrouping grouping) =>
-      _change((settings) => settings.copyWith(numberGrouping: grouping));
+  Future<void> setNumberGrouping(DigitGrouping grouping) async {
+    final before =
+        (state ?? UserSettings.defaults(ref.read(localOwnerIdProvider)))
+            .numberGrouping;
+    await _change((settings) => settings.copyWith(numberGrouping: grouping));
+    if (before != grouping) {
+      await ref.read(analyticsProvider).numberGroupingChanged(grouping);
+    }
+  }
 
   /// Counts the changes, so only the latest write's result replaces the
   /// state: an earlier one finishing later would undo a newer change.

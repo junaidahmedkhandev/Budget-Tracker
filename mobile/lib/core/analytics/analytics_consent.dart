@@ -1,3 +1,4 @@
+import 'package:kitaab/core/analytics/analytics_providers.dart';
 import 'package:kitaab/core/settings/consent_log.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:kitaab/core/settings/user_settings_providers.dart';
@@ -11,8 +12,9 @@ part 'analytics_consent.g.dart';
 ///
 /// Every choice appends a consent record (`analytics`, `draft-2026-12`),
 /// even one that repeats the last: the record is the proof of what was
-/// shown and answered. The analytics client follows this setting (2D push
-/// 4).
+/// shown and answered. Then analytics follows it: yes starts it (a new
+/// install ID if there's none), no stops it and deletes the ID and every
+/// waiting event (PLAN §14.1).
 @Riverpod(keepAlive: true)
 class AnalyticsConsent extends _$AnalyticsConsent {
   @override
@@ -31,5 +33,11 @@ class AnalyticsConsent extends _$AnalyticsConsent {
     await ref
         .read(localSettingsStoreProvider)
         .write(SettingsKeys.analytics, '$granted');
+    final analytics = ref.read(analyticsProvider);
+    if (granted) {
+      await analytics.start();
+    } else {
+      await analytics.stop();
+    }
   }
 }

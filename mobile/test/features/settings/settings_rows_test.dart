@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/app/routes.dart';
+import 'package:kitaab/core/analytics/analytics_consent.dart';
 import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/money/money_format.dart';
-import 'package:kitaab/core/settings/analytics_consent.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:kitaab/core/settings/user_settings_providers.dart';
 import 'package:material_ui/material_ui.dart';

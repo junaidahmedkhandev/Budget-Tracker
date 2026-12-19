@@ -1,8 +1,10 @@
 import 'package:clock/clock.dart';
+import 'package:kitaab/core/analytics/analytics_consent.dart';
+import 'package:kitaab/core/analytics/analytics_event.dart';
+import 'package:kitaab/core/analytics/analytics_providers.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/auth/auth_session.dart';
 import 'package:kitaab/core/money/money_format.dart';
-import 'package:kitaab/core/settings/analytics_consent.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:kitaab/core/settings/user_settings_providers.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -104,8 +106,16 @@ final class OnboardingState {
 /// the consent step.
 @riverpod
 class OnboardingFlow extends _$OnboardingFlow {
+  /// When this run of onboarding began, for `duration_s`.
+  late DateTime _startedAt;
+
+  /// The steps left with Skip, for `skipped_steps`.
+  final _skipped = <OnboardingStepName>{};
+
   @override
   OnboardingState build() {
+    _startedAt = clock.now();
+    _skipped.clear();
     ref.listen(authStatusProvider, (previous, next) {
       if (next is SignedIn &&
           previous is! SignedIn &&
@@ -149,6 +159,7 @@ class OnboardingFlow extends _$OnboardingFlow {
     if (!state.step.hasSkip) {
       throw StateError('${state.step.name} has no Skip');
     }
+    _skipped.add(_stepName(state.step));
     _advance();
   }
 
@@ -159,6 +170,7 @@ class OnboardingFlow extends _$OnboardingFlow {
   }
 
   /// The last step: records the analytics choice, then onboarding is done.
+  /// After a yes, `onboarding_completed` is the first event (PLAN §14.3).
   Future<void> finish({required bool shareUsage}) async {
     if (state.step != OnboardingStep.consent) {
       throw StateError('finish is the consent step only');
@@ -166,8 +178,25 @@ class OnboardingFlow extends _$OnboardingFlow {
     await ref
         .read(analyticsConsentProvider.notifier)
         .choose(granted: shareUsage);
+    if (shareUsage) {
+      await ref
+          .read(analyticsProvider)
+          .onboardingCompleted(
+            signedIn: ref.read(authStatusProvider) is SignedIn,
+            skipped: {..._skipped},
+            duration: clock.now().difference(_startedAt),
+          );
+    }
     await ref.read(onboardingCompletedProvider.notifier).complete();
   }
+
+  static OnboardingStepName _stepName(OnboardingStep step) => switch (step) {
+    OnboardingStep.language => OnboardingStepName.language,
+    OnboardingStep.currency => OnboardingStepName.currency,
+    OnboardingStep.numberFormat => OnboardingStepName.numberFormat,
+    OnboardingStep.account => OnboardingStepName.account,
+    OnboardingStep.consent => throw StateError('the consent step has no Skip'),
+  };
 
   void _advance() {
     if (state.step == OnboardingStep.consent) {

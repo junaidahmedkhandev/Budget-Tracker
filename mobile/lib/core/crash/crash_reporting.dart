@@ -1,3 +1,4 @@
+import 'package:kitaab/core/analytics/analytics_providers.dart';
 import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/crash/crash_scrubbing.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
@@ -17,7 +18,7 @@ abstract interface class CrashBackend {
 
   Future<void> stop();
 
-  Future<void> capture(Object error, StackTrace? stackTrace);
+  Future<void> report(Object error, StackTrace? stackTrace);
 }
 
 /// The Sentry options (ADR-0003). Dart events and breadcrumbs are scrubbed by
@@ -85,7 +86,7 @@ class SentryCrashBackend implements CrashBackend {
   }
 
   @override
-  Future<void> capture(Object error, StackTrace? stackTrace) async {
+  Future<void> report(Object error, StackTrace? stackTrace) async {
     if (_running) {
       await Sentry.captureException(error, stackTrace: stackTrace);
     }
@@ -127,9 +128,11 @@ class CrashReporting extends _$CrashReporting {
     } else {
       await backend.stop();
     }
+    // PLAN §14.3's `settings_changed` (sent only with analytics consent).
+    await ref.read(analyticsProvider).crashReportingChanged(enabled: enabled);
   }
 
   /// Reports an error the app caught but didn't expect.
   Future<void> record(Object error, StackTrace? stackTrace) =>
-      ref.read(crashBackendProvider).capture(error, stackTrace);
+      ref.read(crashBackendProvider).report(error, stackTrace);
 }
