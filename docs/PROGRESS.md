@@ -2,23 +2,24 @@
 
 ## ▶ Resume point (read this first)
 
-- **Current state (2026-12-18): 2D (onboarding) has started** on `phase-2-app-onboarding`, created from `main` at
+- **Current state (2026-12-19): 2D (onboarding) is under way** on `phase-2-app-onboarding`, created from `main` at
   `4b35b53` (the merge of PR #22, the Dependabot branch `build/deps-2026-12`; `main`'s CI #62 and security #81 green).
   **The 2D plan was approved by the owner on 2026-12-18**, with answers and additions: it's under "2D plan" below,
-  and its progress table is "2D progress". **Push 1** (the plan and the records, draft PR #24) was approved;
-  **push 2** (local data, Drift schema 2) is pushed and waits for the owner's review.
+  and its progress table is "2D progress". **Pushes 1 and 2** (the plan and the records, draft PR #24; local data,
+  Drift schema 2) were approved; **push 3** (onboarding, the guard, guest mode, the Settings rows, the
+  Transactions label, goldens) is pushed and waits for the owner's review.
 - **2A, 2B and 2C are merged**: 2B1 as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`), 2C as PR #12 (`12f0c36`). The
   rebuilt aspnet image is PR #21 (`7a697cf`), the Dependabot updates PR #22 (`4b35b53`).
 - **`build/deps-2026-12b` is PR #25** (Mailpit v1.35.1, SeaweedFS 4.58, Scalar.AspNetCore 3.6.0 + MailKit 5.1.1 +
   AWSSDK.S3 4.1.100.1, sqlite3 3.9.3), opened by the owner. **It isn't merged before #18's phone check**, which opens
   2D's stop B ("2D plan", "The Dependabot branch").
-- **Next step**: the owner reviews push 2. Then push 3 (onboarding, the guard, guest mode, the Settings rows, the
-  Transactions label, goldens). **Stop A** (before push 4): the owner gives the PostHog project key (`phc_…`,
-  public).
+- **Next step**: the owner reviews push 3. Then **stop A** (before push 4): the owner gives the PostHog project key
+  (`phc_…`, public), which goes into `config/dev.json`. Then push 4 (analytics).
 - **Watch: Home's memory**, measured again at the end of 2D with `tool/memory_check.ps1` (owner, 2026-12-16): 92.8 MiB in
   Phase 1, 99 at stop C, 104 at stop C2, of a 110 MiB budget (`Code` +4.1 and `Private Other` +4.0 are most of it).
 - **Open item: the "Transactions" tab label wraps** as "Transaction / s" at 360 dp (English; seen in the goldens,
-  older than push 6d; owner, 2026-12-15). **2D fixes it** (push 3, its own commit; checked at stop B).
+  older than push 6d; owner, 2026-12-15). **Fixed in 2D push 3** (`0e33534`, "2D push 3"); seen on the phone at
+  stop B.
 - **Open item (Phase 4): PostHog projects for staging and production.** The Free plan allows one project, "Kitaab
   dev" (owner, 2026-12-18), so PLAN §14.1's separate projects are decided in Phase 4 (PLAN §19 Phase 4 item 12).
 - **The rules for every push**: after it Claude reads CI with `gh`, reports and stops for the owner's review. Never
@@ -56,6 +57,42 @@
 |---|---|---|---|
 | 1 | The approved 2D plan (below) and its records: the PostHog project (fact A), ADR-0004's amendment (our own client on capture v1, legacy `/batch/` as the fallback), PLAN §4.3 (`posthog_flutter` "Not used (2D)"), §14.1 (the project, the transport, the `lib/` scan test as the CI rule), §19 Phase 2 items 6 and 9, Phase 3 item 5 and Phase 4 item 12, §20 and §21.2. MCR digests unchanged at the start (`d423e62c…`, `75e4e163…`) | the invisible-character check, `ci_changes_test.sh` | see the log |
 | 2 | Local data, Drift schema 2: `user_settings`, `consent_records`, `sync_queue` (PLAN §8's columns and indexes) and `analytics_events`, with the server's value checks; the 1 → 2 step from `make-migrations`, with a data test. The local owner ID (`guest.id`, UUIDv4) and `telemetry.install_date`, made by `LocalData.prepare` before the first frame, which also moves schema 1's `ui.language` into `user_settings`. `SyncQueueWriter` (create and update, §8.1's coalescing), `UserSettingsRepository` (row and entry in one transaction), `ConsentLog` (`draft-2026-12`), the settings controller, `AppLocale` on it, and `moneyFormatOptionsProvider`. Decisions under "2D push 2". MCR digests unchanged | format, analyze, generated code, `flutter test` (1,015), the coverage gate (99.7%), goldens in Docker (byte-identical) and the dry run, the invisible-character check, the script suites | see the log |
+| 3 | Four commits. **`0b85871`**: onboarding steps 1–4 and 7 (`lib/features/onboarding`: language, currency with the searchable list and eight Urdu names, number format with live samples, account, "Help improve the app"); the onboarding guard after forced update (`Routes.beforeOnboarding`); guest mode (the "Not backed up" `HeaderChip` on the four tabs and its sheet; `GuestAllowListInterceptor`, first in the API client, refusing a signed-out call that isn't public as `guest_call_refused`); Settings' Number format row and "Help improve the app" switch (one consent record per change); `AnalyticsConsent`, `ChosenCurrency`, `OnboardingCompleted`, `currencyTableProvider`; `ChoiceTile` and `HeaderChip` in the gallery; 35 new strings. **`0e33534`**: the Transactions label (its own commit). **`317fc44`**: Lucide's X for full-screen dialogs. **`d5394db`**: the goldens. Decisions under "2D push 3". MCR digests unchanged | format, analyze, generated code, `flutter test` (1,082), the coverage gate (99.7%), goldens in Docker (536) and the dry run, **`--tags api` against compose (9)**, the invisible-character check, the script suites | see the log |
+
+**2D push 3: decisions and what to know**
+- **Only step 3 has a Skip button.** Step 4's "Start without an account" is its skip (PLAN §11.2 wireframe 1), and
+  step 7 has none (addition 2). The steps count to 5 in Phase 2 ("Step 2 of 5").
+- **Analytics' effects and events are push 4's.** Push 3 records the choice (a consent record and
+  `telemetry.analytics`) from step 7 and from the Settings switch; the client, the install ID and the events
+  (`onboarding_completed`, `settings_changed`, …) come with push 4.
+- **The guest allow-list rule**: signed out, only calls marked public (`authSkipExtra`: the config call and the
+  auth calls the user starts) leave the phone; anything else fails locally with `guest_call_refused`. A widget test
+  runs a guest's whole run (onboarding, every tab, Settings, a language change) and records only `GET /v1/config`;
+  the `api` test's device stack now includes the interceptor, and a guest's `/v1/me` stops on the phone while its
+  config call reaches the API.
+- **The guest indicator is a header chip** in each tab's app bar ("Not backed up", icon and text), not a bar of
+  its own. Tapping it opens a sheet with Create account and Sign in.
+- **`onboarding.currency`** (`ChosenCurrency`) is read by Settings' number-format samples, and by Phase 3 for the
+  first book.
+- **The Transactions label**: Material's `NavigationDestination` takes a `String` drawn by a private builder, and
+  caps the labels' text scale at 1.3, where "Transactions" needs 97.6 dp of its 72; no theme font fixes that
+  without shrinking every label to about 8.8 px. `AppBottomNav` wraps each destination in `_OneLineLabel`, which
+  lowers only that destination's text scale, just enough to fit: "Transactions" is drawn at 11.2 px (1.0x) and
+  11.3 px (from 1.3x), visibly smaller than its neighbours at large text; every Urdu label fits at full size.
+  This is the plan's scale-down fallback, done through the text scale rather than a `FittedBox`, so Material's
+  destination, semantics and indicator stay.
+- **Found while testing, fixed**: `HeaderChip`'s `excludeSemantics` also dropped the tap action (TalkBack couldn't
+  activate it); `ChoiceTile`'s checked and group flags sat on an empty node apart from its label and tap (now one
+  merged node); the currency picker's close button was Material's `Icons.close` (the theme now gives Lucide's X).
+- **Goldens to know**: Home's and More's own goldens are taken before the session loads, so they show no chip;
+  `home_guest` and `guest_backup_sheet` show it. In the currency list, the symbols of AFN (؋), AMD (֏) and AZN (₼)
+  aren't in Inter and draw as boxes in the goldens, which have no font fallback; the phone falls back to its system
+  fonts (checked at stop B).
+- **Tests**: `pumpApp`, `pumpAccountApp` and `createTestContainer` start onboarded (`onboarded: false` for the
+  guard). `currencyTableProvider` loads with `cache: false`: `rootBundle`'s cached future, made in one widget
+  test's fake-async zone, never completed in the next.
+- No new dependencies. All 35 new Urdu strings are machine-drafted ("Machine-drafted Urdu awaiting native
+  review").
 
 **2D push 2: decisions and what to know**
 - **The language moves at startup, not in the migration.** The plan said the 1 → 2 migration moves `ui.language`
@@ -2658,6 +2695,29 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
   جائے گا۔ اس کے بعد یہ بحال نہیں ہو سکے گا۔" (the existing question without the key); `databaseErrorBodyUnexpected` now
   "… Google Play سے ایپ اپ ڈیٹ کریں، پھر دوبارہ کوشش کریں۔" (was "پلے اسٹور سے"). For screen readers, "بند کریں" is
   Flutter's own Urdu for "Close". The owner read the rest of 2C's screens at stop C2 ("2C stop C2 results").
+- `mobile/l10n/app_ur.arb` (Phase 2, 2D push 3): the 35 new texts of onboarding, guest mode and the Settings rows,
+  in 2C's style ("سائن اِن", "سیٹنگز", "بیک اپ"):
+  - onboarding: `actionSkip` "چھوڑیں", `onboardingStep` "{total} میں سے مرحلہ {current}", `onboardingLanguageTitle`
+    "اپنی زبان منتخب کریں", `onboardingCurrencyTitle` "آپ کی کرنسی", `onboardingCurrencyBody` "آپ کی رقمیں اسی
+    کرنسی میں رکھی جائیں گی۔", `onboardingChangeCurrency` "کرنسی تبدیل کریں…", `numberFormatTitle` "نمبروں کا
+    انداز", `numberGroupingSouthAsian` "لاکھ اور کروڑ", `numberGroupingInternational` "بین الاقوامی",
+    `onboardingAccountTitle` "آپ کا اکاؤنٹ", `onboardingAccountBody` "جب تک آپ بیک اپ نہ کریں، آپ کا ڈیٹا اسی
+    فون پر رہتا ہے۔", `onboardingStartWithoutAccount` "اکاؤنٹ کے بغیر شروع کریں", `onboardingSignedInAs` "{email}
+    سے سائن اِن ہیں";
+  - consent: `onboardingConsentTitle` "ایپ کو بہتر بنانے میں مدد کریں" (also the Settings row's title),
+    `onboardingConsentQuestion` "کیا آپ استعمال کے گمنام اعداد و شمار شیئر کریں گے؟", `consentNeverIncluded` "رقم،
+    نوٹس، نام یا پیغامات کبھی نہیں۔", `onboardingConsentYes` "ہاں، شیئر کریں", `onboardingConsentNo` "نہیں، شکریہ",
+    `onboardingCrashReportsOn` "خرابیاں ٹھیک کرنے کے لیے کریش رپورٹس آن ہیں؛ آپ انہیں سیٹنگز میں بند کر سکتے ہیں۔",
+    `onboardingCrashReportsOff` "کریش رپورٹس بند ہیں؛ آپ انہیں سیٹنگز میں آن کر سکتے ہیں۔", `settingsShareUsage`
+    "استعمال کے گمنام اعداد و شمار شیئر کریں۔ رقم، نوٹس، نام یا پیغامات کبھی نہیں۔";
+  - the currency list: `currencyPickerTitle` "کرنسی منتخب کریں", `currencyPickerSearch` "نام یا کوڈ سے تلاش کریں",
+    `currencyPickerNone` "کوئی کرنسی نہیں ملی", and the eight names (owner's answer 7): `currencyNamePkr` "پاکستانی
+    روپیہ", `currencyNameUsd` "امریکی ڈالر", `currencyNameEur` "یورو", `currencyNameGbp` "برطانوی پاؤنڈ",
+    `currencyNameAed` "متحدہ عرب امارات کا درہم", `currencyNameSar` "سعودی ریال", `currencyNameCny` "چینی یوآن",
+    `currencyNameInr` "بھارتی روپیہ";
+  - guest mode: `guestNotBackedUp` "بیک اپ نہیں ہوا", `guestBackupTitle` "آپ کا ڈیٹا صرف اسی فون پر ہے",
+    `guestBackupBody` "اگر یہ فون گم یا ری سیٹ ہو جائے تو ڈیٹا ختم ہو جائے گا۔ بیک اپ کے لیے اکاؤنٹ بنائیں یا
+    سائن اِن کریں۔".
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
 - `mobile/l10n/app_ur.arb` (Phase 1, step 13.2): hidden amount, keypad key labels, pending and
@@ -2919,6 +2979,19 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-19** (2D push 3, branch `phase-2-app-onboarding`)
+  - MCR digests at the start: aspnet `d423e62c…` as pinned, SDK `75e4e163…`: unchanged, nothing pinned.
+  - Onboarding, the guard, guest mode and the Settings rows (`0b85871`), the Transactions label (`0e33534`),
+    Lucide's close icon (`317fc44`) and the goldens (`d5394db`): "2D progress" row 3, "2D push 3".
+  - Checks: format and analyze clean (after the Docker golden run, `flutter pub get` again: the container's
+    `pub get` rewrites `.dart_tool/package_config.json` with its own paths); build_runner and gen-l10n current;
+    `flutter test` 1,082 passed (549 skipped: the Linux-only goldens and the `api` tests); coverage gate 99.7% of
+    354 lines; goldens rendered in Docker (536: 80 new for the 10 new screens, 16 for the two new components; the
+    rest changed where the nav bar shows English, plus Settings' new rows), and the dry run. **`--tags api` against
+    compose** (`--profile api`, a fresh api container): 9 passed, the guest allow-list in the device stack; compose
+    down afterwards. Invisible characters OK (506 files) and its tests 20/0; `ci_changes` 22/0; `check_scripts_test`
+    52/0 and `ci_tools_test` 11/0 in an `ubuntu:24.04` container. No backend change, so no backend Docker checks.
 
 - **2026-12-19** (2D push 2, branch `phase-2-app-onboarding`)
   - MCR digests at the start: aspnet `d423e62c…` as pinned, SDK `75e4e163…`: unchanged, nothing pinned.
