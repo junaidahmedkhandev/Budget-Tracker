@@ -1,5 +1,6 @@
 {
   "FLAVOR": "staging",
   "API_BASE_URL": "",
-  "GOOGLE_SERVER_CLIENT_ID": ""
+  "GOOGLE_SERVER_CLIENT_ID": "",
+  "POSTHOG_PROJECT_KEY": ""
 }

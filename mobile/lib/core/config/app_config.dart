@@ -22,7 +22,9 @@ final class AppConfigError extends Error {
 /// (see config/README.md). Non-secret values only; the Sentry DSN comes from
 /// a separate `--dart-define` and is optional. The Google web client ID is
 /// public (every Google sign-in request carries it); while it's empty, Google
-/// sign-in is off and its button hidden.
+/// sign-in is off and its button hidden. The PostHog project key (`phc_…`) is
+/// public too (it ships in the app, ADR-0004's amendment); while it's empty,
+/// analytics never starts.
 @immutable
 final class AppConfig {
   const new({
@@ -30,6 +32,7 @@ final class AppConfig {
     required this.apiBaseUrl,
     this.sentryDsn,
     this.googleServerClientId,
+    this.posthogProjectKey,
   });
 
   /// Reads the compile-time defines and checks them against the native
@@ -43,6 +46,7 @@ final class AppConfig {
       'GOOGLE_SERVER_CLIENT_ID': String.fromEnvironment(
         'GOOGLE_SERVER_CLIENT_ID',
       ),
+      'POSTHOG_PROJECT_KEY': String.fromEnvironment('POSTHOG_PROJECT_KEY'),
     },
   );
 
@@ -87,7 +91,14 @@ final class AppConfig {
     if (google.isNotEmpty && !google.endsWith(_googleClientSuffix)) {
       throw AppConfigError(
         'GOOGLE_SERVER_CLIENT_ID must be a web client ID ending in '
-        ' (config/.json), or empty.',
+        '$_googleClientSuffix (config/$name.json), or empty.',
+      );
+    }
+    final posthog = (defines['POSTHOG_PROJECT_KEY'] ?? '').trim();
+    if (posthog.isNotEmpty && !_posthogProjectKey.hasMatch(posthog)) {
+      throw AppConfigError(
+        'POSTHOG_PROJECT_KEY must be the project key (phc_…, public) or empty '
+        '(config/$name.json). Never a personal or secret key.',
       );
     }
     return AppConfig(
@@ -95,6 +106,7 @@ final class AppConfig {
       apiBaseUrl: url,
       sentryDsn: dsn.isEmpty ? null : dsn,
       googleServerClientId: google.isEmpty ? null : google,
+      posthogProjectKey: posthog.isEmpty ? null : posthog,
     );
   }
 
@@ -103,6 +115,10 @@ final class AppConfig {
   static const _cleartextHosts = ['10.0.2.2', 'localhost', '127.0.0.1'];
 
   static const _googleClientSuffix = '.apps.googleusercontent.com';
+
+  /// PostHog's public project key. Personal keys start `phx_`, project
+  /// secret keys `phs_`: both are refused.
+  static final _posthogProjectKey = RegExp(r'^phc_[A-Za-z0-9]+$');
 
   final Flavor flavor;
   final Uri apiBaseUrl;
@@ -114,17 +130,26 @@ final class AppConfig {
   /// sign-in off.
   final String? googleServerClientId;
 
+  /// PostHog's project key (ADR-0004's amendment); null turns analytics off.
+  final String? posthogProjectKey;
+
   @override
   bool operator ==(Object other) =>
       other is AppConfig &&
       other.flavor == flavor &&
       other.apiBaseUrl == apiBaseUrl &&
       other.sentryDsn == sentryDsn &&
-      other.googleServerClientId == googleServerClientId;
+      other.googleServerClientId == googleServerClientId &&
+      other.posthogProjectKey == posthogProjectKey;
 
   @override
-  int get hashCode =>
-      Object.hash(flavor, apiBaseUrl, sentryDsn, googleServerClientId);
+  int get hashCode => Object.hash(
+    flavor,
+    apiBaseUrl,
+    sentryDsn,
+    googleServerClientId,
+    posthogProjectKey,
+  );
 }
 
 /// The build configuration. Tests override it.

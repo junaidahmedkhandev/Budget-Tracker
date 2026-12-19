@@ -1,0 +1,21 @@
+# gitleaks configuration (security.yml's "Secrets in the git history"). gitleaks reads this file
+# from the scanned directory. It keeps every default rule and adds one narrow exception.
+
+[extend]
+useDefault = true
+
+# The PostHog project key (phc_…) is public: it ships inside the app as the analytics client's
+# Bearer token, and PostHog accepts it only on its public endpoints (sending events, evaluating
+# flags), never on its private API (mobile/config/README.md; the owner's decision at 2D stop A,
+# 2026-12-19). generic-api-key flags it by its entropy.
+#
+# The exception needs all three conditions: that one rule, the mobile flavor configs, and a value
+# shaped like a project key. Personal keys (phx_…), project secret keys (phs_…) and anything else
+# in those files are still reported.
+[[allowlists]]
+description = "Public PostHog project keys in the mobile flavor configs"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''^mobile/config/[a-z]+\.json$''']
+regexTarget = "secret"
+regexes = ['''^phc_[A-Za-z0-9]+$''']

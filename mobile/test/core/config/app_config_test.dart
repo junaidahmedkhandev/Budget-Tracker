@@ -34,12 +34,18 @@ void main() {
         config.googleServerClientId,
         matches(RegExp(r'^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$')),
       );
+      expect(config.posthogProjectKey, matches(RegExp(r'^phc_[A-Za-z0-9]+$')));
       for (final flavor in ['staging', 'prod']) {
         final other = File('config/$flavor.json').readAsStringSync();
         expect(
           jsonDecode(other),
           containsPair('GOOGLE_SERVER_CLIENT_ID', ''),
           reason: flavor,
+        );
+        expect(
+          jsonDecode(other),
+          containsPair('POSTHOG_PROJECT_KEY', ''),
+          reason: '$flavor: analytics off until Phase 4',
         );
       }
     });
@@ -64,6 +70,52 @@ void main() {
           'GOOGLE_SERVER_CLIENT_ID': 'GOCSPX-a-client-secret',
         }),
         throwsA(isA<AppConfigError>()),
+      );
+    });
+
+    test('keeps a PostHog project key; refuses personal and secret keys', () {
+      Map<String, String> defines(String key) => {
+        'FLAVOR': 'dev',
+        'API_BASE_URL': 'http://localhost:8080',
+        'POSTHOG_PROJECT_KEY': key,
+      };
+
+      expect(parse(defines(' phc_abc123 ')).posthogProjectKey, 'phc_abc123');
+      expect(parse(defines('')).posthogProjectKey, isNull);
+      expect(
+        parse({'FLAVOR': 'dev', 'API_BASE_URL': 'http://localhost:8080'})
+            .posthogProjectKey,
+        isNull,
+      );
+      for (final refused in ['phx_personal123', 'phs_secret123', 'abc123']) {
+        expect(
+          () => parse(defines(refused)),
+          throwsA(
+            isA<AppConfigError>().having(
+              (e) => e.toString(),
+              'message',
+              allOf(contains('POSTHOG_PROJECT_KEY'), isNot(contains(refused))),
+            ),
+          ),
+          reason: refused,
+        );
+      }
+    });
+
+    test('the Google client ID error names the suffix and the file', () {
+      expect(
+        () => parse({
+          'FLAVOR': 'staging',
+          'API_BASE_URL': 'https://api.example.org',
+          'GOOGLE_SERVER_CLIENT_ID': 'not-a-client-id',
+        }),
+        throwsA(
+          isA<AppConfigError>().having(
+            (e) => e.toString(),
+            'message',
+            contains('.apps.googleusercontent.com (config/staging.json)'),
+          ),
+        ),
       );
     });
 
