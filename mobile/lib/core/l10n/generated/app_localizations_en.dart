@@ -1005,4 +1005,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get guestBackupBody =>
       'If this phone is lost or reset, it\'s gone. Create an account or sign in to back it up.';
+
+  @override
+  String get actionDismiss => 'Dismiss';
+
+  @override
+  String get maintenanceDefault =>
+      'Our server is under maintenance. Everything on this phone keeps working; signing in and backup resume later.';
 }

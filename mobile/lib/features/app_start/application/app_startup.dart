@@ -20,6 +20,7 @@ import 'package:kitaab/core/db/app_database.dart';
 import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/db/database_key.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
+import 'package:kitaab/core/entitlements/entitlements.dart';
 import 'package:kitaab/core/platform/memory_policy.dart';
 import 'package:kitaab/core/settings/local_data.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
@@ -347,4 +348,11 @@ Future<void> _afterFirstFrame(
   } on Object catch (error, stackTrace) {
     await report(error, stackTrace);
   }
+  if (!isCurrent()) {
+    return;
+  }
+  // 5. Entitlements (PLAN §19 Phase 2 item 8): built here, so a signed-in
+  // start fetches them after the config; it also follows every sign-in and
+  // sign-out from now on. A guest has the free plan and fetches nothing.
+  container.read(entitlementsProvider);
 }

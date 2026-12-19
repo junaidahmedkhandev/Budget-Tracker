@@ -118,22 +118,45 @@ Future<ProviderContainer> pumpApp(
 Map<String, Object?> remoteConfigJson({
   String minSupportedVersion = '1.0.0',
   String latestVersion = '1.4.0',
+  List<Map<String, Object?>> notices = const [],
+  Map<String, Object?> maintenance = const {'active': false, 'message': null},
 }) => {
   'minSupportedVersion': minSupportedVersion,
   'latestVersion': latestVersion,
   'flags': <String, Object?>{},
   'killSwitches': <String, Object?>{},
-  'notices': <Object?>[],
-  'maintenance': {'active': false, 'message': null},
+  'notices': notices,
+  'maintenance': maintenance,
+};
+
+/// A remote config notice (PLAN §10.3), in both languages.
+Map<String, Object?> noticeJson(
+  String id, {
+  String severity = 'info',
+  String title = 'Notice',
+  String body = 'Something to know.',
+  String? urTitle,
+  String? urBody,
+}) => {
+  'id': id,
+  'severity': severity,
+  'title': {'en': title, 'ur': urTitle ?? title},
+  'body': {'en': body, 'ur': urBody ?? body},
 };
 
 /// The stored form of a cached remote config (`config.remote_cache`).
 String cachedConfigSetting({
-  required String minSupportedVersion,
+  String minSupportedVersion = '1.0.0',
   String etag = '"v1"',
+  List<Map<String, Object?>> notices = const [],
+  Map<String, Object?> maintenance = const {'active': false, 'message': null},
 }) => jsonEncode({
   'etag': etag,
-  'config': remoteConfigJson(minSupportedVersion: minSupportedVersion),
+  'config': remoteConfigJson(
+    minSupportedVersion: minSupportedVersion,
+    notices: notices,
+    maintenance: maintenance,
+  ),
 });
 
 /// Answers Dio requests from a function and records them.

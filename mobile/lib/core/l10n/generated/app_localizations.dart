@@ -1777,6 +1777,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'If this phone is lost or reset, it\'s gone. Create an account or sign in to back it up.'**
   String get guestBackupBody;
+
+  /// Tooltip of the button that hides a notice (a remote notice on Home).
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get actionDismiss;
+
+  /// Maintenance banner, when the server sends no message of its own.
+  ///
+  /// In en, this message translates to:
+  /// **'Our server is under maintenance. Everything on this phone keeps working; signing in and backup resume later.'**
+  String get maintenanceDefault;
 }
 
 class _AppLocalizationsDelegate

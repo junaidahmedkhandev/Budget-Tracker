@@ -19,6 +19,7 @@ import 'package:kitaab/features/app_start/presentation/restore_from_account_scre
 import 'package:kitaab/features/app_start/presentation/set_aside_data_screen.dart';
 import 'package:kitaab/features/entry/presentation/add_transaction_screen.dart';
 import 'package:kitaab/features/home/presentation/home_screen.dart';
+import 'package:kitaab/features/notices/presentation/maintenance_frame.dart';
 import 'package:kitaab/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:kitaab/features/reports/presentation/reports_screen.dart';
 import 'package:kitaab/features/settings/presentation/more_screen.dart';
@@ -189,19 +190,33 @@ GoRouter buildRouter({
           child: AddTransactionScreen(),
         ),
       ),
-      _page(rootNavigatorKey, Routes.signIn, const SignInScreen()),
+      // The sign-in screens show the maintenance banner (2D plan §5): they
+      // are where the server not answering is felt.
+      _page(
+        rootNavigatorKey,
+        Routes.signIn,
+        const MaintenanceFrame(child: SignInScreen()),
+      ),
       _page(
         rootNavigatorKey,
         Routes.createAccount,
-        const CreateAccountScreen(),
+        const MaintenanceFrame(child: CreateAccountScreen()),
       ),
       _page(
         rootNavigatorKey,
         Routes.forgotPassword,
-        const ForgotPasswordScreen(),
+        const MaintenanceFrame(child: ForgotPasswordScreen()),
       ),
-      _page(rootNavigatorKey, Routes.checkEmail, const CheckEmailScreen()),
-      _page(rootNavigatorKey, Routes.pasteLink, const PasteLinkScreen()),
+      _page(
+        rootNavigatorKey,
+        Routes.checkEmail,
+        const MaintenanceFrame(child: CheckEmailScreen()),
+      ),
+      _page(
+        rootNavigatorKey,
+        Routes.pasteLink,
+        const MaintenanceFrame(child: PasteLinkScreen()),
+      ),
       _page(
         rootNavigatorKey,
         Routes.accountDeleted,
@@ -213,7 +228,11 @@ GoRouter buildRouter({
         const RestoreFromAccountScreen(),
       ),
       for (final page in EmailLinkPage.values)
-        _page(rootNavigatorKey, page.route, EmailLinkScreen(page: page)),
+        _page(
+          rootNavigatorKey,
+          page.route,
+          MaintenanceFrame(child: EmailLinkScreen(page: page)),
+        ),
       _page(rootNavigatorKey, Routes.onboarding, const OnboardingScreen()),
       ...extraRoutes,
     ],

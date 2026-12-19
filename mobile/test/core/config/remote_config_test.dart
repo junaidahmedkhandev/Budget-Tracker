@@ -271,10 +271,8 @@ void main() {
     });
 
     test('a cached config that allows this version does not lift it', () async {
-      await LocalSettingsStore(database).write(
-        SettingsKeys.remoteConfig,
-        cachedConfigSetting(minSupportedVersion: '1.0.0'),
-      );
+      await LocalSettingsStore(database)
+          .write(SettingsKeys.remoteConfig, cachedConfigSetting());
       await blockedStart();
 
       expect((await start(offline)).read(forcedUpdateProvider), isTrue);
@@ -293,10 +291,8 @@ void main() {
       ('304', (RequestOptions _) => FakeHttpAdapter.empty(304)),
     ]) {
       test('a $name that allows this version lifts it for good', () async {
-        await LocalSettingsStore(database).write(
-          SettingsKeys.remoteConfig,
-          cachedConfigSetting(minSupportedVersion: '1.0.0'),
-        );
+        await LocalSettingsStore(database)
+            .write(SettingsKeys.remoteConfig, cachedConfigSetting());
         await blockedStart();
 
         final container = await start(answer);

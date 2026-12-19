@@ -113,6 +113,15 @@ void main() {
       );
     });
 
+    test('reads the free plan from GET /v1/entitlements, signed in (PLAN '
+        '§19 Phase 2 item 8)', () async {
+      final entitlements = await a.api.entitlements();
+
+      expect(entitlements.plan, 'free');
+      expect(entitlements.features, isEmpty);
+      expect(entitlements.quotas, isEmpty);
+    });
+
     test('rotates the refresh token, and a lost answer gets the same '
         'successor (the 60 s grace)', () async {
       final old = a.storedRefreshToken();
@@ -361,6 +370,7 @@ final class Device {
         platform: 'android',
         language: () => 'en',
         onVersionUnsupported: () {},
+        onServiceMaintenance: () {},
       ),
       AuthInterceptor(session: () => session, dio: () => dio),
     ]);

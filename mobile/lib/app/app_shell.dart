@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:kitaab/app/routes.dart';
 import 'package:kitaab/core/design_system/components/building_blocks.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
+import 'package:kitaab/features/notices/presentation/maintenance_frame.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The bottom navigation around the tabs (PLAN §3.4, §11.1): Home,
@@ -22,7 +23,8 @@ class AppShell extends StatelessWidget {
     final l10n = context.l10n;
     final branch = navigationShell.currentIndex;
     return Scaffold(
-      body: navigationShell,
+      // The maintenance banner sits above every tab (2D plan §5).
+      body: MaintenanceFrame(child: navigationShell),
       bottomNavigationBar: AppBottomNav(
         selectedIndex: branch < _addIndex ? branch : branch + 1,
         onSelected: (index) {

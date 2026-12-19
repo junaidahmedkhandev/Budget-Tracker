@@ -59,6 +59,16 @@ abstract final class SettingsKeys {
   /// A language change that hasn't reached the server yet (`en` or `ur`):
   /// sent with the next profile refresh, so emails follow the app.
   static const accountLocalePending = 'account.locale_pending';
+
+  /// The signed-in account's last `GET /v1/entitlements` answer, with the
+  /// account's ID, as JSON (PLAN §19 Phase 2 item 8). Removed at sign-out
+  /// and account deletion; a guest has the local free plan and none.
+  static const accountEntitlements = 'account.entitlements';
+
+  /// The IDs of the remote config's notices the user dismissed, as a JSON
+  /// list. IDs the config no longer sends are pruned; a `critical` notice
+  /// can't be dismissed.
+  static const noticesDismissed = 'notices.dismissed';
 }
 
 /// Reads and writes the device-local settings.

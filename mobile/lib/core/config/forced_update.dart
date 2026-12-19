@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:kitaab/core/api/api_client.dart';
 import 'package:kitaab/core/config/app_info.dart';
+import 'package:kitaab/core/config/current_remote_config.dart';
 import 'package:kitaab/core/config/remote_config.dart';
 import 'package:kitaab/core/platform/client_platform.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
@@ -51,6 +52,7 @@ class ForcedUpdate extends _$ForcedUpdate {
           cached: _cached,
         );
     _cached = fresh;
+    ref.read(currentRemoteConfigProvider.notifier).received(fresh);
     final blocked = isBelowMinimum(fresh.config, version);
     state = blocked;
     if (!blocked) {

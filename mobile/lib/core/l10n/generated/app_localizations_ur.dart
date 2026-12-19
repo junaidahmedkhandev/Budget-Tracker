@@ -994,4 +994,11 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get guestBackupBody =>
       'اگر یہ فون گم یا ری سیٹ ہو جائے تو ڈیٹا ختم ہو جائے گا۔ بیک اپ کے لیے اکاؤنٹ بنائیں یا سائن اِن کریں۔';
+
+  @override
+  String get actionDismiss => 'ہٹائیں';
+
+  @override
+  String get maintenanceDefault =>
+      'ہمارے سرور پر دیکھ بھال کا کام جاری ہے۔ اس فون پر سب کچھ کام کرتا رہے گا؛ سائن اِن اور بیک اپ بعد میں دوبارہ چلیں گے۔';
 }

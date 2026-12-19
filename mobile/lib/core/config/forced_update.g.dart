@@ -101,7 +101,7 @@ final class ForcedUpdateProvider extends $NotifierProvider<ForcedUpdate, bool> {
   }
 }
 
-String _$forcedUpdateHash() => r'285635c6b9bf03ee73b22c1864da1cc99fa313dd';
+String _$forcedUpdateHash() => r'bc39ecd7a6ef4fdebcd9c4107274475007ac4598';
 
 /// Whether this app version must be updated before it can be used
 /// (PLAN §3.4: the first route guard). True when the remote config's minimum

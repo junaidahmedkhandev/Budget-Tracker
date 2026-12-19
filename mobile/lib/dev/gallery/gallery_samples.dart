@@ -351,6 +351,14 @@ abstract final class GallerySamples {
                 ? 'ای میل یا پاس ورڈ درست نہیں۔'
                 : "The email or password isn't right.",
           ),
+          const SizedBox(height: AppSpacing.sm),
+          NoticeBanner(
+            title: urdu ? 'نیا ورژن' : 'A new version',
+            message: urdu
+                ? 'پلے اسٹور پر ایک نیا ورژن موجود ہے۔'
+                : 'A new version is on the Play Store.',
+            onDismiss: () {},
+          ),
         ],
       ),
     ),

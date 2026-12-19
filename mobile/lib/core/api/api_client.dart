@@ -1,10 +1,12 @@
 import 'package:dio/dio.dart';
+import 'package:kitaab/core/api/api_problem.dart';
 import 'package:kitaab/core/api/guest_allow_list.dart';
 import 'package:kitaab/core/auth/auth_interceptor.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/app_info.dart';
 import 'package:kitaab/core/config/forced_update.dart';
+import 'package:kitaab/core/config/maintenance.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
 import 'package:kitaab/core/platform/client_platform.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -15,8 +17,13 @@ part 'api_client.g.dart';
 /// (`app_version_unsupported`, PLAN §10.1).
 const statusAppVersionUnsupported = 426;
 
-/// Adds the headers every app request carries (PLAN §10.1) and reports a 426
-/// so the app shows the forced-update screen.
+/// `503 Service Unavailable`; with the code `service_maintenance`, the server
+/// is under maintenance (PLAN §10.5).
+const statusServiceUnavailable = 503;
+
+/// Adds the headers every app request carries (PLAN §10.1). Reports a 426, so
+/// the app shows the forced-update screen, and a `503 service_maintenance`,
+/// so it shows the maintenance banner (2D plan §5).
 class AppRequestInterceptor extends Interceptor {
   new({
     required this.deviceId,
@@ -24,6 +31,7 @@ class AppRequestInterceptor extends Interceptor {
     required this.platform,
     required this.language,
     required this.onVersionUnsupported,
+    required this.onServiceMaintenance,
   });
 
   /// This install's ID (`X-Device-Id`), read from secure storage once.
@@ -35,6 +43,7 @@ class AppRequestInterceptor extends Interceptor {
   final String Function() language;
 
   final void Function() onVersionUnsupported;
+  final void Function() onServiceMaintenance;
 
   @override
   Future<void> onRequest(
@@ -53,6 +62,9 @@ class AppRequestInterceptor extends Interceptor {
   void onError(DioException err, ErrorInterceptorHandler handler) {
     if (err.response?.statusCode == statusAppVersionUnsupported) {
       onVersionUnsupported();
+    } else if (err.response?.statusCode == statusServiceUnavailable &&
+        ApiProblem.fromDio(err).code == ApiProblem.serviceMaintenance) {
+      onServiceMaintenance();
     }
     handler.next(err);
   }
@@ -87,6 +99,8 @@ Dio apiClient(Ref ref) {
       language: () => ref.read(appLocaleProvider).languageCode,
       onVersionUnsupported: () =>
           ref.read(forcedUpdateProvider.notifier).markUnsupported(),
+      onServiceMaintenance: () =>
+          ref.read(maintenanceProvider.notifier).reportServiceMaintenance(),
     ),
     AuthInterceptor(
       session: () => ref.read(authSessionProvider),

@@ -33,6 +33,7 @@ final class Stack {
         platform: 'android',
         language: () => 'ur',
         onVersionUnsupported: () => versionUnsupported++,
+        onServiceMaintenance: () => serviceMaintenance++,
       ),
       AuthInterceptor(session: () => session, dio: () => dio),
     ]);
@@ -44,6 +45,9 @@ final class Stack {
   late final AuthApi api;
   late final AuthSession session;
   int versionUnsupported = 0;
+
+  /// How many times a call was answered `503 service_maintenance`.
+  int serviceMaintenance = 0;
 
   List<RequestOptions> to(String path) =>
       adapter.requests.where((r) => r.path == path).toList();

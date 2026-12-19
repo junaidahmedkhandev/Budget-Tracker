@@ -81,13 +81,16 @@ class _PasswordFieldState extends State<PasswordField> {
 enum NoticeTone { info, warning, error }
 
 /// A notice at the top of a screen or form, with optional actions: an
-/// address to confirm, a session that ended, a failed request.
+/// address to confirm, a session that ended, a failed request. With
+/// [onDismiss] it has a close button at its end (a remote notice the user
+/// may hide).
 class NoticeBanner extends StatelessWidget {
   const new({
     required this.message,
     this.title,
     this.tone = NoticeTone.info,
     this.actions = const [],
+    this.onDismiss,
     super.key,
   });
 
@@ -97,6 +100,9 @@ class NoticeBanner extends StatelessWidget {
 
   /// Buttons under the text, usually [TextButton]s.
   final List<Widget> actions;
+
+  /// Hides the notice; null for one that stays.
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -149,6 +155,14 @@ class NoticeBanner extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onDismiss != null)
+                IconButton(
+                  key: const Key('noticeBanner.dismiss'),
+                  onPressed: onDismiss,
+                  tooltip: context.l10n.actionDismiss,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(LucideIcons.x),
+                ),
             ],
           ),
         ),
