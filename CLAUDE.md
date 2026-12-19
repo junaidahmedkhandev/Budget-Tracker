@@ -89,8 +89,8 @@ current.
   - device runs (profile, development phone; `flutter drive` uninstalls the dev app afterwards):
     `flutter drive --profile --flavor dev --dart-define-from-file=config/dev.json
     --driver=test_driver/integration_test.dart --target=integration_test/<test>.dart -d <serial>`
-    for `database_spike_test` (ADR-0002) and `urdu_font_benchmark_test` (ADR-0015, add `--no-dds`);
-    results in `build/integration_response_data.json`
+    for `database_spike_test` (ADR-0002), `urdu_font_benchmark_test` (ADR-0015, add `--no-dds`) and
+    `onboarding_flow_test` (2D: each step's time); results in `build/integration_response_data.json`
   - memory budget on a device (PLAN §3.4, ADR-0027; MiB): `powershell -NoProfile
     -ExecutionPolicy Bypass -File tool/memory_check.ps1 -Device <serial>` (Home on the compiled release
     build and the profile scenario with `test_driver/memory_driver.dart`, at 720x1600, screen always

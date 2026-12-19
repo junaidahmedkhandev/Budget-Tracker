@@ -8,15 +8,16 @@
   and its progress table is "2D progress". **Pushes 1 and 2** (the plan and the records, draft PR #24; local data,
   Drift schema 2) were approved; **push 3** (onboarding, the guard, guest mode, the Settings rows, the
   Transactions label, goldens) was approved, and stop A done (the PostHog key in `config/dev.json`). **Push 4**
-  (analytics, and the owner's Urdu fixes) is pushed and waits for the owner's review.
+  (analytics, and the owner's Urdu fixes) was approved, with `.gitleaks.toml`'s exception kept as it is. **Push 5**
+  (entitlements, the overlays, the onboarding device test, `memory_check.ps1`) is pushed and waits for the
+  owner's review.
 - **2A, 2B and 2C are merged**: 2B1 as PR #10 (`a25e9c2`), 2B2 as PR #11 (`2d5accb`), 2C as PR #12 (`12f0c36`). The
   rebuilt aspnet image is PR #21 (`7a697cf`), the Dependabot updates PR #22 (`4b35b53`).
 - **`build/deps-2026-12b` is PR #25** (Mailpit v1.35.1, SeaweedFS 4.58, Scalar.AspNetCore 3.6.0 + MailKit 5.1.1 +
   AWSSDK.S3 4.1.100.1, sqlite3 3.9.3), opened by the owner. **It isn't merged before #18's phone check**, which opens
   2D's stop B ("2D plan", "The Dependabot branch").
-- **Next step**: the owner reviews push 4. Then push 5: entitlements, the maintenance and notice overlays,
-  `integration_test/onboarding_flow_test.dart` and the `memory_check.ps1` change; then **stop B**, the phone session
-  ("2D plan", "Pushes and stops").
+- **Next step**: the owner reviews push 5. **Stop B** (the phone session, "2D plan", "Pushes and stops") starts
+  only when the owner says so; what to prepare and the order of its steps are in push 5's report.
 - **Watch: Home's memory**, measured again at the end of 2D with `tool/memory_check.ps1` (owner, 2026-12-16): 92.8 MiB in
   Phase 1, 99 at stop C, 104 at stop C2, of a 110 MiB budget (`Code` +4.1 and `Private Other` +4.0 are most of it).
 - **Open item: the "Transactions" tab label wraps** as "Transaction / s" at 360 dp (English; seen in the goldens,
@@ -61,6 +62,59 @@
 | 2 | Local data, Drift schema 2: `user_settings`, `consent_records`, `sync_queue` (PLAN §8's columns and indexes) and `analytics_events`, with the server's value checks; the 1 → 2 step from `make-migrations`, with a data test. The local owner ID (`guest.id`, UUIDv4) and `telemetry.install_date`, made by `LocalData.prepare` before the first frame, which also moves schema 1's `ui.language` into `user_settings`. `SyncQueueWriter` (create and update, §8.1's coalescing), `UserSettingsRepository` (row and entry in one transaction), `ConsentLog` (`draft-2026-12`), the settings controller, `AppLocale` on it, and `moneyFormatOptionsProvider`. Decisions under "2D push 2". MCR digests unchanged | format, analyze, generated code, `flutter test` (1,015), the coverage gate (99.7%), goldens in Docker (byte-identical) and the dry run, the invisible-character check, the script suites | see the log |
 | 3 | Four commits. **`0b85871`**: onboarding steps 1–4 and 7 (`lib/features/onboarding`: language, currency with the searchable list and eight Urdu names, number format with live samples, account, "Help improve the app"); the onboarding guard after forced update (`Routes.beforeOnboarding`); guest mode (the "Not backed up" `HeaderChip` on the four tabs and its sheet; `GuestAllowListInterceptor`, first in the API client, refusing a signed-out call that isn't public as `guest_call_refused`); Settings' Number format row and "Help improve the app" switch (one consent record per change); `AnalyticsConsent`, `ChosenCurrency`, `OnboardingCompleted`, `currencyTableProvider`; `ChoiceTile` and `HeaderChip` in the gallery; 35 new strings. **`0e33534`**: the Transactions label (its own commit). **`317fc44`**: Lucide's X for full-screen dialogs. **`d5394db`**: the goldens. Decisions under "2D push 3". MCR digests unchanged | format, analyze, generated code, `flutter test` (1,082), the coverage gate (99.7%), goldens in Docker (536) and the dry run, **`--tags api` against compose (9)**, the invisible-character check, the script suites | see the log |
 | 4 | Three commits. **`6b0ed1b`**: stop A, the PostHog project key in `config/dev.json` (`POSTHOG_PROJECT_KEY`; staging and prod empty), `AppConfig` accepting only `phc_…` or empty, `.gitleaks.toml`'s narrow exception, and the Google config error's lost interpolations. **`f15d33a`**: the owner's three Urdu fixes and the 14 RTL goldens that show them. **`f7a9c3a`**: the analytics client (`lib/core/analytics`: events, queue, capture v1 transport, `Analytics`, providers), its wiring (startup step 3, sign-ins, Settings, onboarding, forced update), `AnalyticsConsent` moved to `core/analytics`, the crash backend's `capture` renamed `report`, `readOsMajor`, and the tests. Decisions under "2D push 4". MCR digests unchanged | format, analyze, generated code, `flutter test` (1,152), the coverage gate (99.7%), goldens in Docker (536; 14 changed) and the dry run, **`--tags api` against compose (9)**, **gitleaks 8.30.1 over the history (301 commits, none)**, the invisible-character check, the script suites | see the log |
+| 5 | Two commits. **`03c5164`**: `integration_test/onboarding_flow_test.dart` (a guest's steps 1–4 and 7, each timed, "No, thanks"), the memory scenario marking onboarding done itself, `memory_check.ps1` reading the screen once for `nav.home` before it measures (with its fixtures), and the semantics identifiers `nav.<id>` and `onboarding.step`. **`6f2c4fe`**: entitlements (`core/entitlements`, startup step 5, cached per account, removed at sign-out and deletion), `CurrentRemoteConfig`, the maintenance banner above the tabs and the sign-in screens (`MaintenanceFrame`; the config, or a `503 service_maintenance` until the next config), Home's notices (`features/notices`; dismissible except `critical`, pruned), `NoticeBanner`'s dismiss button, 2 new strings, the tests and 24 new goldens. Decisions under "2D push 5". MCR digests unchanged | format, analyze, generated code, `flutter test` (1,195), the coverage gate (99.7%), goldens in Docker (560; 24 new, the `NoticeBanner` component's 8 changed, the rest byte-identical) and the dry run, **`--tags api` against compose (10)**, the memory parser test (8, Windows PowerShell), the invisible-character check, the script suites | see the log |
+
+**2D push 5: decisions and what to know**
+- **The current remote config** (`CurrentRemoteConfig`): the cached config from the first frame, then each answer
+  of `GET /v1/config`. Every answer notifies, a `304` included, so "until the next config says maintenance is off"
+  hears a `304` too. `ForcedUpdate.refresh` reports each answer to it.
+- **Maintenance** (`core/config/maintenance.dart`): on while the current config says `maintenance.active`, or after
+  any call answered `503` with the code `service_maintenance`, until the next config. A 503 keeps the config's
+  message when one shows. Other 503s (`config_unavailable`, `auth_provider_unavailable`, a bare 503) don't count.
+  - **The banner**: `MaintenanceFrame` puts it above the tabs (the shell) and the sign-in screens (sign in,
+    create account, forgot password, check email, paste link, the email-link pages); not onboarding or the
+    forced-update screen. It shows the server's message in the app's language (or the other one when empty),
+    else our own text. The tree keeps its shape, so the open screen keeps its state when the banner comes and
+    goes; with the banner, the screen below no longer pads for the status bar.
+  - **The server only sends `service_maintenance` for a bare 503** (`ProblemCodes`); nothing returns one today. At
+    stop B the 503 path can't be produced against the real API without a code change, so it's covered by tests,
+    and stop B checks the config's maintenance.
+- **Notices** (`features/notices`): Home shows the current config's notices in order, one `NoticeBanner` each
+  (`info` and unknown severities as info, `warning`, `critical` in the error tone). `info` and `warning` get a
+  dismiss button (Lucide's X, "Dismiss"); `critical` doesn't, and shows even if its ID was dismissed before.
+  Dismissed IDs are in `notices.dismissed` (a sorted JSON list), pruned when the config no longer sends them (the
+  setting is removed when none are left); a damaged setting shows the notices again.
+- **Server text is plain text**: `serverTextIsolate` removes every directional control character (U+200E,
+  U+200F, U+061C, U+202A–U+202E, U+2066–U+2069) and wraps the rest in a first-strong isolate.
+- **Entitlements** (`core/entitlements`): `freePlan` (`free`, no features, no quotas) for a guest, never fetched.
+  Signed in, `GET /v1/entitlements` runs at startup step 5 (after the remote config) and after each sign-in; the
+  answer is cached with the account's ID in `account.entitlements`, so another account's cache is ignored. At
+  sign-out and account deletion (both end in `SignedOut`) the state goes back to the free plan and the cache is
+  removed; a signed-out start removes one left behind. An answer that arrives after a sign-out is dropped (the
+  session generation). Offline or refused, the cache (or the free plan) stays. `AuthApi.entitlements()` makes the
+  call; the `api` test reads the free plan from the real API.
+- **`NoticeBanner`** gains `onDismiss` (a close button at its end); the gallery has a dismissible sample.
+- **The device tests**:
+  - **`integration_test/onboarding_flow_test.dart`**: a guest's steps 1–4 and 7 in profile mode, "No, thanks" at
+    step 7; it times the start to step 1 and each step from the tap to the next step on screen, and reports them
+    (`stepMs`, `totalMs`) in `build/integration_response_data.json`. It checks the consent was recorded as no and
+    that no install ID exists. No time budget is asserted: PLAN's under-60 s is for the full flow in Phase 5.
+  - **The memory scenario** marks onboarding done in the app's own database before `app.main()`
+    (`integration_test/support/onboarding_state.dart`, which the onboarding test also uses to reset it).
+- **`memory_check.ps1`**: after the install, it starts the app once, reads the screen with `uiautomator dump` (no
+  taps) and goes on only when it finds `nav.home`. With `onboarding.step`, or neither (unreadable, risk R8), it
+  stops with "Onboarding is showing. Finish it once on the phone (choose 'No, thanks') and run the script again."
+  `flutter drive` uninstalls the app after the scenario, so every run needs that once. `-ScreenFile` prints what a
+  dump shows; the parser test has three fixtures (Home, onboarding, unreadable).
+- **Semantics identifiers**: each nav destination is a node named `nav.<id>`, and onboarding's body
+  `onboarding.step`; a widget test checks both screens.
+- **Tests**: maintenance (config, 503, other failures, the next config both ways, a 304), notices (order,
+  severities, dismiss, critical, pruning, damaged setting), entitlements (guest, fetch and cache, offline, another
+  account, damaged, sign-out, deletion, leftover cache, sign-in, a late answer), the banners on screen (notices en
+  and ur, dismiss, maintenance on every tab, the server's Urdu message, the sign-in screens, not onboarding, the
+  open screen kept), startup step 5 signed in and out, the identifiers, `serverTextIsolate`, and goldens for
+  `home_notices`, `home_maintenance` and `sign_in_maintenance`.
+- **New strings** (machine-drafted Urdu): `actionDismiss` and `maintenanceDefault`. No new dependencies.
 
 **2D push 4: decisions and what to know**
 - **Stop A** (owner, 2026-12-19): the "Kitaab dev" project key is `POSTHOG_PROJECT_KEY` in `mobile/config/dev.json`;
@@ -2771,6 +2825,9 @@ The design preview isn't app code and adds no dependency. It embeds 33 Lucide ic
   - guest mode: `guestNotBackedUp` "بیک اپ نہیں ہوا", `guestBackupTitle` "آپ کا ڈیٹا صرف اسی فون پر ہے",
     `guestBackupBody` "اگر یہ فون گم یا ری سیٹ ہو جائے تو ڈیٹا ختم ہو جائے گا۔ بیک اپ کے لیے اکاؤنٹ بنائیں یا
     سائن اِن کریں۔".
+- `mobile/l10n/app_ur.arb` (Phase 2, 2D push 5): `actionDismiss` "ہٹائیں" (the tooltip that hides a notice) and
+  `maintenanceDefault` "ہمارے سرور پر دیکھ بھال کا کام جاری ہے۔ اس فون پر سب کچھ کام کرتا رہے گا؛ سائن اِن اور بیک
+  اپ بعد میں دوبارہ چلیں گے۔" (the maintenance banner's own text).
 - PLAN §6.9: Urdu names for the 44 seeded categories (ship in Phase 4).
 - PLAN §6.10: Urdu quick-text keywords (ship in Phase 4).
 - `mobile/l10n/app_ur.arb` (Phase 1, step 13.2): hidden amount, keypad key labels, pending and
@@ -3037,6 +3094,22 @@ checked. Verified during the review (2026-12-02):
 - flutter_image_compress defaults: `autoCorrectionAngle: true`, `keepExif: false`.
 
 ## Log
+
+- **2026-12-19** (2D push 5, branch `phase-2-app-onboarding`)
+  - MCR digests at the start: aspnet `d423e62c…` as pinned, SDK `75e4e163…`: unchanged, nothing pinned.
+  - The device test and `memory_check.ps1` (`03c5164`); entitlements, the maintenance banner and the notices
+    (`6f2c4fe`): "2D progress" row 5, "2D push 5".
+  - **Found in the goldens, fixed before committing**: on the sign-in screen the maintenance banner sat outside any
+    `Material` (Flutter's red text with yellow underlines); `MaintenanceFrame` now paints its own, and a widget
+    test checks it.
+  - Checks: format and analyze clean (again after the Docker golden runs and `flutter pub get`); build_runner and
+    gen-l10n current; `flutter test --coverage --exclude-tags golden` 1,195 passed (14 skipped); coverage gate 99.7%
+    of 357 lines; goldens rendered in Docker (560) and the dry run. **`--tags api` against compose** (`--profile
+    api`): 10 passed, with `GET /v1/entitlements`; compose down afterwards. The memory parser test 8/0 in Windows
+    PowerShell (the `pwsh` image didn't finish downloading in 15 minutes, so the Linux run is CI's); invisible
+    characters OK (542 files) and its tests 20/0; `ci_changes` 22/0; `check_scripts_test` 52/0 and `ci_tools_test`
+    11/0 in an `ubuntu:24.04` container. No backend change, so no backend Docker checks. The device test and
+    `memory_check.ps1` run at stop B.
 
 - **2026-12-19** (2D push 4, branch `phase-2-app-onboarding`)
   - MCR digests at the start: aspnet `d423e62c…` as pinned, SDK `75e4e163…`: unchanged, nothing pinned.
