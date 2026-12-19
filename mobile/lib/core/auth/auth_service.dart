@@ -21,6 +21,18 @@ enum ReauthPurpose {
   final String apiName;
 }
 
+/// How a sign-in was made, for PLAN §14.3's `sign_in_completed` and
+/// `sign_up_completed`.
+enum SignInMethod { email, google }
+
+/// Told after every successful sign-in: its [method], and whether it
+/// [created] the account (a Google sign-in that made one, or Create
+/// account's own sign-in).
+typedef SignedInListener = void Function({
+  required SignInMethod method,
+  required bool created,
+});
+
 /// Signing up, in and out on this device (2C plan §2–§3). The screens call
 /// this; it keeps no password, and a re-auth token only for the one call
 /// it's for.
@@ -35,6 +47,7 @@ class AuthService {
     this.logoutTimeout = const Duration(seconds: 5),
     this.googleSignOutTimeout = const Duration(seconds: 5),
     this.google = const NoGoogleIdTokens(),
+    this.onSignedIn,
   });
 
   final AuthApi api;
@@ -57,6 +70,9 @@ class AuthService {
   /// and this device is already signed out by then.
   final Duration googleSignOutTimeout;
 
+  /// Told after each successful sign-in, once the session has started.
+  final SignedInListener? onSignedIn;
+
   static const _deviceNameInvalid = 'device_name_invalid';
 
   /// `POST /v1/auth/register`: always 202, whether or not the address had an
@@ -67,21 +83,39 @@ class AuthService {
       );
 
   /// `POST /v1/auth/login`, then the session starts on this device.
-  Future<TokenPair> signIn({required String email, required String password}) =>
-      _withDevice(
-        (device) => api.login(
-          LoginRequest(email: email, password: password, device: device),
-        ),
-      );
+  /// [afterSignUp] is Create account's own sign-in, counted as a sign-up
+  /// (the screen can't tell whether the address already had an account,
+  /// PLAN §10.2).
+  Future<TokenPair> signIn({
+    required String email,
+    required String password,
+    bool afterSignUp = false,
+  }) async {
+    final pair = await _withDevice(
+      (device) => api.login(
+        LoginRequest(email: email, password: password, device: device),
+      ),
+    );
+    onSignedIn?.call(method: SignInMethod.email, created: afterSignUp);
+    return pair;
+  }
 
   /// `POST /v1/auth/google` with an ID token from Google: signs in to the
   /// account linked to that Google account, or links or creates one (PLAN
   /// §10.2's rule, decided by the server).
-  Future<TokenPair> signInWithGoogle(String idToken) => _withDevice(
-    (device) => api.signInWithGoogle(
-      GoogleSignInRequest(idToken: idToken, device: device, locale: language()),
-    ),
-  );
+  Future<TokenPair> signInWithGoogle(String idToken) async {
+    final pair = await _withDevice(
+      (device) => api.signInWithGoogle(
+        GoogleSignInRequest(
+          idToken: idToken,
+          device: device,
+          locale: language(),
+        ),
+      ),
+    );
+    onSignedIn?.call(method: SignInMethod.google, created: pair.isNewAccount);
+    return pair;
+  }
 
   /// A one-call re-auth token for [purpose] (ADR-0028). It's returned, never
   /// kept: the caller sends it once in `X-Reauth-Token`.

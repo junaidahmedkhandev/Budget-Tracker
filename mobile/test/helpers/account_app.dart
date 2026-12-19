@@ -12,6 +12,7 @@ import 'package:kitaab/core/api/api_client.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/auth/auth_session.dart';
 import 'package:kitaab/core/auth/stored_session.dart';
+import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/platform/clipboard_cleaner.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:kitaab/features/app_start/application/set_aside_data.dart';
@@ -109,7 +110,10 @@ Future<AccountApp> pumpAccountApp(
   Map<String, Object?>? me,
   ResponseBody? Function(RequestOptions request)? respond,
   Map<String, String> settings = const {},
+  String? language,
+  bool onboarded = true,
   SetAsideData? setAside,
+  AppConfig? config,
   List<Override> overrides = const [],
   Size size = const Size(400, 900),
 }) async {
@@ -145,8 +149,11 @@ Future<AccountApp> pumpAccountApp(
   final clipboard = CountingClipboard();
   final container = createTestContainer(
     settings: settings,
+    language: language,
+    onboarded: onboarded,
     authStore: store,
     setAside: setAside,
+    config: config,
     overrides: [
       clipboardCleanerProvider.overrideWithValue(clipboard),
       ...overrides,

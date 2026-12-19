@@ -7,9 +7,13 @@ import 'package:drift/drift.dart'
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/app/app.dart';
+import 'package:kitaab/core/analytics/analytics_providers.dart';
 import 'package:kitaab/core/api/api_client.dart';
+import 'package:kitaab/core/auth/auth_secret_store.dart';
+import 'package:kitaab/core/auth/auth_session.dart';
 import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/config/app_info.dart';
 import 'package:kitaab/core/config/app_version.dart';
@@ -19,6 +23,7 @@ import 'package:kitaab/core/db/app_database.dart';
 import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/db/database_key_record.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
+import 'package:kitaab/core/entitlements/entitlements.dart';
 import 'package:kitaab/core/errors/domain_rule_exception.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:kitaab/features/app_start/application/app_startup.dart';
@@ -29,6 +34,8 @@ import 'package:kitaab/features/app_start/presentation/restore_from_account_scre
 import 'package:material_ui/material_ui.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import '../../helpers/auth_fixtures.dart';
+import '../../helpers/fake_analytics.dart';
 import '../../helpers/map_auth_secret_store.dart';
 import '../../helpers/map_key_store.dart';
 import '../../helpers/test_app.dart';
@@ -52,7 +59,7 @@ class RecordingCrashBackend implements CrashBackend {
   Future<void> stop() async => running = false;
 
   @override
-  Future<void> capture(Object error, StackTrace? stackTrace) async =>
+  Future<void> report(Object error, StackTrace? stackTrace) async =>
       captured.add(error);
 }
 
@@ -86,10 +93,14 @@ void main() {
     Future<AppInfo> Function()? appInfo,
     DatabaseOpener? openDatabase,
     DatabaseOpener? startFresh,
+    AppConfig? config,
+    List<Override> overrides = const [],
+    AuthSecretStore? authStore,
+    FakeHttpAdapter? api,
   }) => StartupServices(
     filesDirectory: filesDirectory ?? () async => files,
     keys: keys,
-    authStore: MapAuthSecretStore(),
+    authStore: authStore ?? MapAuthSecretStore(),
     crashBackend: () => crash,
     appInfo:
         appInfo ??
@@ -100,14 +111,15 @@ void main() {
     openDatabase: openDatabase ?? openEncryptedDatabase,
     startFresh: startFresh ?? startFreshDatabase,
     overrides: [
-      appConfigProvider.overrideWithValue(testAppConfig),
+      appConfigProvider.overrideWithValue(config ?? testAppConfig),
       // The remote config, answered at once (no network in tests).
       apiClientProvider.overrideWithValue(
         Dio()
-          ..httpClientAdapter = FakeHttpAdapter(
-            (_) => FakeHttpAdapter.json(remoteConfigJson()),
-          ),
+          ..httpClientAdapter =
+              api ??
+              FakeHttpAdapter((_) => FakeHttpAdapter.json(remoteConfigJson())),
       ),
+      ...overrides,
     ],
   );
 
@@ -375,7 +387,8 @@ void main() {
       expect(done(), isTrue);
     }
 
-    /// A database on disk with the app language saved in it.
+    /// A database on disk with the app language saved as schema 1 saved it
+    /// (startup moves it into `user_settings`).
     Future<void> makeDatabase(WidgetTester tester, String language) async {
       await tester.runAsync(() async {
         final opened = await openEncryptedDatabase(
@@ -384,7 +397,7 @@ void main() {
         );
         final database = AppDatabase(opened.executor);
         await LocalSettingsStore(database)
-            .write(SettingsKeys.language, language);
+            .write(SettingsKeys.legacyLanguage, language);
         await database.close();
       });
     }
@@ -398,7 +411,7 @@ void main() {
         );
         final database = AppDatabase(opened.executor);
         await LocalSettingsStore(database)
-            .write(SettingsKeys.language, language);
+            .write(SettingsKeys.legacyLanguage, language);
         await database.close();
       });
     }
@@ -532,5 +545,104 @@ void main() {
       expect(direction(tester), TextDirection.ltr);
       await stopApp(tester);
     });
+
+    // Entitlements, step 5 (PLAN §19 Phase 2 item 8): a signed-in start
+    // fetches them after the remote config; a guest's fetches nothing.
+    for (final signedIn in [true, false]) {
+      testWidgets('entitlements at startup, signed in: $signedIn', (
+        tester,
+      ) async {
+        final store = MapAuthSecretStore();
+        if (signedIn) {
+          store.values[AuthSession.sessionKey] = storedSession();
+        }
+        final api = FakeHttpAdapter(
+          (request) => request.path == '/v1/entitlements'
+              ? FakeHttpAdapter.json({
+                  'plan': 'plus',
+                  'features': <String, Object?>{},
+                  'quotas': <String, Object?>{},
+                })
+              : FakeHttpAdapter.json(remoteConfigJson()),
+        );
+        await start(tester, services(authStore: store, api: api));
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(KitaabApp)),
+        );
+        final plan = signedIn ? 'plus' : 'free';
+        // The deferred work runs in the app's zone; its timers need fake time
+        // to pass as well as real time.
+        for (
+          var i = 0;
+          i < 100 &&
+              (api.requests.length < (signedIn ? 2 : 1) ||
+                  container.read(entitlementsProvider).plan != plan);
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        final result = container.read(entitlementsProvider).plan;
+        await stopApp(tester);
+
+        expect([
+          for (final request in api.requests) request.path,
+        ], signedIn ? ['/v1/config', '/v1/entitlements'] : ['/v1/config']);
+        expect(result, plan);
+      });
+    }
+
+    // Analytics, step 3 after the first frame (PLAN §3.4, 2D push 4): with
+    // the consent saved, it starts after the session and sends the cold
+    // start; without it, nothing is built.
+    for (final consented in [true, false]) {
+      testWidgets('analytics at startup, consent saved: $consented', (
+        tester,
+      ) async {
+        await tester.runAsync(() async {
+          final opened = await openEncryptedDatabase(
+            filesDirectory: files,
+            keys: keys,
+          );
+          final database = AppDatabase(opened.executor);
+          await LocalSettingsStore(database)
+              .write(SettingsKeys.analytics, '$consented');
+          await database.close();
+        });
+        final spy = TransportFactorySpy(FakeAnalyticsTransport());
+        await start(
+          tester,
+          services(
+            config: analyticsTestConfig,
+            overrides: analyticsOverrides(spy),
+          ),
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(KitaabApp)),
+        );
+        final analytics = container.read(analyticsProvider);
+
+        if (consented) {
+          // Flushed in the app's zone, which also finishes the startup
+          // work still holding the database.
+          var flushed = false;
+          await settle(tester, () => analytics.isRunning);
+          unawaited(analytics.flush().then((_) => flushed = true));
+          await settle(tester, () => flushed);
+          final opened = spy.transport.named('app_opened').single;
+          expect(opened.properties['cold_start'], true);
+          expect(spy.keys, [testPosthogKey]);
+        } else {
+          await stopApp(tester);
+          expect(spy.keys, isEmpty);
+          expect(analytics.isRunning, isFalse);
+          return;
+        }
+        analytics.dispose();
+        await stopApp(tester);
+      });
+    }
   });
 }

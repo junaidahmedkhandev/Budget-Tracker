@@ -4,7 +4,6 @@ import 'package:kitaab/app/routes.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/auth/auth_session.dart';
 import 'package:kitaab/core/l10n/app_locale.dart';
-import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/account_app.dart';
@@ -424,7 +423,7 @@ void main() {
   ) async {
     final app = await pumpAccountApp(
       tester,
-      settings: {SettingsKeys.language: AppLocales.urdu.languageCode},
+      language: AppLocales.urdu.languageCode,
     );
     for (final route in [
       Routes.signIn,

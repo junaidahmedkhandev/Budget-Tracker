@@ -9,7 +9,6 @@ import 'package:kitaab/app/routes.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/db/database_key_record.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
-import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:kitaab/features/app_start/application/set_aside_data.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -525,7 +524,7 @@ Future<AccountApp> _pump(
   me: me,
   respond: respond,
   size: const Size(360, 760),
-  settings: {SettingsKeys.language: urdu ? 'ur' : 'en'},
+  language: urdu ? 'ur' : 'en',
   overrides: [
     if (google) googleIdTokensProvider.overrideWithValue(FakeGoogleIdTokens()),
   ],

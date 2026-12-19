@@ -9,16 +9,16 @@ part of 'app_locale.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 /// The language the app shows. Changing it applies immediately and is saved
-/// for the next start (PLAN §13).
+/// in the user's settings, with its sync-queue entry (PLAN §8, §13).
 
 @ProviderFor(AppLocale)
 final appLocaleProvider = AppLocaleProvider._();
 
 /// The language the app shows. Changing it applies immediately and is saved
-/// for the next start (PLAN §13).
+/// in the user's settings, with its sync-queue entry (PLAN §8, §13).
 final class AppLocaleProvider extends $NotifierProvider<AppLocale, Locale> {
   /// The language the app shows. Changing it applies immediately and is saved
-  /// for the next start (PLAN §13).
+  /// in the user's settings, with its sync-queue entry (PLAN §8, §13).
   AppLocaleProvider._()
     : super(
         from: null,
@@ -46,10 +46,10 @@ final class AppLocaleProvider extends $NotifierProvider<AppLocale, Locale> {
   }
 }
 
-String _$appLocaleHash() => r'ec3f41a6fc0dede762b36f4b635bc4d6556b11a1';
+String _$appLocaleHash() => r'8758588fc7a9ebf8f9a23b6bafd2e352c485035d';
 
 /// The language the app shows. Changing it applies immediately and is saved
-/// for the next start (PLAN §13).
+/// in the user's settings, with its sync-queue entry (PLAN §8, §13).
 
 abstract class _$AppLocale extends $Notifier<Locale> {
   Locale build();

@@ -114,6 +114,12 @@ class AuthApi implements SessionTransport {
   Future<MeDto> me() =>
       _json(() => _dio.get<Map<String, Object?>>('/v1/me'), MeDto.fromJson);
 
+  /// The account's plan, features and quotas (PLAN §19 Phase 2 item 8).
+  Future<EntitlementsDto> entitlements() => _json(
+    () => _dio.get<Map<String, Object?>>('/v1/entitlements'),
+    EntitlementsDto.fromJson,
+  );
+
   Future<void> updateMe(UpdateMeRequest request) =>
       _send(() => _dio.patch<void>('/v1/me', data: request.toJson()));
 

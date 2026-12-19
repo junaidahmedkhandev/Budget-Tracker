@@ -877,4 +877,128 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get setAsideFailed => 'یہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get actionSkip => 'چھوڑیں';
+
+  @override
+  String onboardingStep(int current, int total) {
+    return '$total میں سے مرحلہ $current';
+  }
+
+  @override
+  String get onboardingLanguageTitle => 'اپنی زبان منتخب کریں';
+
+  @override
+  String get onboardingCurrencyTitle => 'آپ کی کرنسی';
+
+  @override
+  String get onboardingCurrencyBody =>
+      'آپ کی رقمیں اسی کرنسی میں رکھی جائیں گی۔';
+
+  @override
+  String get onboardingChangeCurrency => 'کرنسی تبدیل کریں…';
+
+  @override
+  String get currencyPickerTitle => 'کرنسی منتخب کریں';
+
+  @override
+  String get currencyPickerSearch => 'نام یا کوڈ سے تلاش کریں';
+
+  @override
+  String get currencyPickerNone => 'کوئی کرنسی نہیں ملی';
+
+  @override
+  String get currencyNamePkr => 'پاکستانی روپیہ';
+
+  @override
+  String get currencyNameUsd => 'امریکی ڈالر';
+
+  @override
+  String get currencyNameEur => 'یورو';
+
+  @override
+  String get currencyNameGbp => 'برطانوی پاؤنڈ';
+
+  @override
+  String get currencyNameAed => 'متحدہ عرب امارات کا درہم';
+
+  @override
+  String get currencyNameSar => 'سعودی ریال';
+
+  @override
+  String get currencyNameCny => 'چینی یوآن';
+
+  @override
+  String get currencyNameInr => 'بھارتی روپیہ';
+
+  @override
+  String get numberFormatTitle => 'نمبروں کا انداز';
+
+  @override
+  String get numberGroupingSouthAsian => 'لاکھ اور کروڑ';
+
+  @override
+  String get numberGroupingInternational => 'بین الاقوامی';
+
+  @override
+  String get onboardingAccountTitle => 'آپ کا اکاؤنٹ';
+
+  @override
+  String get onboardingAccountBody =>
+      'جب تک آپ بیک اپ نہ کریں، آپ کا ڈیٹا اسی فون پر رہتا ہے۔';
+
+  @override
+  String get onboardingStartWithoutAccount => 'اکاؤنٹ کے بغیر شروع کریں';
+
+  @override
+  String onboardingSignedInAs(String email) {
+    return 'آپ $email سے سائن اِن ہیں';
+  }
+
+  @override
+  String get onboardingConsentTitle => 'ایپ کو بہتر بنانے میں مدد کریں';
+
+  @override
+  String get onboardingConsentQuestion =>
+      'کیا آپ استعمال کے گمنام اعداد و شمار شیئر کریں گے؟';
+
+  @override
+  String get consentNeverIncluded =>
+      'رقم، نوٹ، نام یا پیغامات کبھی شامل نہیں ہوتے۔';
+
+  @override
+  String get onboardingConsentYes => 'ہاں، شیئر کریں';
+
+  @override
+  String get onboardingConsentNo => 'نہیں، شکریہ';
+
+  @override
+  String get onboardingCrashReportsOn =>
+      'خرابیاں ٹھیک کرنے کے لیے کریش رپورٹس آن ہیں؛ آپ انہیں سیٹنگز میں بند کر سکتے ہیں۔';
+
+  @override
+  String get onboardingCrashReportsOff =>
+      'کریش رپورٹس بند ہیں؛ آپ انہیں سیٹنگز میں آن کر سکتے ہیں۔';
+
+  @override
+  String get settingsShareUsage =>
+      'استعمال کے گمنام اعداد و شمار شیئر کریں۔ رقم، نوٹ، نام یا پیغامات کبھی شامل نہیں ہوتے۔';
+
+  @override
+  String get guestNotBackedUp => 'بیک اپ نہیں ہوا';
+
+  @override
+  String get guestBackupTitle => 'آپ کا ڈیٹا صرف اسی فون پر ہے';
+
+  @override
+  String get guestBackupBody =>
+      'اگر یہ فون گم یا ری سیٹ ہو جائے تو ڈیٹا ختم ہو جائے گا۔ بیک اپ کے لیے اکاؤنٹ بنائیں یا سائن اِن کریں۔';
+
+  @override
+  String get actionDismiss => 'ہٹائیں';
+
+  @override
+  String get maintenanceDefault =>
+      'ہمارے سرور پر دیکھ بھال کا کام جاری ہے۔ اس فون پر سب کچھ کام کرتا رہے گا؛ سائن اِن اور بیک اپ بعد میں دوبارہ چلیں گے۔';
 }

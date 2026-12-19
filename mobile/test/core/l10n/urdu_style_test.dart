@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/app/routes.dart';
 import 'package:kitaab/core/design_system/components/app_icon.dart';
 import 'package:kitaab/core/l10n/day_and_time.dart';
-import 'package:kitaab/core/settings/local_settings.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/account_app.dart';
@@ -80,7 +79,7 @@ void main() {
         final app = await pumpAccountApp(
           tester,
           signedIn: true,
-          settings: {SettingsKeys.language: language},
+          language: language,
           size: const Size(400, 1600),
           respond: (request) => request.path == '/v1/sessions'
               ? FakeHttpAdapter.json([

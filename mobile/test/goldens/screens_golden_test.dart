@@ -37,11 +37,11 @@ void main() {
   ];
 
   for (final variant in goldenVariants) {
-    final language = {SettingsKeys.language: variant.rtl ? 'ur' : 'en'};
+    final language = variant.rtl ? 'ur' : 'en';
 
     testWidgets('home ${variant.fileName}', skip: skipGoldens, (tester) async {
       applyGoldenWindow(tester, variant, size: phone);
-      await pumpApp(tester, settings: language);
+      await pumpApp(tester, language: language);
 
       await expectGolden(
         tester,
@@ -52,7 +52,7 @@ void main() {
 
     testWidgets('more ${variant.fileName}', skip: skipGoldens, (tester) async {
       applyGoldenWindow(tester, variant, size: phone);
-      await pumpApp(tester, settings: language);
+      await pumpApp(tester, language: language);
       await tester.tap(find.byKey(const Key('nav.more')).hitTestable());
       await tester.pumpAndSettle();
 
@@ -69,8 +69,8 @@ void main() {
       applyGoldenWindow(tester, variant, size: phone);
       await pumpApp(
         tester,
+        language: language,
         settings: {
-          ...language,
           SettingsKeys.remoteConfig: cachedConfigSetting(
             minSupportedVersion: '9.0.0',
           ),

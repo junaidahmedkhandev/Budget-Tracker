@@ -522,7 +522,7 @@ test-vector catalog test checks the `schema.json` rules itself.
 | unorm_dart | 0.3.4 | MIT | Unicode NFKC for text normalization (§6.12); Dart's core library has no normalization |
 | collection | 1.19.1 | BSD-3-Clause | Utilities |
 | sentry_flutter | 10.8.0 | MIT | Crash reporting |
-| posthog_flutter | 6.2.0 | MIT | Analytics (verify in Phase 2 that 6.x is no longer marked experimental; otherwise use the latest 5.x) |
+| posthog_flutter | — | — | **Not used** (2D, owner 2026-12-18, ADR-0004 amendment): the app sends to PostHog's capture v1 API with its own client in `lib/core/analytics` (dio, uuid, Drift). 6.5.1 (MIT) wasn't marked experimental, but no option strips the default device properties, and on Android it brings `posthog-android` as a version range, with okhttp, okio, gson and more, each to be checked by hand (ADR-0030) and mapped on Home |
 | google_sign_in | 7.2.0 | BSD-3-Clause | Google sign-in through Credential Manager; its Android libraries are under the Android SDK License (ADR-0030) |
 | package_info_plus / device_info_plus | 10.2.2 / 13.3.0 | BSD-3-Clause | App version (forced update), device name (sessions) |
 | connectivity_plus | 7.3.2 | BSD-3-Clause | Wi-Fi-only attachment uploads |
@@ -2191,12 +2191,37 @@ The app icon, store screenshots and feature graphic follow the chosen direction 
   - Off: autocapture, session replay, surveys, feature flags (remote config covers flags), and person
     profiles (`identify` and `alias` are never called).
   - IP capture is disabled in the project settings. Default device properties are stripped where the
-    SDK allows (verify in Phase 2).
-  - Data retention is 12 months at most.
-  - Dev and staging use a separate project.
+    SDK allows (verify in Phase 2). **Settled in 2D** (owner, 2026-12-18): there's no SDK, so no default
+    device properties are added (Transport, below).
+  - Data retention is 12 months at most. **Verified in 2D**: the Free plan keeps 1 year.
+  - Dev and staging use a separate project. **Changed** (owner, 2026-12-18): PostHog's Free plan allows one
+    project, "Kitaab dev" (eu.posthog.com; "Discard client IP data" on; web autocapture, heatmaps, web
+    vitals and session replay off; nothing connected). Projects for staging and production are a
+    **Phase 4 decision**.
+- **Transport** (owner, 2026-12-18, ADR-0004 amendment). Our own client in `lib/core/analytics`, not the
+  SDK, sends to PostHog's capture v1 API: `POST https://eu.i.posthog.com/i/v1/analytics/events`, with the
+  public project key as a Bearer token, `options.process_person_profile: false` and `$geoip_disable: true`.
+  - Before consent the client isn't built, so "nothing is created before consent" holds for it as for the SDK.
+  - **Fallback**: if capture v1 changes, the legacy `POST https://eu.i.posthog.com/batch/` (`api_key` in the
+    body, `$process_person_profile: false` as a property).
+  - **The key** (`phc_…`, public; it ships in the app) is `POSTHOG_PROJECT_KEY` in
+    `mobile/config/<flavor>.json`. Empty turns analytics off; staging and prod stay empty until Phase 4.
+  - Tests and CI never send a real event.
 - **Allowed properties only.** Each event is a Dart class in a sealed `AnalyticsEvent` hierarchy, with
   enum or bucketed properties. A unit test checks every event against this table. A lint/grep rule in
-  CI fails on any `capture(` call outside `core/analytics`.
+  CI fails on any `capture(` call outside `core/analytics`. **That rule is a test** (2D): it scans `lib/`
+  and fails on `capture(`, the transport or the PostHog host outside `lib/core/analytics`, and CI runs it
+  with `flutter test`.
+  - **How it holds** (2D push 4): features report through named methods on `Analytics`
+    (`signedIn`, `languageChanged`, …), so `capture(` appears only in the module. The crash backend's own
+    `capture` was renamed `report`, so the rule needs no exception. The test also fails if one of its patterns
+    stops matching inside the module (it can't pass by matching nothing).
+  - **Only the events a phase wires exist.** 2D has the six it sends (`onboarding_completed`, `app_opened`,
+    `sign_up_completed`, `sign_in_completed`, `settings_changed` for language, number grouping and crash
+    reporting, `forced_update_shown`); each later event arrives with its feature, and its row in the table test.
+  - **The key in the secret scan**: gitleaks' `generic-api-key` reports the dev key by its entropy.
+    `.gitleaks.toml` keeps every default rule and allows only that rule, in `mobile/config/*.json`, for a
+    `phc_…` value; `phx_`, `phs_` and anything else there are still reported.
 - **Never sent**: amounts, balances, notes, payees, custom names (accounts, categories, tags, books),
   notification or SMS text, emails, IDs of rows.
 
@@ -2615,7 +2640,9 @@ Feature IDs refer to the spec.
    The under-60 s target is timed on the full flow once step 6 exists (Phase 5); Phase 2 times its own
    steps on the development phone.
 6. **Guest mode:**
-   - the "Not backed up" indicator and reminders (after 7 days and 20 entries, then every 14 days)
+   - the persistent "Not backed up" indicator, whose Back up opens Create account / Sign in
+   - **the reminders** (after 7 days and 20 entries, then every 14 days) **moved to Phase 4** (owner, 2D
+     plan, 2026-12-18): they count entries, and transactions only exist from Phase 4
    - guests make only `GET /v1/config` calls, which an interceptor test verifies
 7. **App lock** (§15.4):
    - PIN, biometrics, timeout, hidden in the switcher, optional screenshot blocking
@@ -2635,8 +2662,14 @@ Feature IDs refer to the spec.
 8. **Entitlements**: the free plan is seeded; `GET /v1/entitlements` works; the client caches it.
 9. **Consent and analytics:**
    - consent records and user settings are written locally with sync-queue entries (pushed once
-     Phase 3 lands)
-   - the PostHog client follows §14.1, and a fake transport proves nothing is sent before consent
+     Phase 3 lands). **In 2D they belong to the install's local owner ID** (the guest ID, made at first
+     launch), also after a sign-in, and they stay at sign-out and at account deletion, because they're the
+     install's, not the account's (owner, 2D plan, 2026-12-18). Phase 3 re-keys them (Phase 3 item 5)
+   - the PostHog client follows §14.1, and a fake transport proves nothing is sent before consent. **The
+     client is our own** (capture v1 API, no SDK; ADR-0004 amendment, 2026-12-18)
+   - consent is recorded at onboarding's last step and on every change of Settings' "Help improve the
+     app" switch: one record each time (`analytics`, `granted`, `policy_version` `draft-2026-12` until the
+     privacy policy's first published version in Phase 7)
    - Phase 2 events use only their allowed properties; opting out resets the install ID
 10. **Crash reporting** is on by default and has a Settings toggle. A scrubbing test confirms no
     tokens, amounts or emails reach the payload.
@@ -2679,6 +2712,11 @@ Feature IDs refer to the spec.
 4. The Sync issues inbox UI handles field conflicts, deletions, rejections and purges.
 5. **Guest upgrade**: to a new account (IDs kept), and to an existing account (merge with remapping,
    separate book, or discard with a backup offer).
+   - **Added** (owner, 2D plan, 2026-12-18): **a sign-in on a fresh install re-keys the user settings and
+     consent records as a guest upgrade does** (sync-protocol §8.9), and "the account's settings win"
+     applies there. Why: from 2D every install writes these rows under its local owner ID (the guest ID),
+     also after a sign-in, because 2D has no sync to read the account's own rows. A sign-in made during or
+     right after onboarding is therefore an upgrade of that install's rows too.
 6. **Triggers**: open, foreground, write + 3 s, after push, hourly WorkManager, "Sync now". The lease
    prevents overlapping runs (tested).
 7. Seeded categories are created with deterministic IDs when a book is created, and a collision merges
@@ -2736,6 +2774,12 @@ Feature IDs refer to the spec.
       staging's), and the hashing concurrency limit is checked against it
     - the per-IP rate limits (§10.4) are reviewed against real staging traffic, using the 429-per-class
       metric, because carrier-grade NAT puts many users behind one IP
+12. **Moved here from Phase 2** (owner, 2D plan, 2026-12-18):
+    - **the guest's backup reminders** (after 7 days and 20 entries, then every 14 days; F3), because they
+      count entries
+    - **PostHog projects for staging and production**: the Free plan allows one project ("Kitaab dev"), so
+      decide between a second project (another organization or a paid plan) and the dev project with an
+      environment property (which §14.2 would then list). Staging's `POSTHOG_PROJECT_KEY` is set then
 
 ### Phase 5: Planning (F16–F18, F20, F32 local)
 
@@ -2841,8 +2885,9 @@ CLAUDE.md's default order, with team books first:
 | Phase 2, as planned (owner, 2026-12-06; replaces the row above) | GitHub CLI with a read-only fine-grained token, used only to read CI (before 2A's first CI run) · the domain and app name, PostgreSQL 18 and Mailpit installed natively (no Docker), the Google web client and the Android dev client with the debug key's SHA-1 (before 2C) · the PostHog EU project key (before 2D) · the Sentry DSN and the `SENTRY_AUTH_TOKEN` Actions secret (2F). The staging Google client moves to Phase 4 | Domain about $10–40/yr; the rest $0 |
 | Phase 2, as planned (owner, 2026-12-12; replaces the row above) | GitHub CLI with a read-only fine-grained token, used only to read CI (before 2A's first CI run) · the domain and app name, the local services (PostgreSQL 18, SeaweedFS and Mailpit) from docker compose (`infra/docker-compose.yml`) with Docker Desktop, the Google web client and the Android dev client with the debug key's SHA-1 (before 2C) · the PostHog EU project key (before 2D) · the Sentry DSN and the `SENTRY_AUTH_TOKEN` Actions secret (2F). The staging Google client moves to Phase 4 | Domain about $10–40/yr; the rest $0 |
 | Phase 2, 2C (owner, 2026-12-12; amends the row above) | Before 2C's Google work: the Google web client and the Android dev client for the placeholder `com.example.kitaab.dev` with the new debug key's SHA-1 (ADR-0016 amendment). **The domain and app name move to Phase 3** (next row) | $0 |
+| Phase 2, 2D (owner, 2026-12-18) | Done before 2D: the PostHog Cloud EU project "Kitaab dev" on the Free plan (one project, 1-year retention, usage capped, no card; "Discard client IP data" on; web autocapture, heatmaps, web vitals and session replay off; nothing connected). Its public project key (`phc_…`) is given at 2D stop A. Never needed: a personal API key (`phx_…`) or a project secret key. Staging and production projects: a Phase 4 decision | $0 |
 | Phase 3 | **Before the first Play upload: the app name, the domain and the real application ID** (hard deadline, ADR-0016 amendment; the Google clients are then replaced) · Google Play Console individual account and identity verification (takes days) · generate the upload keystore and keep it safe (it becomes a GitHub secret) | $25 one time |
-| Phase 4 | DigitalOcean account with a billing alert · approve the staging cost · Postmark account when real email is needed · the website on the free static tier (moved from Phase 2) · the staging Google OAuth Android client (moved from Phase 2) | §16.6 |
+| Phase 4 | DigitalOcean account with a billing alert · approve the staging cost · Postmark account when real email is needed · the website on the free static tier (moved from Phase 2) · the staging Google OAuth Android client (moved from Phase 2) · the PostHog staging and production projects, decided (moved from 2D; §19 Phase 4 item 12) | §16.6 |
 | Phase 5 | Start recruiting 12+ closed testers | $0 |
 | Phase 7 | Approve the production cost · lawyer review of the privacy policy and terms · native Urdu reviewer · a support inbox (e.g. Cloudflare Email Routing to your Gmail) | §16.6, plus legal fees |
 | Before Phase 2 (again) | Choose the domain, which fixes the real app ID | — |
@@ -2882,7 +2927,16 @@ New questions start in each phase's plan.
   - Sentry EU region at sign-up
   - SeaweedFS SigV4 presigned PUT and GET behave like Spaces (otherwise RustFS, ADR-0018)
 - **Phase 2:**
-  - posthog_flutter 6.x stability and stripping default properties; PostHog retention setting (2D)
+  - posthog_flutter 6.x stability and stripping default properties; PostHog retention setting (2D).
+    **Checked 2026-12-18** (pub.dev, posthog.com, Maven Central):
+    - **Stability**: 6.5.1 (MIT) wasn't marked experimental, but 6.0.0 was 24 days old, with 12 releases since.
+    - **Default properties**: no option strips them. Only `beforeSend` can, and it misses events the native
+      SDK starts itself.
+    - **Android**: `posthog-android` comes as a version range.
+
+    So the SDK isn't used (ADR-0004 amendment): our own client sends only the allowed properties.
+    **Retention**: the Free plan keeps 1 year (owner), within "12 months at most". Whether "Discard client IP
+    data" also stops GeoIP is checked on the phone at 2D stop B
   - **Postmark SMTP message streams and retention: checked 2026-12-06** (postmarkapp.com SMTP, tracking
     and pricing pages). Over SMTP the stream is chosen with `X-PM-Message-Stream`; without it Postmark
     uses the server's default transactional stream, `outbound`. Authentication: the Server API token as

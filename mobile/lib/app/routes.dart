@@ -19,6 +19,8 @@ import 'package:kitaab/features/app_start/presentation/restore_from_account_scre
 import 'package:kitaab/features/app_start/presentation/set_aside_data_screen.dart';
 import 'package:kitaab/features/entry/presentation/add_transaction_screen.dart';
 import 'package:kitaab/features/home/presentation/home_screen.dart';
+import 'package:kitaab/features/notices/presentation/maintenance_frame.dart';
+import 'package:kitaab/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:kitaab/features/reports/presentation/reports_screen.dart';
 import 'package:kitaab/features/settings/presentation/more_screen.dart';
 import 'package:kitaab/features/settings/presentation/settings_screen.dart';
@@ -62,10 +64,28 @@ abstract final class Routes {
 
   /// Dev flavor only.
   static const gallery = '/dev/gallery';
+
+  /// Onboarding (PLAN §11.2 wireframe 1), until it is finished.
+  static const onboarding = '/onboarding';
+
+  /// The screens that open before onboarding is finished (2D plan §3): the
+  /// sign-in chain (onboarding's account step opens it), the email-link
+  /// screens, "Account deleted", and the screen after "Set aside and sign
+  /// in". The forced-update screen comes before them all (its own guard).
+  static final Set<String> beforeOnboarding = {
+    signIn,
+    createAccount,
+    forgotPassword,
+    checkEmail,
+    pasteLink,
+    accountDeleted,
+    restoreFromAccount,
+    for (final page in EmailLinkPage.values) page.route,
+  };
 }
 
-/// The redirect guards, in order (PLAN §3.4): forced update, then onboarding
-/// (Phase 2), then app lock (Phase 2). Each returns a location to send the
+/// The redirect guards, in order (PLAN §3.4): forced update, then onboarding,
+/// then app lock (Phase 2). Each returns a location to send the
 /// user to, or null to let the navigation through.
 typedef RouteGuard = String? Function(GoRouterState state);
 
@@ -170,19 +190,33 @@ GoRouter buildRouter({
           child: AddTransactionScreen(),
         ),
       ),
-      _page(rootNavigatorKey, Routes.signIn, const SignInScreen()),
+      // The sign-in screens show the maintenance banner (2D plan §5): they
+      // are where the server not answering is felt.
+      _page(
+        rootNavigatorKey,
+        Routes.signIn,
+        const MaintenanceFrame(child: SignInScreen()),
+      ),
       _page(
         rootNavigatorKey,
         Routes.createAccount,
-        const CreateAccountScreen(),
+        const MaintenanceFrame(child: CreateAccountScreen()),
       ),
       _page(
         rootNavigatorKey,
         Routes.forgotPassword,
-        const ForgotPasswordScreen(),
+        const MaintenanceFrame(child: ForgotPasswordScreen()),
       ),
-      _page(rootNavigatorKey, Routes.checkEmail, const CheckEmailScreen()),
-      _page(rootNavigatorKey, Routes.pasteLink, const PasteLinkScreen()),
+      _page(
+        rootNavigatorKey,
+        Routes.checkEmail,
+        const MaintenanceFrame(child: CheckEmailScreen()),
+      ),
+      _page(
+        rootNavigatorKey,
+        Routes.pasteLink,
+        const MaintenanceFrame(child: PasteLinkScreen()),
+      ),
       _page(
         rootNavigatorKey,
         Routes.accountDeleted,
@@ -194,7 +228,12 @@ GoRouter buildRouter({
         const RestoreFromAccountScreen(),
       ),
       for (final page in EmailLinkPage.values)
-        _page(rootNavigatorKey, page.route, EmailLinkScreen(page: page)),
+        _page(
+          rootNavigatorKey,
+          page.route,
+          MaintenanceFrame(child: EmailLinkScreen(page: page)),
+        ),
+      _page(rootNavigatorKey, Routes.onboarding, const OnboardingScreen()),
       ...extraRoutes,
     ],
   );

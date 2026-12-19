@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/core/config/app_config.dart';
 import 'package:kitaab/core/crash/crash_reporting.dart';
@@ -34,7 +36,7 @@ class FakeCrashBackend implements CrashBackend {
   }
 
   @override
-  Future<void> capture(Object error, StackTrace? stackTrace) async {
+  Future<void> report(Object error, StackTrace? stackTrace) async {
     if (running) {
       captured.add(error);
     }
@@ -135,6 +137,44 @@ void main() {
 
     test('scrubBreadcrumb passes a null through', () {
       expect(scrubBreadcrumb(null, Hint()), isNull);
+    });
+
+    // The analytics install ID (PLAN §14.1) never reaches a crash report,
+    // wherever a careless error, log line or request puts it.
+    test('leaves no trace of the analytics install ID', () {
+      const installId = '31c4f9a2-6b7e-4d2a-9f13-5a8e0c7b4d61';
+      final event = SentryEvent(
+        user: SentryUser(id: installId),
+        message: SentryMessage('analytics for $installId'),
+        exceptions: [
+          SentryException(type: 'StateError', value: 'install $installId'),
+        ],
+        breadcrumbs: [
+          Breadcrumb(category: 'console', message: 'distinct_id $installId'),
+          Breadcrumb(
+            category: 'http',
+            message: 'POST $installId',
+            data: {
+              'method': 'POST',
+              'status_code': 500,
+              'url':
+                  'https://eu.i.posthog.com/i/v1/$installId'
+                  '?distinct_id=$installId#$installId',
+              'request_body': '{"distinct_id":"$installId"}',
+            },
+          ),
+          Breadcrumb(
+            category: 'analytics',
+            message: installId,
+            data: {'distinct_id': installId},
+          ),
+        ],
+      );
+
+      final json = jsonEncode(scrubEvent(event, Hint()).toJson());
+
+      expect(json, isNot(contains(installId)));
+      expect(json, contains('eu.i.posthog.com'));
     });
   });
 

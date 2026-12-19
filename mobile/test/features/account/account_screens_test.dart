@@ -296,11 +296,11 @@ void main() {
 
     Future<AccountApp> openSessions(
       WidgetTester tester, {
-      Map<String, String> settings = const {},
+      String? language,
     }) async {
       final app = await pumpAccountApp(
         tester,
-        settings: settings,
+        language: language,
         signedIn: true,
         respond: (request) =>
             request.path == '/v1/sessions' && request.method == 'GET'
@@ -321,7 +321,7 @@ void main() {
       testWidgets('the back button is a Lucide arrow ($language)', (
         tester,
       ) async {
-        await openSessions(tester, settings: {SettingsKeys.language: language});
+        await openSessions(tester, language: language);
 
         expect(
           find.descendant(

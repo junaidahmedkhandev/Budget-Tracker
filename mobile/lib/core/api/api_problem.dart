@@ -62,6 +62,10 @@ final class ApiProblem implements Exception, ErrorWithCode {
   /// no Google account to choose). App-only.
   static const googleFailed = 'google_failed';
 
+  /// The server is under maintenance (503, PLAN §10.5): the app shows its
+  /// maintenance banner.
+  static const serviceMaintenance = 'service_maintenance';
+
   @override
   final String code;
   final int? status;

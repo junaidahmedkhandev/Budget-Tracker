@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kitaab/core/api/api_client.dart';
 import 'package:kitaab/core/api/api_problem.dart';
 import 'package:kitaab/core/api/generated/api.dart';
+import 'package:kitaab/core/api/guest_allow_list.dart';
 import 'package:kitaab/core/auth/auth_api.dart';
 import 'package:kitaab/core/auth/auth_interceptor.dart';
 import 'package:kitaab/core/auth/auth_service.dart';
@@ -19,9 +20,9 @@ import 'package:uuid/uuid.dart';
 
 import '../helpers/map_auth_secret_store.dart';
 
-/// The app's real client stack (device headers, tokens, refresh) and session
-/// against the real API from docker compose (2C plan §9), with Mailpit's API
-/// for the email links. Run with
+/// The app's real client stack (the guest allow-list, device headers, tokens,
+/// refresh) and session against the real API from docker compose (2C plan
+/// §9), with Mailpit's API for the email links. Run with
 /// `KITAAB_API_URL=http://localhost:8080 flutter test --tags api`; skipped
 /// without it. One account goes through the whole flow, so the tests run in
 /// order and share it.
@@ -62,6 +63,29 @@ void main() {
   });
 
   group('the app against the API', skip: skip, () {
+    test("a guest's account call stops on the phone; its public calls "
+        'reach the API', () async {
+      final guest = Device(apiUrl!, 'Phone C');
+
+      await expectLater(
+        guest.dio.get<void>('/v1/me'),
+        throwsA(
+          isA<DioException>().having(
+            (e) => ApiProblem.fromDio(e).code,
+            'code',
+            GuestAllowListInterceptor.guestCallRefused,
+          ),
+        ),
+      );
+
+      final config = await guest.dio.get<Map<String, Object?>>(
+        '/v1/config',
+        queryParameters: {'platform': 'android', 'appVersion': '1.4.0'},
+        options: Options(extra: const {authSkipExtra: true}),
+      );
+      expect(config.statusCode, 200);
+    });
+
     test('signs up, signs in, and verifies the address with the email '
         'link, signed in', () async {
       await patiently(
@@ -87,6 +111,15 @@ void main() {
         [for (final p in me.providers) (p.provider, p.inboxProven)],
         [('password', false)],
       );
+    });
+
+    test('reads the free plan from GET /v1/entitlements, signed in (PLAN '
+        '§19 Phase 2 item 8)', () async {
+      final entitlements = await a.api.entitlements();
+
+      expect(entitlements.plan, 'free');
+      expect(entitlements.features, isEmpty);
+      expect(entitlements.quotas, isEmpty);
     });
 
     test('rotates the refresh token, and a lost answer gets the same '
@@ -327,6 +360,7 @@ final class Device {
     api = AuthApi(dio);
     session = AuthSession(store: store, transport: api);
     dio.interceptors.addAll([
+      GuestAllowListInterceptor(session: () => session),
       AppRequestInterceptor(
         deviceId: () async {
           await session.load();
@@ -336,6 +370,7 @@ final class Device {
         platform: 'android',
         language: () => 'en',
         onVersionUnsupported: () {},
+        onServiceMaintenance: () {},
       ),
       AuthInterceptor(session: () => session, dio: () => dio),
     ]);

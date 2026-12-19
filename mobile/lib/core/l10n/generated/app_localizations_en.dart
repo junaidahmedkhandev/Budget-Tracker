@@ -890,4 +890,126 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get setAsideFailed => 'That didn\'t work. Try again.';
+
+  @override
+  String get actionSkip => 'Skip';
+
+  @override
+  String onboardingStep(int current, int total) {
+    return 'Step $current of $total';
+  }
+
+  @override
+  String get onboardingLanguageTitle => 'Choose your language';
+
+  @override
+  String get onboardingCurrencyTitle => 'Your currency';
+
+  @override
+  String get onboardingCurrencyBody =>
+      'Your amounts are kept in this currency.';
+
+  @override
+  String get onboardingChangeCurrency => 'Change currency…';
+
+  @override
+  String get currencyPickerTitle => 'Choose a currency';
+
+  @override
+  String get currencyPickerSearch => 'Search by name or code';
+
+  @override
+  String get currencyPickerNone => 'No currency matches';
+
+  @override
+  String get currencyNamePkr => 'Pakistani Rupee';
+
+  @override
+  String get currencyNameUsd => 'US Dollar';
+
+  @override
+  String get currencyNameEur => 'Euro';
+
+  @override
+  String get currencyNameGbp => 'British Pound';
+
+  @override
+  String get currencyNameAed => 'United Arab Emirates Dirham';
+
+  @override
+  String get currencyNameSar => 'Saudi Riyal';
+
+  @override
+  String get currencyNameCny => 'Chinese Yuan';
+
+  @override
+  String get currencyNameInr => 'Indian Rupee';
+
+  @override
+  String get numberFormatTitle => 'Number format';
+
+  @override
+  String get numberGroupingSouthAsian => 'Lakh and crore';
+
+  @override
+  String get numberGroupingInternational => 'International';
+
+  @override
+  String get onboardingAccountTitle => 'Your account';
+
+  @override
+  String get onboardingAccountBody =>
+      'Your data stays on this phone until you choose to back it up.';
+
+  @override
+  String get onboardingStartWithoutAccount => 'Start without an account';
+
+  @override
+  String onboardingSignedInAs(String email) {
+    return 'Signed in as $email';
+  }
+
+  @override
+  String get onboardingConsentTitle => 'Help improve the app';
+
+  @override
+  String get onboardingConsentQuestion => 'Share anonymous usage statistics?';
+
+  @override
+  String get consentNeverIncluded => 'Never amounts, notes, names or messages.';
+
+  @override
+  String get onboardingConsentYes => 'Yes, share';
+
+  @override
+  String get onboardingConsentNo => 'No, thanks';
+
+  @override
+  String get onboardingCrashReportsOn =>
+      'Crash reports are on to help fix bugs; you can turn them off in Settings.';
+
+  @override
+  String get onboardingCrashReportsOff =>
+      'Crash reports are off; you can turn them on in Settings.';
+
+  @override
+  String get settingsShareUsage =>
+      'Share anonymous usage statistics. Never amounts, notes, names or messages.';
+
+  @override
+  String get guestNotBackedUp => 'Not backed up';
+
+  @override
+  String get guestBackupTitle => 'Your data is only on this phone';
+
+  @override
+  String get guestBackupBody =>
+      'If this phone is lost or reset, it\'s gone. Create an account or sign in to back it up.';
+
+  @override
+  String get actionDismiss => 'Dismiss';
+
+  @override
+  String get maintenanceDefault =>
+      'Our server is under maintenance. Everything on this phone keeps working; signing in and backup resume later.';
 }

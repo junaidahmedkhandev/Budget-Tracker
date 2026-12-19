@@ -21,6 +21,14 @@ $expected = 'Java Heap=1948;Native Heap=18100;Code=20672;Stack=672;Graphics=2520
 $got = (& $shell -NoProfile -ExecutionPolicy Bypass -File $script -SampleFile (Join-Path $fixtures 'meminfo_api33.txt') -Breakdown) -join ''
 if ($got -eq $expected) { $passed++ } else { Write-Output "not ok - breakdown gave '$got', expected '$expected'"; $failed++ }
 
+# The screen check before measuring: Home, onboarding, or neither (nothing readable, risk R8). The
+# fixtures follow `uiautomator dump`'s format, with Flutter's semantics identifiers as resource-ids.
+$screens = @{ 'window_home.xml' = 'home'; 'window_onboarding.xml' = 'onboarding'; 'window_unreadable.xml' = 'unknown' }
+foreach ($name in $screens.Keys) {
+  $got = (& $shell -NoProfile -ExecutionPolicy Bypass -File $script -ScreenFile (Join-Path $fixtures $name)) -join ''
+  if ($got -eq $screens[$name]) { $passed++ } else { Write-Output "not ok - $name gave '$got', expected $($screens[$name])"; $failed++ }
+}
+
 $empty = Join-Path ([IO.Path]::GetTempPath()) 'kitaab_meminfo_empty.txt'
 Set-Content -Path $empty -Value 'No process found for: com.example.kitaab.dev'
 & $shell -NoProfile -ExecutionPolicy Bypass -File $script -SampleFile $empty | Out-Null

@@ -7,6 +7,8 @@ import 'package:kitaab/core/platform/memory_policy.dart';
 import 'package:kitaab/main.dart' as app;
 import 'package:material_ui/material_ui.dart';
 
+import 'support/onboarding_state.dart';
+
 /// The memory scenario (PLAN §3.4, ADR-0026). It drives the real app the way
 /// a user would and records the process's resident memory after each step.
 /// Inside the app it checks peak RSS; `tool/memory_check.ps1` samples the
@@ -35,6 +37,9 @@ void main() {
     // FlutterError.onError, so with the app's handler in place a failing
     // step in profile mode was swallowed and the test still passed (found on
     // the phone at stop point 2). Put the framework's handlers back.
+    // The scenario starts on Home: onboarding is marked done in the app's
+    // own database first (2D; `flutter drive` may install the app fresh).
+    await setOnboardingDone(done: true);
     final testOnError = FlutterError.onError;
     final testPlatformOnError = PlatformDispatcher.instance.onError;
     await app.main();

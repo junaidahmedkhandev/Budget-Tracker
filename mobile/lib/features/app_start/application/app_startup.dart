@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:kitaab/app/app.dart';
 import 'package:kitaab/app/routes.dart';
+import 'package:kitaab/core/analytics/analytics_consent.dart';
+import 'package:kitaab/core/analytics/analytics_providers.dart';
 import 'package:kitaab/core/auth/auth_providers.dart';
 import 'package:kitaab/core/auth/auth_secret_store.dart';
 import 'package:kitaab/core/config/app_config.dart';
@@ -18,8 +20,11 @@ import 'package:kitaab/core/db/app_database.dart';
 import 'package:kitaab/core/db/database_connection.dart';
 import 'package:kitaab/core/db/database_key.dart';
 import 'package:kitaab/core/db/encrypted_database.dart';
+import 'package:kitaab/core/entitlements/entitlements.dart';
 import 'package:kitaab/core/platform/memory_policy.dart';
+import 'package:kitaab/core/settings/local_data.dart';
 import 'package:kitaab/core/settings/local_settings.dart';
+import 'package:kitaab/core/settings/user_settings_providers.dart';
 import 'package:kitaab/features/app_start/application/set_aside_data.dart';
 import 'package:kitaab/features/app_start/application/startup_failure.dart';
 import 'package:kitaab/features/app_start/presentation/database_error_screen.dart';
@@ -85,7 +90,8 @@ Future<AppInfo> _packageAppInfo() async {
 }
 
 /// Starts the app (PLAN §3.4). Before the first frame it only opens the
-/// encrypted database, reads the local settings and the app's own version.
+/// encrypted database, prepares and reads the local data (`LocalData`) and
+/// reads the app's own version.
 /// Any failure on the way ends on the error screen (Try again, start fresh
 /// as ADR-0002 says, the set-aside data and "Set aside and sign in", 2C) and in
 /// a crash report with a code only: never an endless splash screen.
@@ -214,10 +220,10 @@ final class _Startup {
       stage = StartupStage.database;
       final opened = await open(filesDirectory: files, keys: services.keys);
       database = AppDatabase(opened.executor);
-      final settings = await LocalSettingsStore(database).readAll();
+      final local = await LocalData(database).prepare();
       stage = StartupStage.appInfo;
       final info = await services.appInfo();
-      _launch(database, settings, info, crash, launchLocation);
+      _launch(database, local, info, crash, launchLocation);
       return null;
     } on Object catch (error, stackTrace) {
       final failure = StartupFailure.of(error, stage);
@@ -246,7 +252,7 @@ final class _Startup {
     }
     try {
       await crash.start();
-      await crash.capture(failure, stackTrace);
+      await crash.report(failure, stackTrace);
     } on Object {
       // Nothing more can be done; the screen still shows.
     }
@@ -254,7 +260,7 @@ final class _Startup {
 
   void _launch(
     AppDatabase database,
-    Map<String, String> settings,
+    LocalDataSnapshot local,
     AppInfo info,
     CrashBackend crash,
     String launchLocation,
@@ -266,7 +272,8 @@ final class _Startup {
           _setAsideData(restartOn: restart),
         ),
         launchLocationProvider.overrideWithValue(launchLocation),
-        initialSettingsProvider.overrideWithValue(settings),
+        initialSettingsProvider.overrideWithValue(local.settings),
+        initialUserSettingsProvider.overrideWithValue(local.userSettings),
         crashBackendProvider.overrideWithValue(crash),
         appInfoProvider.overrideWithValue(info),
         authSecretStoreProvider.overrideWithValue(services.authStore),
@@ -320,8 +327,20 @@ Future<void> _afterFirstFrame(
   if (!isCurrent()) {
     return;
   }
-  // 3. Analytics (2D). 4. Remote config: offline keeps the cached
-  // forced-update decision; anything else unexpected is reported.
+  // 3. Analytics, only with consent (PLAN §14.1): `app_opened` is the cold
+  // start. Without it, an install ID left by an unfinished opt-out is deleted.
+  try {
+    await container
+        .read(analyticsProvider)
+        .launch(consented: container.read(analyticsConsentProvider));
+  } on Object catch (error, stackTrace) {
+    await report(error, stackTrace);
+  }
+  if (!isCurrent()) {
+    return;
+  }
+  // 4. Remote config: offline keeps the cached forced-update decision;
+  // anything else unexpected is reported.
   try {
     await container.read(forcedUpdateProvider.notifier).refresh();
   } on DioException {
@@ -329,4 +348,11 @@ Future<void> _afterFirstFrame(
   } on Object catch (error, stackTrace) {
     await report(error, stackTrace);
   }
+  if (!isCurrent()) {
+    return;
+  }
+  // 5. Entitlements (PLAN §19 Phase 2 item 8): built here, so a signed-in
+  // start fetches them after the config; it also follows every sign-in and
+  // sign-out from now on. A guest has the free plan and fetches nothing.
+  container.read(entitlementsProvider);
 }

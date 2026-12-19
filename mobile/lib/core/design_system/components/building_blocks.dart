@@ -275,14 +275,19 @@ class AppNavDestination {
   final IconData icon;
   final String label;
 
-  /// A stable name for tests and tools: the destination gets `Key('nav.<id>')`.
+  /// A stable name for tests and tools: the destination gets `Key('nav.<id>')`
+  /// and the semantics identifier `nav.<id>`, which `tool/memory_check.ps1`
+  /// reads from the screen (Android's resource-id).
   final String? id;
 
   /// The centre Add button: emphasised, and opens a screen instead of a tab.
   final bool isAdd;
 }
 
-/// The bottom navigation with a centre Add (PLAN §11.1, §12.4).
+/// The bottom navigation with a centre Add (PLAN §11.1, §12.4). Each label
+/// stays on one line and is never cut: one too wide for its slot (English
+/// "Transactions" at 360 dp) is drawn just small enough to fit
+/// ([_OneLineLabel]).
 class AppBottomNav extends StatelessWidget {
   const new({
     required this.destinations,
@@ -303,26 +308,95 @@ class AppBottomNav extends StatelessWidget {
       onDestinationSelected: onSelected,
       destinations: [
         for (final destination in destinations)
-          NavigationDestination(
-            key: destination.id == null ? null : Key('nav.${destination.id}'),
-            icon: destination.isAdd
-                ? DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.primary,
-                      borderRadius: AppRadius.card,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.symmetric(
-                        horizontal: AppSpacing.lg,
-                        vertical: AppSpacing.xs,
-                      ),
-                      child: Icon(destination.icon, color: colors.onPrimary),
-                    ),
-                  )
-                : Icon(destination.icon),
+          _OneLineLabel(
             label: destination.label,
+            child: _identified(
+              destination.id,
+              NavigationDestination(
+                key: destination.id == null
+                    ? null
+                    : Key('nav.${destination.id}'),
+                icon: destination.isAdd
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.primary,
+                          borderRadius: AppRadius.card,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.symmetric(
+                            horizontal: AppSpacing.lg,
+                            vertical: AppSpacing.xs,
+                          ),
+                          child: Icon(
+                            destination.icon,
+                            color: colors.onPrimary,
+                          ),
+                        ),
+                      )
+                    : Icon(destination.icon),
+                label: destination.label,
+              ),
+            ),
           ),
       ],
     );
   }
+}
+
+/// [child] in its own semantics node named `nav.<id>`, when there's an [id].
+Widget _identified(String? id, Widget child) => id == null
+    ? child
+    : Semantics(container: true, identifier: 'nav.$id', child: child);
+
+/// Keeps a [NavigationDestination]'s label on one line, uncut. Material's
+/// label is a plain `String` that wraps when it's wider than its slot, and
+/// its text scaling stops at 1.3. When the label wouldn't fit, this lowers
+/// the text scale of this destination only, just enough for it to fit;
+/// every other label keeps its size. [NavigationBar] finds its destination
+/// through an inherited widget, so the wrapper changes nothing else.
+class _OneLineLabel extends StatelessWidget {
+  const new({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  /// Material's own cap on the labels' text scale (`NavigationBar`).
+  static const _materialMaxScale = 1.3;
+
+  /// A little room for rounding: the width of text isn't quite linear in
+  /// its scale.
+  static const _slack = 0.98;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final media = MediaQuery.of(context);
+      final direction = Directionality.of(context);
+      final theme = NavigationBarTheme.of(context);
+      final style = DefaultTextStyle.of(context).style
+          .merge(theme.labelTextStyle?.resolve(const {WidgetState.selected}));
+      final scaler = media.textScaler.clamp(maxScaleFactor: _materialMaxScale);
+      final available =
+          constraints.maxWidth -
+          (theme.labelPadding?.resolve(direction).horizontal ?? 0);
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+        locale: Localizations.maybeLocaleOf(context),
+      )..layout();
+      final needed = painter.width;
+      painter.dispose();
+      if (needed <= available) {
+        return child;
+      }
+      final fontSize = style.fontSize ?? 14;
+      final fitted = scaler.scale(fontSize) * available / needed * _slack;
+      return MediaQuery(
+        data: media.copyWith(textScaler: TextScaler.linear(fitted / fontSize)),
+        child: child,
+      );
+    },
+  );
 }

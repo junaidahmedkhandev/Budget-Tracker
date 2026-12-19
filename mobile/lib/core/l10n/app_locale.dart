@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart' show BuildContext, Locale, WidgetsBinding;
 import 'package:kitaab/core/l10n/generated/app_localizations.dart';
-import 'package:kitaab/core/settings/local_settings.dart';
+import 'package:kitaab/core/settings/user_settings_providers.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'app_locale.g.dart';
@@ -19,13 +19,13 @@ abstract final class AppLocales {
 }
 
 /// The language the app shows. Changing it applies immediately and is saved
-/// for the next start (PLAN §13).
+/// in the user's settings, with its sync-queue entry (PLAN §8, §13).
 @Riverpod(keepAlive: true)
 class AppLocale extends _$AppLocale {
   /// The saved choice, otherwise the phone's language.
   @override
   Locale build() {
-    final saved = ref.read(initialSettingsProvider)[SettingsKeys.language];
+    final saved = ref.read(userSettingsControllerProvider)?.language;
     for (final locale in AppLocales.supported) {
       if (locale.languageCode == saved) {
         return locale;
@@ -43,8 +43,8 @@ class AppLocale extends _$AppLocale {
     state = locale;
     unawaited(
       ref
-          .read(localSettingsStoreProvider)
-          .write(SettingsKeys.language, locale.languageCode),
+          .read(userSettingsControllerProvider.notifier)
+          .setLanguage(locale.languageCode),
     );
   }
 }
