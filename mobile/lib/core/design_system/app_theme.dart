@@ -48,14 +48,15 @@ ThemeData buildAppTheme({
     extensions: [colors, text],
     materialTapTargetSize: MaterialTapTargetSize.padded,
     visualDensity: VisualDensity.standard,
-    // The back button uses Lucide like every other icon (PLAN §12), pointing
-    // the way back in either direction.
+    // The back and close buttons use Lucide like every other icon (PLAN §12),
+    // back pointing the way back in either direction.
     actionIconTheme: ActionIconThemeData(
       backButtonIconBuilder: (context) => Icon(
         Directionality.of(context) == TextDirection.rtl
             ? LucideIcons.arrow_right
             : LucideIcons.arrow_left,
       ),
+      closeButtonIconBuilder: (context) => const Icon(LucideIcons.x),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: colors.background,
