@@ -953,7 +953,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String onboardingSignedInAs(String email) {
-    return '$email سے سائن اِن ہیں';
+    return 'آپ $email سے سائن اِن ہیں';
   }
 
   @override
@@ -964,7 +964,8 @@ class AppLocalizationsUr extends AppLocalizations {
       'کیا آپ استعمال کے گمنام اعداد و شمار شیئر کریں گے؟';
 
   @override
-  String get consentNeverIncluded => 'رقم، نوٹس، نام یا پیغامات کبھی نہیں۔';
+  String get consentNeverIncluded =>
+      'رقم، نوٹ، نام یا پیغامات کبھی شامل نہیں ہوتے۔';
 
   @override
   String get onboardingConsentYes => 'ہاں، شیئر کریں';
@@ -982,7 +983,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get settingsShareUsage =>
-      'استعمال کے گمنام اعداد و شمار شیئر کریں۔ رقم، نوٹس، نام یا پیغامات کبھی نہیں۔';
+      'استعمال کے گمنام اعداد و شمار شیئر کریں۔ رقم، نوٹ، نام یا پیغامات کبھی شامل نہیں ہوتے۔';
 
   @override
   String get guestNotBackedUp => 'بیک اپ نہیں ہوا';
